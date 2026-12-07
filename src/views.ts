@@ -122,8 +122,12 @@ export function appView() {
 		(id) => {
 			const a = h('a', { href: `/c/${id}` })
 			bind(
-				() => `#${state.channels[id]?.name} (${state.channels[id]?.memberCount})`,
-				(t) => (a.textContent = t),
+				() => [state.channels[id]?.name, state.channels[id]?.memberCount, channelId() === id] as const,
+				([name, count, current]) => {
+					a.textContent = `#${name} (${count})`
+					if (current) a.setAttribute('aria-current', 'page')
+					else a.removeAttribute('aria-current')
+				},
 			)
 			return h('li', {}, a)
 		},
@@ -234,8 +238,11 @@ function channelView(id: string) {
 	const older = h('button', { type: 'button', class: 'quiet' }, copy.loadOlder)
 	older.addEventListener('click', () => loadOlder(id))
 	bind(
-		() => state.timelines[id]?.before,
-		(before) => start.replaceChildren(before === null ? h('p', { class: 'empty' }, copy.firstMessage) : older),
+		() => [state.timelines[id]?.before, state.timelines[id]?.ids.length ?? 0] as const,
+		([before, count]) =>
+			start.replaceChildren(
+				before === null ? h('p', { class: 'empty' }, count ? copy.firstMessage : copy.noMessages) : older,
+			),
 	)
 
 	// Stay at the bottom while the reader is there; otherwise keep the message they look at in place.
@@ -254,10 +261,19 @@ function channelView(id: string) {
 		else if (anchor?.el.isConnected) scroller.scrollTop = (anchor.el as HTMLElement).offsetTop - anchor.top
 	}).observe(items, { childList: true, subtree: true, characterData: true })
 
-	const joinBar = h('div', { class: 'join' }, h('p', {}, copy.joinToRead))
+	const previewTitle = h('p', { class: 'join-title' })
+	bind(
+		() => state.channels[id]?.name ?? '',
+		(n) => (previewTitle.textContent = copy.previewing(n)),
+	)
 	const joinButton = h('button', { type: 'button', class: 'primary' }, copy.join)
 	joinButton.addEventListener('click', () => join(id).catch((e) => toast(e.message)))
-	joinBar.append(joinButton)
+	const joinBar = h(
+		'div',
+		{ class: 'join' },
+		h('div', { class: 'join-copy' }, previewTitle, h('p', {}, copy.joinToParticipate)),
+		joinButton,
+	)
 
 	const composer = composerView(id)
 	bind(
@@ -265,7 +281,6 @@ function channelView(id: string) {
 		(joined) => {
 			joinBar.hidden = joined
 			composer.hidden = !joined
-			scroller.hidden = !joined
 			leaveButton.hidden = !joined
 		},
 	)
@@ -282,18 +297,23 @@ function channelView(id: string) {
 function messageView(id: string) {
 	const el = h('article', { class: 'message', id: `m-${id}` })
 	bind(
-		() => [state.messages[id] && snapshot(deep(state.messages[id])), state.clock, state.highlight === id] as const,
-		([m, clock, highlighted]) => {
+		() => {
+			const raw = state.messages[id]
+			const m = raw && snapshot(deep(raw))
+			return [m, state.clock, state.highlight === id, !!(m && state.channels[m.channelId]?.joined)] as const
+		},
+		([m, clock, highlighted, joined]) => {
 			if (!m) return
 			el.classList.toggle('highlight', highlighted)
 			if (highlighted) el.scrollIntoView({ block: 'center' })
-			const reply = h('button', { type: 'button', class: 'quiet' }, copy.reply)
-			reply.addEventListener('click', () => {
+			const reply = joined ? h('button', { type: 'button', class: 'quiet' }, copy.reply) : null
+			reply?.addEventListener('click', () => {
 				setState((s) => void (s.replyTo = id))
 				document.querySelector<HTMLTextAreaElement>(`#composer-${m.channelId}`)?.focus()
 			})
-			const add = h('button', { type: 'button', class: 'quiet', 'aria-label': copy.react }, '+')
-			add.addEventListener('click', () => pickReaction(m))
+			const add = joined ? h('button', { type: 'button', class: 'quiet', 'aria-label': copy.react }, '+') : null
+			add?.addEventListener('click', () => pickReaction(m))
+			const showBar = joined || m.reactions.length > 0
 			replace(
 				el,
 				m.replyTo &&
@@ -312,24 +332,27 @@ function messageView(id: string) {
 					h('time', { datetime: m.createdAt }, time(m.createdAt, clock)),
 				),
 				h('p', { class: 'text' }, m.text),
-				h(
-					'div',
-					{ class: 'reactions' },
-					m.reactions.map((r) =>
-						h(
-							'button',
-							{
-								type: 'button',
-								class: 'reaction',
-								'aria-pressed': String(r.mine),
-								onclick: () => toggleReaction(m, r.emoji).catch((e) => toast(e.message)),
-							},
-							`${r.emoji} ${r.count}`,
+				showBar &&
+					h(
+						'div',
+						{ class: 'reactions' },
+						m.reactions.map((r) =>
+							joined
+								? h(
+										'button',
+										{
+											type: 'button',
+											class: 'reaction',
+											'aria-pressed': String(r.mine),
+											onclick: () => toggleReaction(m, r.emoji).catch((e) => toast(e.message)),
+										},
+										`${r.emoji} ${r.count}`,
+									)
+								: h('span', { class: 'reaction reaction-static' }, `${r.emoji} ${r.count}`),
 						),
+						add,
+						reply,
 					),
-					add,
-					reply,
-				),
 			)
 		},
 	)

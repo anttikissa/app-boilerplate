@@ -224,7 +224,7 @@ public final class ChatStore {
                 if selectedChannelId == nil || channelsById[selectedChannelId!] == nil {
                     selectedChannelId = joinedChannels.first?.id
                 }
-                if let activeId = selectedChannelId, channelsById[activeId]?.joined == true {
+                if let activeId = selectedChannelId, channelsById[activeId] != nil {
                     try await fetchHistory(channelId: activeId, reset: true)
                 }
 
@@ -238,8 +238,8 @@ public final class ChatStore {
                 replaceChannels(channels)
                 try await catchUpChanges()
                 if let activeId = selectedChannelId,
-                   channelsById[activeId]?.joined == true,
-                   messagesByChannel[activeId] == nil
+                   let activeChannel = channelsById[activeId],
+                   !activeChannel.joined || messagesByChannel[activeId] == nil
                 {
                     try await fetchHistory(channelId: activeId, reset: true)
                 }
@@ -350,9 +350,8 @@ public final class ChatStore {
         case .member(let incoming, let userId):
             if userId == currentUser?.id {
                 channelsById[incoming.id] = incoming
-                if !incoming.joined {
-                    messagesByChannel.removeValue(forKey: incoming.id)
-                    beforeCursorByChannel.removeValue(forKey: incoming.id)
+                if !incoming.joined, replyingTo?.channelId == incoming.id {
+                    replyingTo = nil
                 }
             } else if var existing = channelsById[incoming.id] {
                 existing.memberCount = incoming.memberCount
@@ -422,8 +421,8 @@ public final class ChatStore {
         unreadNewCountByChannel[id] = 0
         persistCache()
 
-        guard channelsById[id]?.joined == true else { return }
-        if messagesByChannel[id] == nil {
+        guard let channel = channelsById[id] else { return }
+        if !channel.joined || messagesByChannel[id] == nil {
             try? await fetchHistory(channelId: id, reset: true)
         }
     }
@@ -476,8 +475,6 @@ public final class ChatStore {
         guard let baseURL, let token else { throw APIError.network("Not signed in.") }
         let channel = try await api.leaveChannel(baseURL: baseURL, token: token, id: channelId)
         channelsById[channel.id] = channel
-        messagesByChannel.removeValue(forKey: channelId)
-        beforeCursorByChannel.removeValue(forKey: channelId)
         if replyingTo?.channelId == channelId {
             replyingTo = nil
         }

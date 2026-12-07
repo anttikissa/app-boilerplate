@@ -49,11 +49,7 @@ public struct ChannelTimelineView: View {
                 .background(Theme.destructive.opacity(0.08))
             }
 
-            if !channel.joined {
-                joinGateView
-            } else {
-                timelineBody
-            }
+            timelineBody
         }
         .background(Theme.pageBackground)
         .navigationTitle("#\(channel.name)")
@@ -109,33 +105,38 @@ public struct ChannelTimelineView: View {
         .background(Theme.surfaceBackground)
     }
 
-    private var joinGateView: some View {
-        VStack(spacing: 14) {
-            Spacer()
-            Text("#\(channel.name)")
-                .font(.title2.weight(.bold))
-            Text("Join #\(channel.name) to read history and send messages.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.secondaryText)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            Button {
-                Task { await performJoin() }
-            } label: {
-                if isJoining {
-                    ProgressView()
-                        .tint(.white)
-                } else {
-                    Text("Join channel")
-                        .font(.headline)
+    private var joinPreviewBar: some View {
+        VStack(spacing: 0) {
+            Divider()
+            VStack(spacing: 12) {
+                VStack(spacing: 4) {
+                    Text("You are previewing #\(channel.name)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.primaryText)
+                    Text("Join to send messages, react, and get live updates.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryText)
+                        .multilineTextAlignment(.center)
                 }
+                Button {
+                    Task { await performJoin() }
+                } label: {
+                    if isJoining {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Text("Join channel")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("channel.joinGateButton")
+                .disabled(isJoining)
             }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("channel.joinGateButton")
-            .disabled(isJoining)
-            Spacer()
+            .padding(16)
+            .frame(maxWidth: .infinity)
+            .background(Theme.surfaceBackground)
         }
-        .frame(maxWidth: .infinity)
     }
 
     private var timelineBody: some View {
@@ -171,7 +172,7 @@ public struct ChannelTimelineView: View {
                                 Spacer()
                             }
                         } else if messages.isEmpty {
-                            Text("No messages yet. Say hello.")
+                            Text(channel.joined ? "No messages yet. Say hello." : "No messages yet.")
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.secondaryText)
                                 .frame(maxWidth: .infinity, alignment: .center)
@@ -182,6 +183,7 @@ public struct ChannelTimelineView: View {
                                     message: message,
                                     use24HourClock: store.use24HourClock,
                                     isHighlighted: highlightedMessageId == message.id,
+                                    isReadOnly: !channel.joined,
                                     onReply: {
                                         store.replyingTo = message
                                     },
@@ -255,21 +257,25 @@ public struct ChannelTimelineView: View {
                 }
             }
 
-            ComposerView(
-                channelName: channel.name,
-                replyingTo: store.replyingTo,
-                isSending: store.isSending,
-                onCancelReply: { store.replyingTo = nil },
-                onSend: { text in
-                    do {
-                        try await store.sendMessage(text: text)
-                        return true
-                    } catch {
-                        actionError = error.localizedDescription
-                        return false
+            if channel.joined {
+                ComposerView(
+                    channelName: channel.name,
+                    replyingTo: store.replyingTo,
+                    isSending: store.isSending,
+                    onCancelReply: { store.replyingTo = nil },
+                    onSend: { text in
+                        do {
+                            try await store.sendMessage(text: text)
+                            return true
+                        } catch {
+                            actionError = error.localizedDescription
+                            return false
+                        }
                     }
-                }
-            )
+                )
+            } else {
+                joinPreviewBar
+            }
         }
     }
 

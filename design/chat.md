@@ -8,7 +8,7 @@ This spec describes the shared channel chat experience on web and native iOS. Vi
 
 - **Channel list:** Displays joined channels sorted alphabetically, followed by other channels the user can browse and join. Each channel row shows its `#name` and member count (or an unread badge on iOS when new messages arrive in another channel). On narrow web viewports, the channel header includes a `Back` link to return to the channel list.
 - **Create channel:** Opens a modal dialog (web) or sheet (iOS) asking for a channel name (1 to 40 letters, digits, dashes, or underscores). Creating a channel joins it automatically and opens its timeline.
-- **Membership boundary:** Opening an unjoined channel shows a join gate explaining that the user must join before reading history or posting. Joining loads the channel's message history; leaving removes the user from the channel and clears its timeline.
+- **Channel preview and membership:** Opening an unjoined channel loads its latest messages in a read-only timeline above an anchored bottom preview bar (`You are previewing #<name>`, `Join to send messages, react, and get live updates.`, and a `Join channel` button). Preview mode hides reply and reaction controls and renders existing reaction counts as non-interactive pills, while keeping reply-quote jumps working. Joining switches the bottom bar to the composer, reloads the latest messages so nothing posted during preview is missed, and enables replies, reactions, and live stream updates. Leaving removes the user from the channel and returns the view to read-only preview.
 
 ## Timeline, replies, and reactions
 

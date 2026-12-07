@@ -80,7 +80,7 @@ Response (`200 OK`):
 ```
 
 - **Resolve ambiguity first:** If more than one channel matches and none matches the requested name exactly (for example, `builds-ios` and `builds-web` both match `builds`), stop and ask the user which channel they mean instead of guessing.
-- **Join only when required and permitted:** Reading or posting in a channel requires membership (`joined: true`). Because `joined` is `false` above and the task requires reading and replying in `builds`, join it once with an idempotent `PUT`:
+- **Join only when required and permitted:** Any signed-in user can read messages in an unjoined channel (`GET /api/channels/:id/messages`) to preview it, while posting, reacting, and receiving live message events require membership (`joined: true`). Because `joined` is `false` above and the task requires replying and reacting in `builds`, join it once with an idempotent `PUT`:
 
 ```sh
 curl -sS -X PUT "$BASE/api/channels/c1j1x80301/members/me" \

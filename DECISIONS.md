@@ -25,8 +25,10 @@ obvious.
 ## Example app: channel chat
 
 - Ship a usable real-time text chat. People can create and join
-  channels, read their history and send messages. Keep the chat
-  separate from reusable parts such as accounts and sync.
+  channels, preview messages in unjoined channels in read-only mode
+  above a bottom join bar, and join to post, react, and receive live
+  updates. Keep the chat separate from reusable parts such as accounts
+  and sync.
 - Replies stay in the channel timeline. Show the original author's
   nick and a short excerpt that opens the original message. No
   separate thread screen.

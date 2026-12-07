@@ -53,7 +53,7 @@ async function pair(owner: string, options = {}) {
 }
 
 describe('membership boundary', () => {
-	test('a non-member cannot read or post, and can after joining', async () => {
+	test('a non-member can preview messages, cannot post or react, and can write after joining', async () => {
 		const alice = await account()
 		const bob = await account()
 		const channel: Channel = (await call('POST', '/api/channels', alice.token, { name: 'boundary' })).body
@@ -61,9 +61,13 @@ describe('membership boundary', () => {
 		const posted = await call('POST', `/api/channels/${channel.id}/messages`, alice.token, { text: 'hi', nonce: 'a1' })
 		expect(posted.status).toBe(201)
 
+		const preview = await call('GET', `/api/channels/${channel.id}/messages`, bob.token)
+		expect(preview.status).toBe(200)
+		expect(preview.body.messages.map((m: Message) => m.text)).toEqual(['hi'])
+		expect(preview.body.before).toBe(null)
+		expect((await call('GET', `/api/messages/${posted.body.id}`, bob.token)).status).toBe(200)
+
 		for (const [method, path, body] of [
-			['GET', `/api/channels/${channel.id}/messages`],
-			['GET', `/api/messages/${posted.body.id}`],
 			['POST', `/api/channels/${channel.id}/messages`, { text: 'no', nonce: 'b1' }],
 			['PUT', `/api/messages/${posted.body.id}/reactions/${encodeURIComponent('👍')}`],
 		] as const) {
@@ -75,9 +79,12 @@ describe('membership boundary', () => {
 		expect(before.some((c) => c.type === 'message')).toBe(false)
 
 		expect((await call('PUT', `/api/channels/${channel.id}/members/me`, bob.token)).body.joined).toBe(true)
-		const history = (await call('GET', `/api/channels/${channel.id}/messages`, bob.token)).body
-		expect(history.messages.map((m: Message) => m.text)).toEqual(['hi'])
-		expect(history.before).toBe(null)
+		expect(
+			(await call('POST', `/api/channels/${channel.id}/messages`, bob.token, { text: 'joined', nonce: 'b2' })).status,
+		).toBe(201)
+		expect(
+			(await call('PUT', `/api/messages/${posted.body.id}/reactions/${encodeURIComponent('👍')}`, bob.token)).status,
+		).toBe(200)
 	})
 
 	test('requests without a valid login get 401', async () => {

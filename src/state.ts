@@ -112,18 +112,25 @@ function apply(c: Change) {
 			return
 		}
 		s.channels[c.channel.id] = c.channel
-		if (c.type === 'member' && !c.channel.joined) delete s.timelines[c.channel.id]
 	})
 }
 
 // --- Channels ---
 
 export async function openChannel(id: string) {
-	if (state.timelines[id]) return
 	const channel = state.channels[id] ?? (await api<Channel>('GET', `/api/channels/${id}`).catch(() => null))
 	if (!channel) return
 	setState((s) => void (s.channels[id] = channel))
-	if (channel.joined) await loadOlder(id)
+	if (channel.joined && state.timelines[id]) return
+	await loadLatest(id)
+}
+
+async function loadLatest(id: string) {
+	const page = await api<{ messages: Message[]; before: string | null }>('GET', `/api/channels/${id}/messages`)
+	setState((s) => {
+		for (const m of page.messages) s.messages[m.id] = m
+		s.timelines[id] = { ids: page.messages.map((m) => m.id), before: page.before }
+	})
 }
 
 // Loads the next older page of a channel's history. False when it reached the first message.
@@ -153,14 +160,14 @@ export async function createChannel(name: string) {
 export async function join(id: string) {
 	const c = await api<Channel>('PUT', `/api/channels/${id}/members/me`)
 	setState((s) => void (s.channels[id] = c))
-	await loadOlder(id)
+	await loadLatest(id)
 }
 
 export async function leave(id: string) {
 	const c = await api<Channel>('DELETE', `/api/channels/${id}/members/me`)
 	setState((s) => {
 		s.channels[id] = c
-		delete s.timelines[id]
+		if (s.replyTo && s.messages[s.replyTo]?.channelId === id) s.replyTo = null
 	})
 }
 

@@ -41,7 +41,7 @@ Common status codes:
 - `401 invalid_token` / `401 token_expired` — token was revoked, is invalid, or expired. Stop and ask the account owner for a new pairing code.
 - `401 wrong_password` — login username or password is wrong.
 - `401 invalid_code` — pairing code is wrong, already used, or expired.
-- `403 not_member` — caller must join the channel before reading or posting.
+- `403 not_member` — caller must join the channel before posting or reacting.
 - `403 agent_forbidden` — agent token attempted an owner-only account-management route.
 - `403 read_only` — read-only token attempted a write.
 - `403 forbidden` — cross-site cookie write rejected.
@@ -557,9 +557,9 @@ Errors: `401 unauthenticated`, `403 read_only`, `404 channel_not_found`, `429 ra
 
 ### `GET /api/channels/:id/messages`
 
-Read a page of messages in a channel you have joined.
+Read a page of messages in any channel (including unjoined channels for preview).
 
-- **Auth:** User (must be a member of the channel).
+- **Auth:** User.
 - **Query parameters:**
   - `before` (string, optional): message ID cursor; returns messages strictly older than this ID. Omit to fetch the newest page.
   - `limit` (integer, optional, default `50`, bounds `1..100`): maximum number of messages to return.
@@ -586,7 +586,7 @@ Sample response (`200 OK`):
 }
 ```
 
-Errors: `401 unauthenticated`, `403 not_member`, `404 channel_not_found`, `422 invalid`.
+Errors: `401 unauthenticated`, `404 channel_not_found`, `422 invalid`.
 
 ---
 
@@ -638,11 +638,11 @@ Errors: `400 invalid_body`, `401 unauthenticated`, `403 not_member`, `403 read_o
 
 Fetch a single message by ID.
 
-- **Auth:** User (must be a member of the message's channel).
+- **Auth:** User.
 
 Sample response (`200 OK`): returns a `Message` object.
 
-Errors: `401 unauthenticated`, `403 not_member`, `404 message_not_found`.
+Errors: `401 unauthenticated`, `404 message_not_found`.
 
 ---
 

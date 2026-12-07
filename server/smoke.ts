@@ -43,7 +43,12 @@ try {
 		code,
 		label: 'Release helper',
 	})
-	assert.equal((await request(messages, 'GET', token)).status, 403)
+	const preview = await call<{ messages: import('../shared/chat').Message[] }>(messages, 'GET', token)
+	assert.deepEqual(
+		preview.messages.map((m) => m.id),
+		[original],
+	)
+	assert.equal((await request(messages, 'POST', token, { text: 'Early.', nonce: tid('n', 4) })).status, 403)
 	await call(`/api/channels/${id}/members/me`, 'PUT', token)
 	const reply = { text: 'Ready.', replyTo: original, nonce: tid('n', 4) }
 	const receipt = await call<{ id: string }>(messages, 'POST', token, reply)

@@ -322,6 +322,9 @@ h2 {
 .channel-list.other a {
 	color: var(--muted);
 }
+.channel-list.other a[aria-current] {
+	color: var(--fg);
+}
 .sidebar-foot {
 	margin-top: auto;
 	padding-top: var(--space-3);
@@ -469,6 +472,8 @@ main {
 	margin-top: var(--space-1);
 }
 .reaction {
+	display: inline-flex;
+	align-items: center;
 	min-height: 28px;
 	padding: 2px var(--space-2);
 	border: 1px solid var(--line);
@@ -476,6 +481,10 @@ main {
 	background: var(--bg);
 	font-size: 0.875rem;
 	font-weight: var(--fw-medium);
+}
+.reaction-static {
+	cursor: default;
+	color: var(--fg);
 }
 .reaction[aria-pressed='true'] {
 	border-color: var(--accent);
@@ -537,16 +546,29 @@ main {
 	font-size: 0.875rem;
 }
 .join {
-	padding: var(--space-6) var(--space-5);
+	padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom));
 	text-align: center;
 	border-top: 1px solid var(--divider);
+	background: var(--surface);
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: var(--space-3);
+	flex-shrink: 0;
 }
-.join p {
+.join-copy {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-1);
+}
+.join-title {
+	color: var(--fg);
+	font-weight: var(--fw-semibold);
+}
+.join-copy p:not(.join-title) {
 	color: var(--muted);
+	font-size: 0.9375rem;
 }
 .offline {
 	background: var(--surface);

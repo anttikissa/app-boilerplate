@@ -119,18 +119,17 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 	}))
 }
 
-// A message the viewer may read: they are a member of its channel.
+// A message any signed-in user may read.
 export function message(id: string, viewer: string) {
 	const row = db.query<MessageRow, [string]>(`${messageSql} WHERE m.id = ?`).get(id)
 	if (!row) fail(404, 'message_not_found', 'No message has this id.')
-	requireMember(row.channel_id, viewer)
 	return toMessages([row], viewer)[0]
 }
 
 // A page of history, oldest first, before the message `before` (or the newest). `before` in the answer
 // fetches the next older page; null means this page reaches the first message.
 export function history(channelId: string, viewer: string, before: string | null, limit: number) {
-	requireMember(channelId, viewer)
+	channel(channelId, viewer)
 	const rows = db
 		.query<MessageRow, [string, string, number]>(
 			`${messageSql} WHERE m.channel_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`,
@@ -167,6 +166,7 @@ export function post(channelId: string, viewer: string, text: string, replyTo: s
 
 export function react(messageId: string, viewer: string, emoji: string, on: boolean) {
 	const m = message(messageId, viewer)
+	requireMember(m.channelId, viewer)
 	db.transaction(() => {
 		const changed = on
 			? db
