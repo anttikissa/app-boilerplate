@@ -1,0 +1,118 @@
+{
+  "channels": {
+    "channels": [
+      {
+        "id": "c1j1x80301",
+        "name": "builds",
+        "createdAt": "2026-12-07T12:00:00Z",
+        "memberCount": 3,
+        "joined": true
+      }
+    ]
+  },
+  "history": {
+    "messages": [
+      {
+        "id": "m1j1x80300",
+        "channelId": "c1j1x80301",
+        "author": {
+          "id": "u1j1x80300",
+          "username": "alice"
+        },
+        "text": "Build 418 passed the smoke tests on staging. Are we clear to cut the release today, or should we hold for the iOS cache fix?",
+        "createdAt": "2026-12-07T12:02:00Z",
+        "replyTo": null,
+        "reactions": [
+          {
+            "emoji": "👍",
+            "count": 2,
+            "mine": true
+          },
+          {
+            "emoji": "👀",
+            "count": 1,
+            "mine": false
+          }
+        ]
+      },
+      {
+        "id": "m1j1x80301",
+        "channelId": "c1j1x80301",
+        "author": {
+          "id": "u1j1x80302",
+          "username": "carol"
+        },
+        "text": "Web reconnect looks solid now — I tested a dropped connection mid-post and the retry kept a single message.",
+        "createdAt": "2026-12-07T12:05:00Z",
+        "replyTo": null,
+        "reactions": [
+          {
+            "emoji": "🎉",
+            "count": 1,
+            "mine": false
+          }
+        ]
+      },
+      {
+        "id": "m1j1x80302",
+        "channelId": "c1j1x80301",
+        "author": {
+          "id": "u1j1x80301",
+          "username": "bob"
+        },
+        "text": "We are clear to ship. The iOS offline cache opens cleanly on the last state and catches up once the stream connects.",
+        "createdAt": "2026-12-07T12:07:00Z",
+        "replyTo": {
+          "id": "m1j1x80300",
+          "author": {
+            "id": "u1j1x80300",
+            "username": "alice"
+          },
+          "excerpt": "Build 418 passed the smoke tests on staging..."
+        },
+        "reactions": [
+          {
+            "emoji": "👍",
+            "count": 1,
+            "mine": false
+          }
+        ]
+      },
+      {
+        "id": "m1j1x80303",
+        "channelId": "c1j1x80301",
+        "author": {
+          "id": "u1j1x80300",
+          "username": "alice"
+        },
+        "text": "Great, starting the release now. I will post here once the server restarts.",
+        "createdAt": "2026-12-07T12:09:00Z",
+        "replyTo": null,
+        "reactions": []
+      }
+    ],
+    "before": null
+  },
+  "changes": {
+    "changes": [
+      {
+        "seq": 4,
+        "type": "message",
+        "message": {
+          "id": "m1j1x80303",
+          "channelId": "c1j1x80301",
+          "author": {
+            "id": "u1j1x80300",
+            "username": "alice"
+          },
+          "text": "Great, starting the release now. I will post here once the server restarts.",
+          "createdAt": "2026-12-07T12:09:00Z",
+          "replyTo": null,
+          "reactions": []
+        }
+      }
+    ],
+    "seq": 4,
+    "more": false
+  }
+}
