@@ -13,15 +13,11 @@ The boilerplate supports both public crawlable apps (such as a public SaaS or ch
 
 ## First-time setup
 
-Install dependencies, enable the design-spec commit hook, and create a local dev secrets file:
-
 ```sh
-bun install --frozen-lockfile
-git config core.hooksPath .githooks
-(umask 077; cp -n .env.example .env.dev)
+./install
 ```
 
-`.githooks/commit-msg` checks that staged changes to client files named on a `Code:` line in `design/*.md` also update their spec, unless the commit message includes a `Design: no change (<reason>)` trailer.
+`./install` installs Bun if it is missing and adds it to your shell `PATH`, runs `bun install`, enables the repository's Git hooks (keeping `design/` specs in sync with client code; see [DECISIONS.md](DECISIONS.md#clients)), and creates a private `.env.dev` file (mode `600`) from `.env.example`. It skips steps that are already done, so you can re-run it safely (pass `-y` to skip the confirmation prompt).
 
 ## Local development (server and web)
 

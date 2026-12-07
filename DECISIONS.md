@@ -80,9 +80,14 @@ obvious.
 
 - A web app installable to the home screen (iOS and Android) and an
   iOS app with feature parity; Android later.
-- `design/` is the spec of every client and the source of truth, as in
-  Ping: each spec names its code on a `Code:` line, and the commit-msg
-  hook fails a code change without its spec change.
+- `design/` is the shared behavioral spec and source of truth for every
+  client, so web, iOS, and later Android stay aligned instead of drifting
+  apart as changes land. Each `design/*.md` file lists its client source
+  files on a `Code:` line. The `.githooks/commit-msg` hook runs
+  `scripts/design-check.ts` and rejects any commit that stages a listed
+  client file without updating its matching spec, unless the commit
+  message includes a `Design: no change (<reason>)` trailer (for pure
+  refactors or fixes that do not alter client behavior).
 - iOS has an offline cache from the start: the app opens on the last
   state before the network answers.
 - English from the start; localization later. Settings have a 24-hour

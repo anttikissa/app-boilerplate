@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# First-time local setup: installs Bun if missing, installs dependencies,
+# enables the repository's Git hooks, and creates a private .env.dev file.
+# Safe to run again; skips steps that are already done. Pass -y to skip prompts.
+set -euo pipefail
+
+dir="$(cd "$(dirname "$0")" && pwd)"
+yes=""
+for arg in "$@"; do
+  case "$arg" in
+    -y) yes=1 ;;
+    *) echo "Usage: ./install [-y]" >&2; exit 2 ;;
+  esac
+done
+
+pretty() { echo "${1/#$HOME/~}"; }
+
+case "$(basename "${SHELL:-/bin/sh}")" in
+  zsh) rc="$HOME/.zshenv"; fmt='export PATH="$HOME/%s:$PATH"' ;;
+  bash) [ "$(uname -s)" = Darwin ] && rc="$HOME/.bash_profile" || rc="$HOME/.bashrc"; fmt='export PATH="$HOME/%s:$PATH"' ;;
+  fish) rc="$HOME/.config/fish/config.fish"; fmt='fish_add_path $HOME/%s' ;;
+  *) rc=""; fmt='export PATH="$HOME/%s:$PATH"' ;;
+esac
+
+in_git=""
+git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 && in_git=1
+
+need_bun="" need_bun_path="" need_deps="" need_hooks="" need_env=""
+command -v bun >/dev/null || [ -x "$HOME/.bun/bin/bun" ] || need_bun=1
+command -v bun >/dev/null || need_bun_path=1
+[ -d "$dir/node_modules" ] || need_deps=1
+if [ -n "$in_git" ]; then
+  [ "$(git -C "$dir" config --get core.hooksPath 2>/dev/null || true)" = ".githooks" ] || need_hooks=1
+fi
+[ -f "$dir/.env.dev" ] || need_env=1
+
+mark() { [ -n "$1" ] && echo "[ ] $2" || echo "[x] $2"; }
+echo
+mark "$need_bun" "bun"
+mark "$need_bun_path" "bun in PATH"
+mark "$need_deps" "bun install"
+[ -n "$in_git" ] && mark "$need_hooks" "git hooks (.githooks)"
+mark "$need_env" ".env.dev (mode 600)"
+echo
+
+if [ -z "$need_bun$need_bun_path$need_deps$need_hooks$need_env" ]; then
+  echo "Everything in order. Start with: ./dev"
+  exit 0
+fi
+
+if [ -z "$yes" ]; then
+  printf "Run setup? [Y/n] "
+  read -r answer || exit 1
+  case "$answer" in ""|[Yy]*) ;; *) exit 0 ;; esac
+fi
+
+if [ -n "$need_bun" ]; then
+  echo "Installing bun..."
+  curl -fsSL https://bun.sh/install | bash
+fi
+export PATH="$HOME/.bun/bin:$PATH"
+
+if [ -n "$need_deps" ]; then
+  bun install --cwd "$dir"
+fi
+
+if [ -n "$need_hooks" ]; then
+  git -C "$dir" config core.hooksPath .githooks
+  echo "Configured git hooks (.githooks)"
+fi
+
+if [ -n "$need_env" ]; then
+  (umask 077; cp -n "$dir/.env.example" "$dir/.env.dev")
+  echo "Created .env.dev (mode 600)"
+fi
+
+add_path() {
+  local line
+  line="$(printf "$fmt" "$1")"
+  if [ -z "$rc" ]; then
+    echo "Add this to your shell config: $line"
+  elif [ -f "$rc" ] && grep -v '^#' "$rc" | grep -qF "$1"; then
+    :
+  else
+    mkdir -p "$(dirname "$rc")"
+    printf '\n# Added by installer\n%s\n' "$line" >> "$rc"
+    echo "Added ~/$1 to PATH in $(pretty "$rc")"
+  fi
+}
+
+if [ -n "$need_bun_path" ]; then add_path .bun/bin; fi
+
+echo
+if [ -n "$need_bun_path" ]; then
+  echo "Open a new shell, then start with: ./dev"
+else
+  echo "Start with: ./dev (or run ./cli seed first for demo accounts)"
+fi
