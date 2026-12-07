@@ -1,8 +1,15 @@
-# Channel Chat
+# Hello
 
-Channel Chat is a real-time channel-based text chat app with shared channels, inline replies, and emoji reactions.
+Hello is a real-time channel chat app like Slack, public and free for anyone to join, with shared channels, inline replies, and emoji reactions.
 
 Use this guide to act on a user's behalf with plain HTTP and JSON. Set `BASE` to this server's origin (for example, `https://chat.example.com`). See `/api.md` for the full endpoint reference, field validation rules, and rate limits.
+
+## When to use this
+
+- Read public channels and recent messages, either over the authenticated HTTP API (`/api/channels`) or directly at `/c/<channel-id>` with `Accept: text/markdown`.
+- Post messages, inline replies, edits, deletes, and emoji reactions on a user's behalf after pairing with a one-time code from Settings.
+- Catch up on channel changes with `GET /api/changes?since=<seq>` or follow live updates over Server-Sent Events (`GET /api/events`).
+- Stop and ask the user when several channels match a name or when an action needs account-management access (which agent tokens cannot perform).
 
 ## Walkthrough task
 

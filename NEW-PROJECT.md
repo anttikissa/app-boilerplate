@@ -15,5 +15,6 @@ An agent follows these steps to start a new project from the boilerplate.
    cp icon-1024.png ../ios/Chat/Assets.xcassets/AppIcon.appiconset/icon-1024.png
    ```
 
-5. Replace the channel chat routes, schema, web views, iOS views, and `design/*.md` specs with the new app's domain while keeping the reusable accounts, sessions, sync, push, secrets, and deployment layers.
-6. Pick one real task someone would delegate to an agent. Replace the chat walkthrough in `public/llms.txt` and endpoint docs in `public/api.md` with the new app's task and shipped endpoints, then run the cold-start checks in `AGENT-ACCESS.md`.
+5. Decide whether the app is public or private. For a private app, set `crawlable: false` in `server/config.ts`, remove or restrict `server/public.ts`, and require authentication on every data route. For a public crawlable app or SaaS, keep `crawlable: true`, update `server/public.ts` for the app's public URLs and metadata, and add `/about`, `/contact`, `/privacy`, and `Organization` JSON-LD when launching a public business.
+6. Replace the channel chat routes, schema, web views, iOS views, and `design/*.md` specs with the new app's domain while keeping the reusable accounts, sessions, sync, push, secrets, and deployment layers.
+7. Pick one real task someone would delegate to an agent. Replace the chat walkthrough in `public/llms.txt` and endpoint docs in `public/api.md` with the new app's task and shipped endpoints, then run the cold-start checks in `AGENT-ACCESS.md`.

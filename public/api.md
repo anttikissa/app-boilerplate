@@ -1,6 +1,6 @@
-# Channel Chat API Reference
+# Hello API Reference
 
-This reference documents every shipped HTTP endpoint of Channel Chat. External agents and the web and iOS clients share the same endpoints and permission checks.
+This reference documents every shipped HTTP endpoint of Hello. External agents and the web and iOS clients share the same endpoints and permission checks.
 
 For a task-oriented quick start, see `/llms.txt`.
 

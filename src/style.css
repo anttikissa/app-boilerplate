@@ -56,6 +56,11 @@ body {
 	margin: 0;
 	height: 100dvh;
 }
+#loading {
+	max-width: 720px;
+	margin: 0 auto;
+	padding: var(--space-6) var(--space-4);
+}
 h1,
 h2,
 p {

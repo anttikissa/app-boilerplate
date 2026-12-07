@@ -53,8 +53,10 @@ export const config = {
 	data,
 	db: test ? flag('smoke-copy', ':memory:') : `${data}/app.sqlite`,
 	logs: test ? '' : prod ? '/var/log/app-boilerplate' : `${data}/logs`,
-	// The origin people and agents use; push messages name it.
+	// The origin people and agents use; push messages, canonical links, and sitemaps name it.
 	origin: flag('origin', prod ? 'https://app.example.com' : 'http://localhost:6810'),
+	// Public crawlability (robots.txt, sitemap.xml, server-rendered HTML/Markdown). Set false for private apps.
+	crawlable: true,
 	// APNs: the key id and team of APNS_P8, and the iOS app's bundle id. Empty turns APNs off.
 	apns: { keyId: '', team: '', topic: '' },
 }

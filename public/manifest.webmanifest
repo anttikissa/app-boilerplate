@@ -1,6 +1,6 @@
 {
-	"name": "Channel chat",
-	"short_name": "Chat",
+	"name": "Hello",
+	"short_name": "Hello",
 	"start_url": "/",
 	"scope": "/",
 	"display": "standalone",

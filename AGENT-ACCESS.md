@@ -24,6 +24,12 @@ code. Make it discoverable from the home page in four ways:
 - Send `Link: </llms.txt>; rel="service-doc"` in the HTTP response
   headers.
 
+Every route that varies its response by the `Accept` header (including
+`/`, public pages, and `404` responses) must send `Vary: Accept` so
+shared caches and CDNs never serve Markdown to browsers or HTML to
+agents. Unknown paths requested with `Accept: text/markdown` return HTTP
+`404` with a short Markdown body linking to `/llms.txt` and `/api.md`.
+
 Start `/llms.txt` with one sentence saying what the app does, then walk
 through one real end-to-end task a person would ask an agent to perform,
 using copyable HTTP examples against the server's own origin:

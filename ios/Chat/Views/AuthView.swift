@@ -31,7 +31,7 @@ public struct AuthView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Channel Chat")
+                        Text("Hello")
                             .font(.largeTitle.weight(.bold))
                         Text("Sign in or create an account to join channels and chat in real time.")
                             .font(.subheadline)

@@ -22,13 +22,23 @@ obvious.
 - Running locally against production: copy `.env.prod` and run with
   `--prod`.
 
-## Example app: channel chat
+## Example app: Hello (channel chat)
 
-- Ship a usable real-time text chat. People can create and join
-  channels, preview messages in unjoined channels in read-only mode
-  above a bottom join bar, and join to post, react, and receive live
-  updates. Keep the chat separate from reusable parts such as accounts
-  and sync.
+- Ship **Hello**, a usable real-time chat app like Slack that is public
+  and free for anyone to join. People can create and join channels,
+  preview messages in unjoined channels in read-only mode above a bottom
+  join bar, and join to post, react, and receive live updates. Keep the
+  chat separate from reusable parts such as accounts and sync.
+- The boilerplate does not force a public or private indexing policy.
+  `config.crawlable` in `server/config.ts` selects between a public
+  crawlable app (`/robots.txt` allowing crawlers, `/sitemap.xml`, and
+  server-rendered HTML/Markdown fallbacks injected into `#loading` via
+  `server/public.ts` with no SSR framework) and a private app
+  (`Disallow: /` in `/robots.txt`, `X-Robots-Tag: noindex`, and no
+  sitemap). Hello sets `crawlable: true` and exposes its public channels
+  because anyone can register and read them; private apps built from the
+  boilerplate must flip `crawlable` to `false` and restrict
+  `server/public.ts`.
 - Replies stay in the channel timeline. Show the original author's
   nick and a short excerpt snapshotted when the reply was posted (so
   later edits or deletes do not alter the quoted context) that opens
