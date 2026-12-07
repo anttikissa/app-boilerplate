@@ -258,3 +258,28 @@ describe('wire format', () => {
 		expect((await write('http://localhost')).status).toBe(201)
 	})
 })
+
+// Caddy on this host replaces X-Forwarded-For with the client's address, so the header is trusted only from
+// loopback; a direct client cannot pick its address to dodge the limits.
+describe('client address', () => {
+	const signup = (peer: string, forwarded: string) =>
+		fetch(
+			new Request('http://localhost/api/users', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', 'x-forwarded-for': forwarded },
+				body: JSON.stringify({ username: `addr${++n}`, password: 'password1', label: 'test' }),
+			}),
+			{ requestIP: () => ({ address: peer, family: 'IPv4', port: 1 }) } as never,
+		).then((r) => r.status)
+
+	test('a direct client is limited by its own address, whatever header it sends', async () => {
+		for (let i = 0; i < 5; i++) expect(await signup('203.0.113.9', `10.9.0.${i}`)).toBe(201)
+		expect(await signup('203.0.113.9', '10.9.0.99')).toBe(429)
+	})
+
+	test('behind Caddy, each forwarded client has its own limit', async () => {
+		for (let i = 0; i < 5; i++) expect(await signup('127.0.0.1', '198.51.100.7')).toBe(201)
+		expect(await signup('127.0.0.1', '198.51.100.7')).toBe(429)
+		expect(await signup('127.0.0.1', '198.51.100.8')).toBe(201)
+	})
+})

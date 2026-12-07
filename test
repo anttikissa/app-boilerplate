@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
-# Fast checks for every change: types and unit tests, side by side.
+# The project's checks. ./test: types and unit tests, side by side. --smoke [snapshot]: the built prod server
+# on a throwaway database. --expensive: two accounts in headless Chrome. --all: everything, fast first.
 set -e
 cd "$(dirname "$0")"
+fast() {
+  bun check &
+  local check=$! status=0
+  bun test --parallel server src shared || status=$?
+  wait $check && return $status
+}
 if [[ ${1:-} == --smoke ]]; then
   if [[ $# == 1 ]]; then
     exec bun --no-env-file server/smoke.ts --prod --test-config
@@ -13,12 +20,17 @@ if [[ ${1:-} == --smoke ]]; then
   bun --no-env-file server/smoke.ts --prod --test-config --smoke-copy "$scratch/probe.sqlite"
   exit
 fi
+if [[ ${1:-} == --expensive ]]; then
+  ./build --prod
+  exec bun --no-env-file scripts/browser-check.ts --prod --test-config
+fi
+if [[ ${1:-} == --all ]]; then
+  fast
+  ./build --prod
+  bun --no-env-file server/smoke.ts --prod --test-config
+  exec bun --no-env-file scripts/browser-check.ts --prod --test-config
+fi
 if [[ $# -gt 0 ]]; then
   exec bun test "$@"
 fi
-bun check &
-check=$!
-status=0
-bun test --parallel server src shared || status=$?
-wait $check
-exit $status
+fast
