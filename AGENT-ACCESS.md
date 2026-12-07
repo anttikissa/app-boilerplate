@@ -74,56 +74,82 @@ Document only shipped endpoints. For every endpoint, include:
 
 ## API rules
 
-- **Wire format (JSON by default, ASON for our clients):** Serve and
-  accept standard JSON (`application/json`) by default so external
-  agents and tools like `curl` and `jq` work with zero friction, and so
-  Caddy's JSON `503` during deploys matches automatically. Our own web
-  and iOS clients request ASON with `Accept: application/ason` and send
-  `Content-Type: application/ason`; the server parses both JSON and ASON
-  request bodies through `ason.ts`.
-- **Agent pairing and tokens:** An account owner connects an agent by
-  generating a short, single-use pairing code in Settings (for example,
-  4 Crockford base32 characters with a short expiry) and giving that
-  code to the agent. The agent exchanges the code over HTTP for its own
-  named bearer token and sends that token in the `Authorization` header,
-  never in URLs.
-  - Store only a hash of each token on the server, and return the raw
-    token only once when issued.
-  - List agent tokens alongside logged-in devices in Settings with a
-    recognizable label, created time, and last-used time. Allow revoking
-    individual entries or revoking all other logins at once.
-  - Support an optional read-only flag and optional expiry on agent
-    tokens.
-  - Changing the account password does not revoke agent tokens or log
-    out other devices; the owner revokes them explicitly from Settings.
-  - Block agent tokens from account-management actions (changing the
-    password, managing devices or tokens, or deleting the account);
-    require a normal logged-in session for those.
-- **Idempotent writes:** Avoid toggle endpoints in the API. Set and
-  remove reactions with `PUT` and `DELETE` on
-  `/api/messages/<id>/reactions/<emoji>` while clients keep toggle
-  controls in the UI. Accept a short client nonce on message `POST`
-  backed by a unique `(author, nonce)` index so retrying after a dropped
-  connection returns the existing message instead of posting a
-  duplicate.
-- **Errors and rate limits:** Return the right HTTP status code,
-  clearly separating `401` (missing or invalid credentials) from `403`
-  (not permitted), with one consistent body shape:
-  `{ "error": "not_member", "message": "Join this channel before posting." }`.
-  Document actual rate limits and which endpoints share a limit. Return
-  `429` with the limit reason and a `Retry-After` header, and return
-  `503` with `Retry-After` during deploys.
-- **Untrusted content:** Return message metadata (author, timestamp) and
-  message body in separate structured fields, never pre-formatted into
-  prose, to limit indirect prompt injection when agents read chat
-  history.
-- **Catch-up and live updates:** Short-lived agents resume from their
-  last seen sequence number with `GET /api/changes?since=<seq>`;
-  long-running clients stream events over SSE. Callers save the new
-  sequence number only after applying the changes, so a crash does not
-  skip events. Both endpoints enforce channel membership. Long polling
-  (`GET /api/wait`), signed webhooks, and change-log pruning (`410`) are
-  deferred until a real task needs them.
+### Wire format
+
+Serve and accept standard JSON (`application/json`) by default so
+external agents and standard tools such as `curl` and `jq` work out of
+the box.
+
+This app also supports `application/ason`, which its own web and iOS
+clients use in place of JSON. The server parses both JSON and ASON
+request bodies through `ason.ts`.
+
+### Agent pairing and tokens
+
+An account owner should be able to connect an agent using a short,
+single-use pairing code generated in Settings (for example, a 6-digit
+code with a 10-minute expiry). The agent exchanges the code over HTTP
+for its own named bearer token and sends that token in the
+`Authorization` header, never in URLs, so neither the password nor the
+long-lived token passes through chat.
+
+This app uses a 4-character one-time code encoded in the Crockford
+base32 alphabet, which matches the entropy of 6 digits while avoiding
+look-alike characters such as `0`/`O` and `1`/`I`/`L`.
+
+Apply these rules to agent tokens:
+
+- Store only a hash of each token on the server, and return the raw
+  token only once when issued.
+- List agent tokens alongside logged-in devices in Settings with a
+  recognizable label, created time, and last-used time. Allow revoking
+  individual entries or revoking all other logins at once.
+- Support an optional read-only flag and optional expiry on agent
+  tokens.
+- Changing the account password does not revoke agent tokens or log out
+  other devices; the owner revokes them explicitly from Settings.
+- Block agent tokens from account-management actions (changing the
+  password, managing devices or tokens, or deleting the account);
+  require a normal logged-in session for those.
+
+### Idempotent writes
+
+Make write endpoints idempotent so retrying after a dropped connection
+leaves the intended state without creating duplicates. Use idempotent
+HTTP methods (`PUT`, `DELETE`) for state changes, and accept a short
+client-supplied nonce on create endpoints (backed by a unique constraint
+per author) so retrying a creation returns the existing record instead
+of inserting a second one.
+
+### Errors and rate limits
+
+Return accurate HTTP status codes, separating `401` (missing or invalid
+credentials) from `403` (not permitted), with one consistent body shape:
+`{ "error": "not_member", "message": "Join this channel before posting." }`.
+Document actual rate limits and which endpoints share a limit. Return
+`429` with the limit reason and a `Retry-After` header, and return `503`
+with `Retry-After` during deploys.
+
+### Untrusted content
+
+Return user-generated content and its metadata (such as author and
+timestamp) in separate structured fields, never pre-formatted into
+prose, to reduce indirect prompt injection when agents read other users'
+data.
+
+### Catch-up and live updates
+
+Provide a cursor-based catch-up endpoint for short-lived agents and a
+live event stream (such as SSE) for long-running clients. Callers should
+save the new cursor only after applying the changes so a crash does not
+skip events, and both paths must enforce the same access checks as
+normal reads. Defer extra transports (such as long polling or webhooks)
+until a real task needs them.
+
+This app serves catch-up from `GET /api/changes?since=<seq>` backed by
+its SQLite change-log table, and streams live updates over SSE.
+Change-log pruning (`410` responses) is deferred while the change log is
+kept whole.
 
 ## Cold-start check
 

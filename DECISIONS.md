@@ -151,11 +151,11 @@ component; later uses reuse it.
   and iOS clients request ASON with `Accept: application/ason` and send
   `Content-Type: application/ason`; the server parses both JSON and ASON
   request bodies through `ason.ts`.
-- Avoid toggle endpoints in the API: use idempotent `PUT` and `DELETE`
-  routes (such as reactions) while clients keep toggle controls in the
-  UI. For creating messages, accept a short client nonce backed by a
-  unique `(author, nonce)` index so retrying after a dropped connection
-  returns the existing message instead of posting a duplicate.
+- Make write endpoints idempotent: use `PUT` and `DELETE` for state
+  changes, and accept a short client nonce backed by a unique
+  `(author, nonce)` index on create endpoints so retrying after a
+  dropped connection returns the existing record instead of creating a
+  duplicate.
 - Return consistent error bodies with a stable machine code and a plain
   sentence explaining what went wrong and what to do next:
   `{ "error": "not_member", "message": "Join this channel before posting." }`.
