@@ -57,18 +57,12 @@ Write prose for humans to read on the first pass. Every sentence must
 have a clear reason to exist, say something concrete, and state it
 concisely and unambiguously.
 
-Use complete sentences with explicit subjects, articles, and verbs.
-Avoid telegraphic fragments ("headlinese") that drop "This is a..." or
-omit who is acting. Without a verb, a leading word that can be either a
-noun or an imperative verb forces the reader to backtrack and guess what
-the sentence means.
-
-Bad: "Design draft for review, not a reference for a running service."
-The reader cannot tell whether "Design" is a noun or a verb, or whether
-"not a reference" describes what the file is or forbids designing one.
-
-Good: "This is a draft spec for review. It describes the planned design,
-not a running service."
+Use complete sentences with explicit subjects, articles, and verbs
+instead of telegraphic fragments ("headlinese"). Avoid garden-path
+sentences: human readers are likely to misunderstand them (e.g., "Design
+draft for review, not a reference for a running service." makes "Design"
+look like either a noun or a verb; write "This is a draft spec for
+review, not a reference for a running service.").
 
 Keep one consistent perspective within a section or list: do not mix
 instructions for the author with instructions for the reader or end
