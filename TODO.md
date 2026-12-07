@@ -62,9 +62,14 @@ remove completed items and leave deferred work clearly marked.
 - [ ] iOS, Android and web apps: folder per client, how specs reach
       every client, "tested" trailers for clients this host cannot
       build (Antti decides scope, agent drafts)
-- [ ] Review the agent access draft in [AGENT-ACCESS.md](AGENT-ACCESS.md).
-      Implement the agreed parts with the public API; run its cold-start
-      check before publishing the guide.
+- [ ] Review the external agent access draft in
+      [AGENT-ACCESS.md](AGENT-ACCESS.md). Implement the agreed parts
+      with the public API; run its cold-start check before publishing
+      the guide.
+- [ ] Local tooling for coding agents: `./cli` to query state and seed
+      data, dev login without production secrets, readable local logs,
+      and screenshot commands for web and iOS (see DECISIONS.md,
+      Tooling)
 - [ ] Logging: how to do it; format (structured or plain lines),
       levels, where logs live per environment, rotation, how agents
       and people read them; every failure reaches the user complete

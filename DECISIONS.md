@@ -173,4 +173,9 @@ component; later uses reuse it.
 - `./cli` runs one command (`./cli seed`) or, alone, opens a REPL with
   help and tab completion. `sqlite` opens `sqlite3` on the configured
   database.
+- Coding agents can run and verify the app alone locally: start the
+  server, seed test data, sign in to disposable accounts without
+  production secrets, inspect database state and logs, and capture
+  screenshots of each client showing the same screen. Keep these
+  commands in repository docs, never in `/llms.txt` or `/api.md`.
 - New projects: an agent follows `NEW-PROJECT.md`; no script.

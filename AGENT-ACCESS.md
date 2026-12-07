@@ -1,12 +1,10 @@
-# Agent access
+# External agent access
 
-This is a draft spec for making apps built from this boilerplate work
-well with agents. It covers two kinds of agents:
-
-- **External agents** operate a running app on someone's behalf using
-  only its public URL. They never see this repository.
-- **Coding agents** build and verify the app from this checkout
-  (alongside `AGENTS.md`) and need local tools to run and inspect it.
+This is a draft spec for builders and reviewers describing how apps
+built from this boilerplate serve external agents. External agents
+operate a running app on someone's behalf using only its public URL;
+they never see this repository or this file, only the `/llms.txt` and
+`/api.md` guides the app publishes.
 
 ## Public guide (`/llms.txt`)
 
@@ -109,15 +107,3 @@ examples whenever API behavior changes.
 
 Projects created from this boilerplate keep this check, replacing the
 chat task, seed data, and expected outcome with their own.
-
-## Local tools for coding agents
-
-Keep developer commands in the repository documentation, never in
-`/llms.txt` or `/api.md`. Document the exact local commands that let a
-coding agent run and inspect the app alone:
-
-- Start the server and seed test data.
-- Sign in to disposable test accounts without production secrets.
-- Inspect database state and read server logs.
-- Capture screenshots of the web app and the iOS simulator showing the
-  same screen.
