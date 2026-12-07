@@ -22,9 +22,26 @@ obvious.
 - Running locally against production: copy `.env.prod` and run with
   `--prod`.
 
+## Example app: channel chat
+
+- Ship a usable real-time text chat. People can create and join
+  channels, read their history and send messages. Keep the chat
+  separate from reusable parts such as accounts and sync.
+- Replies stay in the channel timeline. Show the original author's
+  nick and a short excerpt that opens the original message. No
+  separate thread screen.
+- Show a count for each emoji reaction. Selecting the same emoji
+  again removes the user's own reaction.
+- The web app, native iOS app and documented API support the same
+  chat actions. STYLE.md defines one distinctive look for both apps;
+  use native navigation and text sizing on iOS.
+- Direct messages and attachments are outside the example's scope.
+
 ## Accounts
 
 - Signup is open to anyone by default. Gating only when the user asks.
+- Sign in with a username and password. The username is the nick
+  shown beside messages. No separate display names or profile photos.
 
 ## Clients
 

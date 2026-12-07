@@ -2,10 +2,18 @@
 
 Who: **Antti** writes it; **agent** drafts it, Antti reviews.
 
+Keep only unfinished work here. Before calling the chat complete,
+review each item against the implementation. Move lasting decisions,
+design details and operating instructions to their project documents,
+remove completed items and leave deferred work clearly marked.
+
 ## Requested
 
-- [ ] Server structure: folders, entry point, HTTP and WebSocket
-      routes, one shared API type file for server and clients (agent)
+- [ ] Build the channel chat on web and native iOS, with a guide for
+      agents and a documented API. Scope: DECISIONS.md, Example app
+      and Accounts. Define its visual style in STYLE.md.
+- [ ] Server structure: folders, entry point, HTTP routes and live
+      events per DECISIONS.md, Live updates; shared API types (agent)
 - [ ] Deployment: one script; clone `origin/main` fresh, install,
       build, back up, migrate, smoke-test, restart; roll back on
       failure; keep the 5 newest old folders; prod runs from its own
@@ -77,10 +85,6 @@ Who: **Antti** writes it; **agent** drafts it, Antti reviews.
 
 ## Proposed
 
-- [ ] AGENTS.md: commit trailers, bug-class rule, defensive-code
-      rating, lazy ladder, no new dependencies without approval
-      (agent, from Ping and Hal)
-- [ ] DECISIONS.md: decisions by topic (agent)
 - [ ] Sync: live events as a fast path; catch-up of every change
       (edits, deletes, not only new rows) after reconnect (agent)
 - [ ] Tests (decided): one `./test` script sets the order and
@@ -99,8 +103,8 @@ Who: **Antti** writes it; **agent** drafts it, Antti reviews.
       409 on collision ("This id exists. Make a new id and send
       again."), and the client retries with a new id; refuse ids more
       than 1 day in the future
-- [ ] Auth: accounts, sessions; signup open to anyone unless the user
-      asks for gating (Antti)
+- [ ] Implement signup, username/password login and sessions per
+      DECISIONS.md, Accounts.
 - [ ] Secrets (decided):
       - Gitignored `.env.dev` and `.env.prod`, mode 600, hold only
         secrets; all other config lives in committed `config.ts`
@@ -125,7 +129,4 @@ Who: **Antti** writes it; **agent** drafts it, Antti reviews.
 - [ ] Client offline cache and scroll-position rule (agent)
 - [ ] Region defaults: phone codes, 12/24-hour clock from the device
       (agent)
-- [ ] Tooling: TypeScript config, `bunx oxfmt`, hook setup command
-      (agent)
-- [ ] New-project script: copy the boilerplate, rename, init Git and
-      the GitHub repo (agent)
+- [ ] Tooling: hook setup command (agent)
