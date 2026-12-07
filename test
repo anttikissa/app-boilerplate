@@ -5,6 +5,6 @@ cd "$(dirname "$0")"
 bun check &
 check=$!
 status=0
-bun test --parallel server src || status=$?
+bun test --parallel server src shared || status=$?
 wait $check
 exit $status

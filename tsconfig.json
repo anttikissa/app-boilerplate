@@ -7,7 +7,8 @@
 		"noEmit": true,
 		"allowImportingTsExtensions": true,
 		"strict": true,
+		"types": ["bun"],
 		"skipLibCheck": true
 	},
-	"include": ["server", "src"]
+	"include": ["server", "src", "shared"]
 }
