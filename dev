@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Runs the dev server and rebuilds the web client on every change.
+set -e
+cd "$(dirname "$0")"
+./build
+bun --no-env-file scripts/build.ts --watch &
+trap 'kill $!' EXIT
+bun --no-env-file --watch server/index.ts "$@"

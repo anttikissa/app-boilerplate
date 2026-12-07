@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Builds the web client into dist-dev/, or dist-prod/ with --prod.
+set -e
+cd "$(dirname "$0")"
+exec bun --no-env-file scripts/build.ts "$@"
