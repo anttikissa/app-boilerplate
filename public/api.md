@@ -48,6 +48,7 @@ Common status codes:
 - `404 not_found` / `channel_not_found` / `message_not_found` — resource or route does not exist.
 - `405 method_not_allowed` — wrong HTTP method for a known path.
 - `409 taken` — username or channel name is already in use.
+- `409 deleted` — message was deleted and cannot be edited, replied to, or reacted to.
 - `422 invalid` — field validation failed (includes `field`).
 - `429 rate_limited` — rate limit exceeded; includes `Retry-After` header (seconds).
 - `503` — server is restarting during a deploy; includes `Retry-After` header (seconds).
@@ -102,6 +103,8 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
   "author": { "id": "u1j1x80301", "username": "bob" },
   "text": "We are clear to ship.",
   "createdAt": "2026-12-07T12:07:00.000Z",
+  "editedAt": null,
+  "deletedAt": null,
   "replyTo": {
     "id": "m1j1x80300",
     "author": { "id": "u1j1x80300", "username": "alice" },
@@ -509,6 +512,28 @@ Errors: `401 unauthenticated`, `404 channel_not_found`.
 
 ---
 
+### `PATCH /api/channels/:id`
+
+Rename a channel you have joined.
+
+- **Auth:** User (must be a member of the channel).
+- **Content-Type:** `application/json`
+- **Fields:**
+  - `name` (string, required): 1 to 40 letters, digits, dashes, or underscores.
+- **Retry behavior:** Idempotent. Renaming to the channel's current name returns `200 OK` without adding a duplicate change-log entry.
+
+Sample request:
+
+```json
+{ "name": "releases" }
+```
+
+Sample response (`200 OK`): returns the updated `Channel` object.
+
+Errors: `400 invalid_body`, `401 unauthenticated`, `403 not_member`, `403 read_only`, `404 channel_not_found`, `409 taken`, `422 invalid`, `429 rate_limited`.
+
+---
+
 ### `PUT /api/channels/:id/members/me`
 
 Join a channel.
@@ -621,6 +646,8 @@ Sample response (`201 Created`, or `200 OK` on nonce retry):
   "author": { "id": "u1j1x80301", "username": "bob" },
   "text": "We are clear to ship.",
   "createdAt": "2026-12-07T12:07:00.000Z",
+  "editedAt": null,
+  "deletedAt": null,
   "replyTo": {
     "id": "m1j1x80300",
     "author": { "id": "u1j1x80300", "username": "alice" },
@@ -643,6 +670,41 @@ Fetch a single message by ID.
 Sample response (`200 OK`): returns a `Message` object.
 
 Errors: `401 unauthenticated`, `404 message_not_found`.
+
+---
+
+### `PATCH /api/messages/:id`
+
+Edit the text of a message you authored.
+
+- **Auth:** User (must be a member of the message's channel and the message's author).
+- **Content-Type:** `application/json`
+- **Fields:**
+  - `text` (string, required): 1 to 4000 characters after trimming.
+- **Retry behavior:** Idempotent. Sending the message's current text returns `200 OK` without updating `editedAt` or adding a duplicate change-log entry. Replies quoting this message keep their original snapshotted excerpt.
+
+Sample request:
+
+```json
+{ "text": "We are clear to ship after build 419." }
+```
+
+Sample response (`200 OK`): returns the updated `Message` object with `editedAt` set.
+
+Errors: `400 invalid_body`, `401 unauthenticated`, `403 forbidden`, `403 not_member`, `403 read_only`, `404 message_not_found`, `409 deleted`, `422 invalid`, `429 rate_limited`.
+
+---
+
+### `DELETE /api/messages/:id`
+
+Delete a message you authored, leaving a tombstone (`deletedAt` set, `text` empty, `reactions` cleared).
+
+- **Auth:** User (must be a member of the message's channel and the message's author).
+- **Retry behavior:** Idempotent. Deleting an already-deleted message returns `200 OK` with the tombstone `Message`.
+
+Sample response (`200 OK`): returns the tombstone `Message` object.
+
+Errors: `401 unauthenticated`, `403 forbidden`, `403 not_member`, `403 read_only`, `404 message_not_found`, `429 rate_limited`.
 
 ---
 

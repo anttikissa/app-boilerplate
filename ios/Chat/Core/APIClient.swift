@@ -114,10 +114,13 @@ public protocol ChatAPI: Sendable {
     func createPairingCode(baseURL: URL, token: String, readOnly: Bool, expiresInDays: Int?) async throws -> PairingCodeResponse
     func getChannels(baseURL: URL, token: String, query: String?) async throws -> [Channel]
     func createChannel(baseURL: URL, token: String, name: String) async throws -> Channel
+    func renameChannel(baseURL: URL, token: String, id: String, name: String) async throws -> Channel
     func joinChannel(baseURL: URL, token: String, id: String) async throws -> Channel
     func leaveChannel(baseURL: URL, token: String, id: String) async throws -> Channel
     func getMessages(baseURL: URL, token: String, channelId: String, before: String?, limit: Int) async throws -> HistoryResponse
     func postMessage(baseURL: URL, token: String, channelId: String, text: String, replyTo: String?, nonce: String) async throws -> Message
+    func editMessage(baseURL: URL, token: String, messageId: String, text: String) async throws -> Message
+    func deleteMessage(baseURL: URL, token: String, messageId: String) async throws -> Message
     func putReaction(baseURL: URL, token: String, messageId: String, emoji: String) async throws -> Message
     func deleteReaction(baseURL: URL, token: String, messageId: String, emoji: String) async throws -> Message
     func getChanges(baseURL: URL, token: String, since: Int) async throws -> ChangesResponse
@@ -240,6 +243,18 @@ public final class LiveChatAPI: ChatAPI {
         )
     }
 
+    public func renameChannel(baseURL: URL, token: String, id: String, name: String) async throws -> Channel {
+        let encoded = encodePathSegment(id)
+        return try await request(
+            baseURL: baseURL,
+            method: "PATCH",
+            path: "/api/channels/\(encoded)",
+            token: token,
+            body: RenameChannelRequest(name: name),
+            retrySafe: true
+        )
+    }
+
     public func joinChannel(baseURL: URL, token: String, id: String) async throws -> Channel {
         let encoded = encodePathSegment(id)
         return try await request(baseURL: baseURL, method: "PUT", path: "/api/channels/\(encoded)/members/me", token: token, retrySafe: true)
@@ -288,6 +303,29 @@ public final class LiveChatAPI: ChatAPI {
             path: "/api/channels/\(encoded)/messages",
             token: token,
             body: PostMessageRequest(text: text, replyTo: replyTo, nonce: nonce),
+            retrySafe: true
+        )
+    }
+
+    public func editMessage(baseURL: URL, token: String, messageId: String, text: String) async throws -> Message {
+        let encoded = encodePathSegment(messageId)
+        return try await request(
+            baseURL: baseURL,
+            method: "PATCH",
+            path: "/api/messages/\(encoded)",
+            token: token,
+            body: EditMessageRequest(text: text),
+            retrySafe: true
+        )
+    }
+
+    public func deleteMessage(baseURL: URL, token: String, messageId: String) async throws -> Message {
+        let encoded = encodePathSegment(messageId)
+        return try await request(
+            baseURL: baseURL,
+            method: "DELETE",
+            path: "/api/messages/\(encoded)",
+            token: token,
             retrySafe: true
         )
     }

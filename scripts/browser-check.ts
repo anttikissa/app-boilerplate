@@ -6,8 +6,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { config } from '../server/config'
 import { fetch as handle } from '../server/app'
+import { db } from '../server/db'
 import { requireBuild } from '../server/static'
 import { closeSessions } from '../server/sync'
+import { tid } from '../shared/tid'
 
 assert(config.prod && config.test)
 await requireBuild()
@@ -208,6 +210,123 @@ try {
 	await clickReaction(alice, 'Missed')
 	await shows(alice, ['alice: Live', 'alice: Missed'], 'alice removing hers')
 	await shows(bob, ['alice: Live', 'alice: Missed'], 'alice removing hers, seen by bob')
+
+	// Fine-grained SolidJS rendering, 1,000-message scroll pinning, and sleep-wake catch-up across edit/delete/rename.
+	const longChannel = await alice.evaluate(`fetch('/api/channels', {
+		method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'long' }),
+	}).then((r) => r.json()).then((c) => c.id)`)
+	const fooChannel = await alice.evaluate(`fetch('/api/channels', {
+		method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'foo' }),
+	}).then((r) => r.json()).then((c) => c.id)`)
+	assert.equal(
+		await bob.evaluate(`fetch('/api/channels/${longChannel}/members/me', { method: 'PUT' }).then((r) => r.status)`),
+		200,
+	)
+	assert.equal(
+		await bob.evaluate(`fetch('/api/channels/${fooChannel}/members/me', { method: 'PUT' }).then((r) => r.status)`),
+		200,
+	)
+
+	const aliceUser = db.query<{ id: string }, []>("SELECT id FROM users WHERE username = 'alice'").get()!
+	const seededIds: string[] = []
+	const insertMsg = db.query(
+		'INSERT INTO messages (id, channel_id, user_id, text, reply_to, reply_excerpt, nonce, created_at) VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)',
+	)
+	const baseTime = Date.now() - 2_000_000
+	db.transaction(() => {
+		for (let i = 1; i <= 1000; i++) {
+			const id = tid('m', 2, baseTime + i * 1000)
+			seededIds.push(id)
+			insertMsg.run(id, longChannel, aliceUser.id, `Message ${i}`, `seed${i}`, baseTime + i * 1000)
+		}
+	})()
+	const m10 = seededIds[9]
+	const m11 = seededIds[10]
+	const m400 = seededIds[399]
+
+	await bob.go(`/c/${longChannel}`)
+	await bob.until(`document.querySelectorAll('.timeline .message').length === 50`, 'initial page of long channel')
+	// Load all 1,000 messages into Bob's timeline.
+	while ((await bob.evaluate(`document.querySelectorAll('.timeline .message').length`)) < 1000) {
+		await bob.evaluate(`document.querySelector('.timeline-start button')?.click()`)
+		await sleep(30)
+	}
+	assert.equal(await bob.evaluate(`document.querySelectorAll('.timeline .message').length`), 1000)
+
+	// Scroll Bob to message #400, stamp every DOM node, and watch mutations across all 1,000 rows.
+	const topBefore = await bob.evaluate(`(async () => {
+		const target = document.getElementById('m-${m400}');
+		target.scrollIntoView({ block: 'start' });
+		await new Promise((r) => setTimeout(r, 80));
+		const rows = [...document.querySelectorAll('.timeline .message')];
+		for (const el of rows) el.__orig = el.id;
+		const fooLi = document.querySelector('.sidebar a[href="/c/${fooChannel}"]').closest('li');
+		fooLi.__origChannel = '${fooChannel}';
+		window.__mutated = new Set();
+		const obs = new MutationObserver((list) => {
+			for (const rec of list) {
+				const node = rec.target.nodeType === 1 ? rec.target : rec.target.parentElement;
+				const msg = node?.closest?.('.message');
+				if (msg) window.__mutated.add(msg.id);
+			}
+		});
+		obs.observe(document.querySelector('.timeline [role="log"]'), { childList: true, subtree: true, characterData: true, attributes: true });
+		return target.getBoundingClientRect().top;
+	})()`)
+
+	// Bob's laptop sleeps; Alice edits message #10 (growing it 6 lines), renames #foo -> #bar, and deletes message #11.
+	const bobSession2 = await bob.evaluate(
+		`fetch('/api/sessions').then((r) => r.json()).then((b) => b.sessions.find((s) => s.current).id)`,
+	)
+	await bob.offline(true)
+	closeSessions([bobSession2])
+	await bob.until(`document.querySelector('.offline').checkVisibility()`, 'bob asleep notice')
+
+	assert.equal(
+		await alice.evaluate(
+			`fetch('/api/messages/${m10}', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Edited line 1\\nLine 2\\nLine 3\\nLine 4\\nLine 5\\nLine 6' }) }).then((r) => r.status)`,
+		),
+		200,
+	)
+	assert.equal(
+		await alice.evaluate(
+			`fetch('/api/channels/${fooChannel}', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'bar' }) }).then((r) => r.status)`,
+		),
+		200,
+	)
+	assert.equal(await alice.evaluate(`fetch('/api/messages/${m11}', { method: 'DELETE' }).then((r) => r.status)`), 200)
+
+	// Bob wakes up and catches up from his cursor without re-rendering untouched rows or moving message #400.
+	await bob.offline(false)
+	await bob.until(
+		`document.getElementById('m-${m10}')?.querySelector('.text')?.textContent?.startsWith('Edited line 1') &&
+		 document.getElementById('m-${m11}')?.querySelector('.text')?.textContent === 'Message deleted' &&
+		 document.querySelector('.sidebar a[href="/c/${fooChannel}"]')?.textContent === '#bar'`,
+		'sleep-wake catch-up for edit, delete, and channel rename',
+	)
+	await sleep(100)
+	const syncResult = await bob.evaluate(`(() => {
+		const rows = [...document.querySelectorAll('.timeline .message')];
+		const allPreserved = rows.length === 1000 && rows.every((el) => el.__orig === el.id);
+		const fooLi = document.querySelector('.sidebar a[href="/c/${fooChannel}"]').closest('li');
+		return {
+			allPreserved,
+			mutated: [...window.__mutated].sort(),
+			m10Edited: !document.getElementById('m-${m10}').querySelector('.edited').hidden,
+			m11Deleted: document.getElementById('m-${m11}').classList.contains('deleted'),
+			fooPreserved: fooLi.__origChannel === '${fooChannel}',
+			topAfter: document.getElementById('m-${m400}').getBoundingClientRect().top,
+		};
+	})()`)
+	assert.equal(syncResult.allPreserved, true, 'all 1,000 message DOM nodes stay mounted')
+	assert.deepEqual(syncResult.mutated, [`m-${m10}`, `m-${m11}`].sort(), 'only edited and deleted rows mutated')
+	assert.equal(syncResult.m10Edited, true, 'edited badge shown')
+	assert.equal(syncResult.m11Deleted, true, 'deleted tombstone class shown')
+	assert.equal(syncResult.fooPreserved, true, 'renamed channel sidebar item updated in place')
+	assert.ok(
+		Math.abs(syncResult.topAfter - topBefore) <= 1,
+		`message #400 scroll stayed pinned (before=${topBefore}, after=${syncResult.topAfter})`,
+	)
 
 	assert.deepEqual(errors, [], 'browser errors')
 	console.log('Browser check passed.')

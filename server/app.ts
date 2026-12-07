@@ -218,6 +218,11 @@ route('POST', '/api/channels', 'user', async (c) => {
 })
 
 route('GET', '/api/channels/:id', 'user', (c) => ok(chat.channel(c.params[0], c.auth.user.id)))
+route('PATCH', '/api/channels/:id', 'user', async (c) => {
+	const name = text(await c.body(), 'name')!
+	check('name', channelNameProblem(name))
+	return ok(chat.renameChannel(c.params[0], c.auth.user.id, name))
+})
 route('PUT', '/api/channels/:id/members/me', 'user', (c) => ok(chat.join(c.params[0], c.auth.user.id)))
 route('DELETE', '/api/channels/:id/members/me', 'user', (c) => ok(chat.leave(c.params[0], c.auth.user.id)))
 
@@ -242,6 +247,13 @@ route('POST', '/api/channels/:id/messages', 'user', async (c) => {
 })
 
 route('GET', '/api/messages/:id', 'user', (c) => ok(chat.message(c.params[0], c.auth.user.id)))
+route('PATCH', '/api/messages/:id', 'user', async (c) => {
+	const body = await c.body()
+	const message = text(body, 'text')!
+	check('text', messageProblem(message))
+	return ok(chat.editMessage(c.params[0], c.auth.user.id, message))
+})
+route('DELETE', '/api/messages/:id', 'user', (c) => ok(chat.deleteMessage(c.params[0], c.auth.user.id)))
 
 for (const method of ['PUT', 'DELETE'])
 	route(method, '/api/messages/:id/reactions/:emoji', 'user', (c) => {

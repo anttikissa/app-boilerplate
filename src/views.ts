@@ -5,16 +5,19 @@ import { channelNameProblem, messageProblem, passwordProblem, usernameProblem } 
 import { api } from './api'
 import { copy } from './copy'
 import { deep, getOwner, snapshot } from 'solid-js'
-import { bind, dialog, h, list, replace, scope, toast } from './dom'
+import { bind, dialog, h, list, scope, toast } from './dom'
 import { field, form } from './form'
 import {
 	buildVersion,
 	channelOf,
 	createChannel,
+	deleteMessage,
+	editMessage,
 	join,
 	leave,
 	loadOlder,
 	navigate,
+	renameChannel,
 	send,
 	setState,
 	showOriginal,
@@ -217,10 +220,36 @@ const time = (iso: string, clock: string) => {
 
 const emojis = ['👍', '❤️', '😂', '🎉', '😮', '😢']
 
+function openRenameChannel(id: string) {
+	const name = field(copy.channelName, { name: 'name', value: state.channels[id]?.name ?? '' }, (v) =>
+		channelNameProblem(v),
+	)
+	const cancel = h('button', { type: 'button' }, copy.cancel)
+	const d = dialog(
+		copy.renameChannelTitle,
+		[
+			form(
+				[name],
+				h('button', { type: 'submit', class: 'primary' }, copy.save),
+				async () => {
+					await renameChannel(id, name.value())
+					d.close()
+				},
+				cancel,
+			),
+		],
+		name.input,
+	)
+	cancel.addEventListener('click', () => d.close())
+}
+
 function channelView(id: string) {
 	const title = h('h1', {})
+	const renameButton = h('button', { type: 'button', class: 'quiet' }, copy.renameChannel)
+	renameButton.addEventListener('click', () => openRenameChannel(id))
 	const leaveButton = h('button', { type: 'button', class: 'quiet' }, copy.leave)
 	leaveButton.addEventListener('click', () => leave(id).catch((e) => toast(e.message)))
+	const headerActions = h('div', { class: 'header-actions' }, renameButton, leaveButton)
 	bind(
 		() => state.channels[id]?.name ?? '',
 		(n) => (title.textContent = `#${n}`),
@@ -245,21 +274,33 @@ function channelView(id: string) {
 			),
 	)
 
-	// Stay at the bottom while the reader is there; otherwise keep the message they look at in place.
+	// Stay at the bottom while the reader is there; otherwise keep the message they look at in place,
+	// even when messages above it are edited, deleted, or gain reactions.
 	let atBottom = true
-	let anchor: { el: Element; top: number } | null = null
+	let anchor: { el: Element; next: Element | null; top: number } | null = null
 	scroller.addEventListener('scroll', () => {
 		atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40
 		const first = [...items.children].find(
 			(el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,
 		)
-		anchor = first ? { el: first, top: (first as HTMLElement).offsetTop - scroller.scrollTop } : null
+		anchor = first
+			? { el: first, next: first.nextElementSibling, top: (first as HTMLElement).offsetTop - scroller.scrollTop }
+			: null
 		if (scroller.scrollTop < 200 && state.timelines[id]?.before) loadOlder(id)
 	})
 	new MutationObserver(() => {
 		if (atBottom) scroller.scrollTop = scroller.scrollHeight
-		else if (anchor?.el.isConnected) scroller.scrollTop = (anchor.el as HTMLElement).offsetTop - anchor.top
-	}).observe(items, { childList: true, subtree: true, characterData: true })
+		else if (anchor) {
+			const target = anchor.el.isConnected ? anchor.el : anchor.next?.isConnected ? anchor.next : null
+			if (target) scroller.scrollTop = (target as HTMLElement).offsetTop - anchor.top
+		}
+	}).observe(items, {
+		childList: true,
+		subtree: true,
+		characterData: true,
+		attributes: true,
+		attributeFilter: ['hidden', 'class'],
+	})
 
 	const previewTitle = h('p', { class: 'join-title' })
 	bind(
@@ -281,20 +322,20 @@ function channelView(id: string) {
 		(joined) => {
 			joinBar.hidden = joined
 			composer.hidden = !joined
-			leaveButton.hidden = !joined
+			headerActions.hidden = !joined
 		},
 	)
 	return h(
 		'section',
 		{ class: 'channel' },
-		h('header', {}, h('a', { href: '/', class: 'back' }, copy.back), title, leaveButton),
+		h('header', {}, h('a', { href: '/', class: 'back' }, copy.back), title, headerActions),
 		scroller,
 		joinBar,
 		composer,
 	)
 }
 
-function replyIcon() {
+function menuIcon(paths: string[]) {
 	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
 	svg.setAttribute('viewBox', '0 0 16 16')
 	svg.setAttribute('width', '16')
@@ -305,7 +346,7 @@ function replyIcon() {
 	svg.setAttribute('stroke-linecap', 'round')
 	svg.setAttribute('stroke-linejoin', 'round')
 	svg.setAttribute('aria-hidden', 'true')
-	for (const d of ['M6.5 4.25 2.75 8 6.5 11.75', 'M3.25 8H9.5A3.75 3.75 0 0 1 13.25 11.75']) {
+	for (const d of paths) {
 		const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
 		path.setAttribute('d', d)
 		svg.append(path)
@@ -313,11 +354,110 @@ function replyIcon() {
 	return svg
 }
 
+const replyIcon = () => menuIcon(['M6.5 4.25 2.75 8 6.5 11.75', 'M3.25 8H9.5A3.75 3.75 0 0 1 13.25 11.75'])
+const editIcon = () => menuIcon(['M11.2 2.8a1.5 1.5 0 0 1 2.1 2.1L6 12.2l-3.2.8.8-3.2 7.6-7Z'])
+const deleteIcon = () =>
+	menuIcon([
+		'M3.25 4.5h9.5',
+		'M6.25 4.5V3.25a.75.75 0 0 1 .75-.75h2a.75.75 0 0 1 .75.75V4.5',
+		'M4.5 4.5l.6 8.25a1 1 0 0 0 1 .95h3.8a1 1 0 0 0 1-.95l.6-8.25',
+	])
+
+function reactionPillView(messageId: string, emoji: string) {
+	const slot = h('span', { class: 'reaction-slot' })
+	let activeNode: HTMLElement | null = null
+	const readReaction = () => state.messages[messageId]?.reactions.find((r) => r.emoji === emoji)
+
+	bind(
+		() => {
+			const cid = state.messages[messageId]?.channelId
+			return !!(cid && state.channels[cid]?.joined)
+		},
+		(joined) => {
+			if (joined) {
+				const btn = h('button', {
+					type: 'button',
+					class: 'reaction',
+					onclick: () => {
+						const raw = state.messages[messageId]
+						if (raw) toggleReaction(snapshot(deep(raw)), emoji).catch((e) => toast(e.message))
+					},
+				})
+				activeNode = btn
+				slot.replaceChildren(btn)
+			} else {
+				const span = h('span', { class: 'reaction reaction-static' })
+				activeNode = span
+				slot.replaceChildren(span)
+			}
+			const r = readReaction()
+			if (r && activeNode) {
+				activeNode.textContent = `${emoji} ${r.count}`
+				if (activeNode.tagName === 'BUTTON') activeNode.setAttribute('aria-pressed', String(r.mine))
+			}
+		},
+	)
+	bind(
+		() => {
+			const r = readReaction()
+			return r ? `${r.count}:${r.mine}` : ''
+		},
+		() => {
+			const r = readReaction()
+			if (!r || !activeNode) return
+			activeNode.textContent = `${emoji} ${r.count}`
+			if (activeNode.tagName === 'BUTTON') activeNode.setAttribute('aria-pressed', String(r.mine))
+		},
+	)
+	return slot
+}
+
+function inlineEditView(id: string) {
+	const current = state.messages[id]
+	const input = h('textarea', {
+		class: 'edit-input',
+		rows: 1,
+		value: current?.text ?? '',
+		'aria-label': copy.edit,
+	})
+	const error = h('div', { class: 'field-error', role: 'alert' })
+	const cancel = h('button', { type: 'button', onclick: () => setState((s) => void (s.editing = null)) }, copy.cancel)
+	const save = h('button', { type: 'button', class: 'primary' }, copy.save)
+	const submit = async () => {
+		const problem = messageProblem(input.value)
+		if (problem) return (error.textContent = problem)
+		error.textContent = ''
+		save.disabled = true
+		try {
+			await editMessage(id, input.value)
+		} catch (e) {
+			error.textContent = (e as Error).message
+		} finally {
+			save.disabled = false
+		}
+	}
+	save.addEventListener('click', submit)
+	input.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape') {
+			e.preventDefault()
+			setState((s) => void (s.editing = null))
+		} else if (e.key === 'Enter' && !e.shiftKey) {
+			e.preventDefault()
+			submit()
+		}
+	})
+	queueMicrotask(() => {
+		input.focus()
+		input.setSelectionRange(input.value.length, input.value.length)
+	})
+	return h('div', { class: 'edit-box' }, input, error, h('div', { class: 'actions' }, cancel, save))
+}
+
 function messageView(id: string) {
 	const el = h('article', { class: 'message', id: `m-${id}` })
-	const currentJoined = () => {
+	const currentActionable = () => {
 		const raw = state.messages[id]
-		if (!raw || !state.channels[raw.channelId]?.joined) return null
+		if (!raw || raw.deletedAt || !state.channels[raw.channelId]?.joined) return null
 		return snapshot(deep(raw))
 	}
 
@@ -331,11 +471,11 @@ function messageView(id: string) {
 	}
 
 	el.addEventListener('pointerdown', (e) => {
-		if (e.pointerType !== 'touch' || (e.target as Element)?.closest('button, a')) return
-		if (!currentJoined()) return
+		if (e.pointerType !== 'touch' || (e.target as Element)?.closest('button, a, textarea')) return
+		if (!currentActionable()) return
 		pressStart = { x: e.clientX, y: e.clientY }
 		pressTimer = setTimeout(() => {
-			const m = currentJoined()
+			const m = currentActionable()
 			const point = pressStart
 			clearPress()
 			if (!m || !point) return
@@ -352,64 +492,124 @@ function messageView(id: string) {
 	el.addEventListener('pointercancel', clearPress)
 
 	el.addEventListener('contextmenu', (e) => {
-		const m = currentJoined()
+		if ((e.target as Element)?.closest('textarea')) return
+		const m = currentActionable()
 		if (!m) return
 		e.preventDefault()
 		if (Date.now() - longPressedAt < 500) return
 		openMessageMenu(m, el, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined)
 	})
 
+	const replySlot = h('div', { class: 'reply-slot', hidden: true })
+	const nick = h('span', { class: 'nick' })
+	const timeEl = h('time', {})
+	const editedEl = h('span', { class: 'edited', hidden: true }, copy.edited)
+	const bodyEl = h('p', { class: 'text' })
+	const editSlot = h('div', { class: 'edit-slot', hidden: true })
+	const reactionsEl = h('div', { class: 'reactions', hidden: true })
+
+	el.append(replySlot, h('header', {}, nick, timeEl, editedEl), bodyEl, editSlot, reactionsEl)
+
 	bind(
-		() => {
-			const raw = state.messages[id]
-			const m = raw && snapshot(deep(raw))
-			return [m, state.clock, state.highlight === id, !!(m && state.channels[m.channelId]?.joined)] as const
-		},
-		([m, clock, highlighted, joined]) => {
-			if (!m) return
+		() => state.highlight === id,
+		(highlighted) => {
 			el.classList.toggle('highlight', highlighted)
 			if (highlighted) el.scrollIntoView({ block: 'center' })
-			replace(
-				el,
-				m.replyTo &&
-					h(
-						'button',
-						{ type: 'button', class: 'reply-to', onclick: () => showOriginal(m.channelId, m.replyTo!.id) },
-						h('span', { class: 'nick' }, m.replyTo.author.username),
-						' ',
-						m.replyTo.excerpt,
-					),
+		},
+	)
+	bind(
+		() => !!state.messages[id]?.deletedAt,
+		(deleted) => el.classList.toggle('deleted', deleted),
+	)
+	bind(
+		() => state.messages[id]?.replyTo?.id ?? null,
+		(replyId) => {
+			const m = state.messages[id]
+			if (!replyId || !m?.replyTo) {
+				replySlot.hidden = true
+				replySlot.replaceChildren()
+				return
+			}
+			replySlot.hidden = false
+			replySlot.replaceChildren(
 				h(
-					'header',
-					{},
-					h('span', { class: 'nick' }, m.author.username),
+					'button',
+					{ type: 'button', class: 'reply-to', onclick: () => showOriginal(m.channelId, replyId) },
+					h('span', { class: 'nick' }, m.replyTo.author.username),
 					' ',
-					h('time', { datetime: m.createdAt }, time(m.createdAt, clock)),
+					m.replyTo.excerpt,
 				),
-				h('p', { class: 'text' }, m.text),
-				m.reactions.length > 0 &&
-					h(
-						'div',
-						{ class: 'reactions' },
-						m.reactions.map((r) =>
-							joined
-								? h(
-										'button',
-										{
-											type: 'button',
-											class: 'reaction',
-											'aria-pressed': String(r.mine),
-											onclick: () => toggleReaction(m, r.emoji).catch((e) => toast(e.message)),
-										},
-										`${r.emoji} ${r.count}`,
-									)
-								: h('span', { class: 'reaction reaction-static' }, `${r.emoji} ${r.count}`),
-						),
-					),
 			)
 		},
 	)
+	bind(
+		() => state.messages[id]?.author.username ?? '',
+		(u) => (nick.textContent = u),
+	)
+	bind(
+		() => [state.messages[id]?.createdAt, state.clock] as const,
+		([createdAt, clock]) => {
+			if (!createdAt) return
+			timeEl.setAttribute('datetime', createdAt)
+			timeEl.textContent = time(createdAt, clock)
+		},
+	)
+	bind(
+		() => !state.messages[id]?.deletedAt && !!state.messages[id]?.editedAt,
+		(edited) => (editedEl.hidden = !edited),
+	)
+	bind(
+		() => (state.messages[id]?.deletedAt ? copy.messageDeleted : (state.messages[id]?.text ?? '')),
+		(t) => (bodyEl.textContent = t),
+	)
+	bind(
+		() => state.editing === id,
+		(editing) => {
+			bodyEl.hidden = editing
+			editSlot.hidden = !editing
+			if (editing) editSlot.replaceChildren(inlineEditView(id))
+			else editSlot.replaceChildren()
+		},
+	)
+	list(
+		reactionsEl,
+		() => state.messages[id]?.reactions.map((r) => r.emoji) ?? [],
+		(emoji) => reactionPillView(id, emoji),
+	)
+	bind(
+		() => (state.messages[id]?.reactions.length ?? 0) === 0,
+		(empty) => (reactionsEl.hidden = empty),
+	)
+
 	return el
+}
+
+function confirmDeleteMessage(m: Message) {
+	const cancel = h('button', { type: 'button', onclick: () => d.close() }, copy.cancel)
+	const confirm = h(
+		'button',
+		{
+			type: 'button',
+			class: 'danger',
+			onclick: async () => {
+				confirm.disabled = true
+				try {
+					await deleteMessage(m.id)
+					d.close()
+				} catch (e) {
+					toast((e as Error).message)
+					confirm.disabled = false
+				}
+			},
+		},
+		copy.delete,
+	)
+	const d = dialog(
+		copy.deleteMessageTitle,
+		[h('p', {}, copy.deleteMessageConfirm), h('div', { class: 'dialog-actions' }, cancel, confirm)],
+		cancel,
+		'dialog-compact',
+	)
 }
 
 function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y: number }) {
@@ -444,12 +644,45 @@ function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y
 		replyIcon(),
 		h('span', {}, copy.reply),
 	)
+	const isOwn = m.author.id === state.me?.id
+	const editButton = isOwn
+		? h(
+				'button',
+				{
+					type: 'button',
+					class: 'menu-item',
+					onclick: () => {
+						d.close()
+						setState((s) => void (s.editing = m.id))
+					},
+				},
+				editIcon(),
+				h('span', {}, copy.edit),
+			)
+		: null
+	const deleteButton = isOwn
+		? h(
+				'button',
+				{
+					type: 'button',
+					class: 'menu-item danger',
+					onclick: () => {
+						d.close()
+						confirmDeleteMessage(m)
+					},
+				},
+				deleteIcon(),
+				h('span', {}, copy.delete),
+			)
+		: null
 	const d = h(
 		'dialog',
 		{ class: 'message-menu', tabindex: -1, 'aria-label': `${m.author.username} message actions` },
 		h('div', { class: 'menu-reactions', role: 'group', 'aria-label': copy.react }, reactionButtons),
 		h('div', { class: 'menu-divider', role: 'separator' }),
 		replyButton,
+		editButton,
+		deleteButton,
 	)
 	d.addEventListener('click', (e) => {
 		if (e.target === d) d.close()

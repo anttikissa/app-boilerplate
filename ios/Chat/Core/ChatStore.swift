@@ -463,6 +463,13 @@ public final class ChatStore {
         return channel
     }
 
+    public func renameChannel(_ channelId: String, name: String) async throws {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let channel = try await api.renameChannel(baseURL: baseURL, token: token, id: channelId, name: name)
+        channelsById[channel.id] = channel
+        persistCache()
+    }
+
     public func joinChannel(_ channelId: String) async throws {
         guard let baseURL, let token else { throw APIError.network("Not signed in.") }
         let channel = try await api.joinChannel(baseURL: baseURL, token: token, id: channelId)
@@ -503,6 +510,25 @@ public final class ChatStore {
         )
         upsert(message: message)
         replyingTo = nil
+        persistCache()
+    }
+
+    public func editMessage(_ messageId: String, text: String) async throws {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let updated = try await api.editMessage(baseURL: baseURL, token: token, messageId: messageId, text: trimmed)
+        upsert(message: updated)
+        persistCache()
+    }
+
+    public func deleteMessage(_ messageId: String) async throws {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let updated = try await api.deleteMessage(baseURL: baseURL, token: token, messageId: messageId)
+        upsert(message: updated)
+        if replyingTo?.id == messageId {
+            replyingTo = nil
+        }
         persistCache()
     }
 

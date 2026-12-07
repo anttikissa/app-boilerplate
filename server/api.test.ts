@@ -129,6 +129,82 @@ describe('writes', () => {
 		expect(after.reactions).toEqual([{ emoji: '👍', count: 1, mine: false }])
 		expect((await call('PUT', `/api/messages/${m.id}/reactions/x`, bob.token)).status).toBe(422)
 	})
+
+	test('authors can edit and delete messages, replies keep the original excerpt, and members can rename channels', async () => {
+		const alice = await account()
+		const bob = await account()
+		const ch: Channel = (await call('POST', '/api/channels', alice.token, { name: 'editroom' })).body
+		const foo: Channel = (await call('POST', '/api/channels', alice.token, { name: 'foo' })).body
+		await call('PUT', `/api/channels/${ch.id}/members/me`, bob.token)
+		await call('PUT', `/api/channels/${foo.id}/members/me`, bob.token)
+
+		const m1: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, alice.token, { text: 'original text', nonce: 'e1' })
+		).body
+		expect(m1.editedAt).toBe(null)
+		expect(m1.deletedAt).toBe(null)
+		await call('PUT', `/api/messages/${m1.id}/reactions/${encodeURIComponent('👍')}`, bob.token)
+
+		const reply: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+				text: 'replying to original',
+				replyTo: m1.id,
+				nonce: 'e2',
+			})
+		).body
+		expect(reply.replyTo?.excerpt).toBe('original text')
+
+		// Non-author cannot edit or delete.
+		expect((await call('PATCH', `/api/messages/${m1.id}`, bob.token, { text: 'hijack' })).status).toBe(403)
+		expect((await call('DELETE', `/api/messages/${m1.id}`, bob.token)).status).toBe(403)
+
+		// Capture Bob's cursor before sleep.
+		const since = (await call('GET', '/api/version')).body.seq
+
+		// While Bob is asleep: Alice edits m1, renames #foo -> #bar, and deletes a second message.
+		const edited = await call('PATCH', `/api/messages/${m1.id}`, alice.token, { text: 'updated text' })
+		expect(edited.status).toBe(200)
+		expect(edited.body.text).toBe('updated text')
+		expect(edited.body.editedAt).toBeTruthy()
+
+		// Reply still shows the original snapshot excerpt.
+		const refetchedReply = (await call('GET', `/api/messages/${reply.id}`, bob.token)).body as Message
+		expect(refetchedReply.replyTo?.excerpt).toBe('original text')
+
+		// Channel rename works and rejects taken names.
+		const renamed = await call('PATCH', `/api/channels/${foo.id}`, alice.token, { name: 'bar' })
+		expect(renamed.status).toBe(200)
+		expect(renamed.body.name).toBe('bar')
+		expect((await call('PATCH', `/api/channels/${foo.id}`, alice.token, { name: 'editroom' })).status).toBe(409)
+
+		// Delete clears text and reactions, leaves a tombstone, and blocks further edits/reactions/replies.
+		const deleted = await call('DELETE', `/api/messages/${m1.id}`, alice.token)
+		expect(deleted.status).toBe(200)
+		expect(deleted.body.deletedAt).toBeTruthy()
+		expect(deleted.body.text).toBe('')
+		expect(deleted.body.reactions).toEqual([])
+		expect((await call('PATCH', `/api/messages/${m1.id}`, alice.token, { text: 'again' })).status).toBe(409)
+		expect((await call('PUT', `/api/messages/${m1.id}/reactions/${encodeURIComponent('👍')}`, bob.token)).status).toBe(
+			409,
+		)
+		expect(
+			(
+				await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+					text: 'late reply',
+					replyTo: m1.id,
+					nonce: 'e3',
+				})
+			).status,
+		).toBe(409)
+
+		// Bob catches up from his pre-sleep cursor cleanly without 404s.
+		const caughtUp = (await call('GET', `/api/changes?since=${since}`, bob.token)).body
+		expect(
+			caughtUp.changes.some((c: Change) => c.type === 'channel' && c.channel.id === foo.id && c.channel.name === 'bar'),
+		).toBe(true)
+		const msgChange = caughtUp.changes.findLast((c: Change) => c.type === 'message' && c.message.id === m1.id)
+		expect(msgChange?.message.deletedAt).toBeTruthy()
+	})
 })
 
 describe('agent tokens', () => {

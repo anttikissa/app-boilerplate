@@ -60,6 +60,9 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
     func createChannel(baseURL: URL, token: String, name: String) async throws -> Channel {
         Channel(id: "c_new", name: name, createdAt: "2026-12-07T12:10:00Z", memberCount: 1, joined: true)
     }
+    func renameChannel(baseURL: URL, token: String, id: String, name: String) async throws -> Channel {
+        Channel(id: id, name: name, createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
+    }
     func joinChannel(baseURL: URL, token: String, id: String) async throws -> Channel {
         Channel(id: id, name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
     }
@@ -76,6 +79,30 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
             author: me.user,
             text: text,
             createdAt: "2026-12-07T12:11:00Z",
+            replyTo: nil,
+            reactions: []
+        )
+    }
+    func editMessage(baseURL: URL, token: String, messageId: String, text: String) async throws -> Message {
+        Message(
+            id: messageId,
+            channelId: "c1",
+            author: me.user,
+            text: text,
+            createdAt: "2026-12-07T12:11:00Z",
+            editedAt: "2026-12-07T12:12:00Z",
+            replyTo: nil,
+            reactions: []
+        )
+    }
+    func deleteMessage(baseURL: URL, token: String, messageId: String) async throws -> Message {
+        Message(
+            id: messageId,
+            channelId: "c1",
+            author: me.user,
+            text: "",
+            createdAt: "2026-12-07T12:11:00Z",
+            deletedAt: "2026-12-07T12:13:00Z",
             replyTo: nil,
             reactions: []
         )
@@ -188,5 +215,41 @@ final class ChatStoreTests: XCTestCase {
         await store.toggleReaction(on: msg1, emoji: "👍")
         XCTAssertEqual(store.activeMessages.first?.reactions.first?.count, 1)
         XCTAssertEqual(store.activeMessages.first?.reactions.first?.mine, true)
+    }
+
+    func testCatchUpAppliesMessageEditDeleteAndChannelRename() async throws {
+        let api = StubChatAPI()
+        let alice = User(id: "u1", username: "alice")
+        let builds = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
+        let foo = Channel(id: "c2", name: "foo", createdAt: "2026-12-07T12:01:00Z", memberCount: 2, joined: true)
+        let m1 = Message(id: "m1", channelId: "c1", author: alice, text: "v1", createdAt: "2026-12-07T12:02:00Z", replyTo: nil, reactions: [])
+        let m2 = Message(id: "m2", channelId: "c1", author: alice, text: "bye", createdAt: "2026-12-07T12:03:00Z", replyTo: nil, reactions: [])
+        let m1Edited = Message(id: "m1", channelId: "c1", author: alice, text: "v2", createdAt: "2026-12-07T12:02:00Z", editedAt: "2026-12-07T12:05:00Z", replyTo: nil, reactions: [])
+        let m2Deleted = Message(id: "m2", channelId: "c1", author: alice, text: "", createdAt: "2026-12-07T12:03:00Z", deletedAt: "2026-12-07T12:06:00Z", replyTo: nil, reactions: [])
+        let bar = Channel(id: "c2", name: "bar", createdAt: "2026-12-07T12:01:00Z", memberCount: 2, joined: true)
+
+        api.channels = [builds, foo]
+        api.history = HistoryResponse(messages: [m1, m2], before: nil)
+        api.changes = ChangesResponse(
+            changes: [
+                ChangeEvent(seq: 11, payload: .message(m1Edited)),
+                ChangeEvent(seq: 12, payload: .channel(bar)),
+                ChangeEvent(seq: 13, payload: .message(m2Deleted)),
+            ],
+            seq: 13,
+            more: false
+        )
+
+        let tokenStore = MemoryTokenStore()
+        tokenStore.token = "tok_test"
+        let store = ChatStore(api: api, tokenStore: tokenStore, cache: MemoryCache())
+        await store.syncAndConnect()
+        store.stopEventStream()
+
+        XCTAssertEqual(store.lastSeq, 13)
+        XCTAssertEqual(store.channelsById["c2"]?.name, "bar")
+        XCTAssertEqual(store.messagesByChannel["c1"]?[0].text, "v2")
+        XCTAssertEqual(store.messagesByChannel["c1"]?[0].isEdited, true)
+        XCTAssertEqual(store.messagesByChannel["c1"]?[1].isDeleted, true)
     }
 }

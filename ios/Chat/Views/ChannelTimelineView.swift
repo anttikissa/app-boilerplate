@@ -11,6 +11,11 @@ public struct ChannelTimelineView: View {
     @State private var highlightedMessageId: String?
     @State private var actionError: String?
     @State private var isJoining: Bool = false
+    @State private var editingMessage: Message?
+    @State private var editDraft: String = ""
+    @State private var deletingMessage: Message?
+    @State private var showingRenameAlert: Bool = false
+    @State private var renameDraft: String = ""
 
     public init(channel: Channel) {
         self.channel = channel
@@ -59,6 +64,12 @@ public struct ChannelTimelineView: View {
                 Menu {
                     Text("\(channel.memberCount) \(channel.memberCount == 1 ? "member" : "members")")
                     if channel.joined {
+                        Button {
+                            renameDraft = channel.name
+                            showingRenameAlert = true
+                        } label: {
+                            Label("Rename channel", systemImage: "pencil")
+                        }
                         Button(role: .destructive) {
                             Task {
                                 do {
@@ -88,6 +99,63 @@ public struct ChannelTimelineView: View {
             isAtBottom = true
             actionError = nil
             await store.selectChannel(channel.id)
+        }
+        .alert("Rename channel", isPresented: $showingRenameAlert) {
+            TextField("Channel name", text: $renameDraft)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let target = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !target.isEmpty else { return }
+                Task {
+                    do {
+                        try await store.renameChannel(channel.id, name: target)
+                    } catch {
+                        actionError = error.localizedDescription
+                    }
+                }
+            }
+        }
+        .alert("Edit message", isPresented: Binding(
+            get: { editingMessage != nil },
+            set: { if !$0 { editingMessage = nil } }
+        )) {
+            TextField("Message", text: $editDraft)
+            Button("Cancel", role: .cancel) { editingMessage = nil }
+            Button("Save") {
+                guard let msg = editingMessage else { return }
+                let text = editDraft
+                editingMessage = nil
+                Task {
+                    do {
+                        try await store.editMessage(msg.id, text: text)
+                    } catch {
+                        actionError = error.localizedDescription
+                    }
+                }
+            }
+        }
+        .confirmationDialog(
+            "Delete this message?",
+            isPresented: Binding(
+                get: { deletingMessage != nil },
+                set: { if !$0 { deletingMessage = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                guard let msg = deletingMessage else { return }
+                deletingMessage = nil
+                Task {
+                    do {
+                        try await store.deleteMessage(msg.id)
+                    } catch {
+                        actionError = error.localizedDescription
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) { deletingMessage = nil }
+        } message: {
+            Text("Everyone in the channel will see a deleted message notice.")
         }
     }
 
@@ -184,8 +252,16 @@ public struct ChannelTimelineView: View {
                                     use24HourClock: store.use24HourClock,
                                     isHighlighted: highlightedMessageId == message.id,
                                     isReadOnly: !channel.joined,
+                                    isOwnMessage: message.author.id == store.currentUser?.id,
                                     onReply: {
                                         store.replyingTo = message
+                                    },
+                                    onEdit: {
+                                        editDraft = message.text
+                                        editingMessage = message
+                                    },
+                                    onDelete: {
+                                        deletingMessage = message
                                     },
                                     onJumpToReply: { targetId in
                                         jumpToMessage(targetId, proxy: proxy)

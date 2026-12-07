@@ -30,8 +30,13 @@ obvious.
   updates. Keep the chat separate from reusable parts such as accounts
   and sync.
 - Replies stay in the channel timeline. Show the original author's
-  nick and a short excerpt that opens the original message. No
-  separate thread screen.
+  nick and a short excerpt snapshotted when the reply was posted (so
+  later edits or deletes do not alter the quoted context) that opens
+  the original message. No separate thread screen.
+- Authors can edit or delete their own messages, and members can rename
+  joined channels. Edited messages show an `(edited)` label; deleted
+  messages stay in place as a `Message deleted` tombstone with cleared
+  text and reactions so history and change-log catch-up stay intact.
 - Show a count for each emoji reaction inside rounded pills (matching
   Slack and iOS). Selecting the same pill again removes the user's own
   reaction.

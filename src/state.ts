@@ -1,6 +1,6 @@
 // The web client's state: one Solid store keyed by id, the actions that change it and the live sync that
 // keeps it current. Views only read it and call actions.
-import { createStore } from 'solid-js'
+import { createStore, reconcile } from 'solid-js'
 import type { Change, Channel, Message, Session, User } from '../shared/chat'
 import { tid } from '../shared/tid'
 import { api } from './api'
@@ -21,9 +21,11 @@ export const [state, setState] = createStore({
 	updateHidden: false,
 	connected: true,
 	replyTo: null as string | null,
+	editing: null as string | null,
 	highlight: null as string | null,
 	clock: (localStorage.getItem('clock') ?? 'auto') as Clock,
 })
+type State = typeof state
 
 export const buildVersion = BUILD_VERSION
 export const channelOf = (path: string) => /^\/c\/([0-9a-z]+)$/.exec(path)?.[1] ?? null
@@ -36,12 +38,16 @@ export function navigate(path: string, replace = false) {
 	setState((s) => {
 		s.path = path
 		s.replyTo = null
+		s.editing = null
 	})
 	const id = channelOf(path)
 	if (id) openChannel(id)
 }
 addEventListener('popstate', () => {
-	setState((s) => void (s.path = location.pathname))
+	setState((s) => {
+		s.path = location.pathname
+		s.editing = null
+	})
 	const id = channelOf(location.pathname)
 	if (id) openChannel(id)
 })
@@ -63,7 +69,7 @@ export async function start() {
 	const { seq } = await api<{ seq: number }>('GET', '/api/version')
 	const { channels } = await api<{ channels: Channel[] }>('GET', '/api/channels')
 	setState((s) => {
-		for (const c of channels) s.channels[c.id] = c
+		for (const c of channels) upsertChannel(s, c)
 	})
 	listen(seq)
 	const id = channelOf(state.path)
@@ -72,20 +78,52 @@ export async function start() {
 }
 
 let lastSeq = 0
+let catchingUp: Promise<void> | null = null
+
+// Fetches every visible change after `lastSeq` and applies each page in one SolidJS store batch so the UI
+// updates only the affected fields without re-rendering untouched messages or channels.
+export function catchUp() {
+	if (!state.me) return Promise.resolve()
+	if (catchingUp) return catchingUp
+	catchingUp = (async () => {
+		try {
+			for (;;) {
+				const page = await api<{ changes: Change[]; seq: number; more: boolean }>(
+					'GET',
+					`/api/changes?since=${lastSeq}`,
+				)
+				if (page.changes.length) {
+					setState((s) => {
+						for (const c of page.changes) applyDraft(s, c)
+					})
+				}
+				if (page.seq > lastSeq) lastSeq = page.seq
+				if (!page.more) break
+			}
+		} catch {
+			// Ignore transient offline failures; reconnect or the next wake will retry from lastSeq.
+		} finally {
+			catchingUp = null
+		}
+	})()
+	return catchingUp
+}
+
 function listen(since: number) {
-	lastSeq = since
-	const events = new EventSource(`/api/events?since=${since}`)
+	lastSeq = Math.max(lastSeq, since)
+	const events = new EventSource(`/api/events?since=${lastSeq}`)
 	events.addEventListener('hello', (e) => {
-		const hello = JSON.parse(e.data) as { version: string }
+		const hello = JSON.parse(e.data) as { version: string; seq: number }
 		setState((s) => {
 			s.connected = true
 			s.serverVersion = hello.version
 		})
+		if (hello.seq > lastSeq) catchUp()
 	})
 	events.onmessage = (e) => {
 		const change = JSON.parse(e.data) as Change
-		apply(change)
-		lastSeq = change.seq
+		setState((s) => applyDraft(s, change))
+		if (change.seq > lastSeq) lastSeq = change.seq
 	}
 	events.onerror = async () => {
 		setState((s) => void (s.connected = false))
@@ -96,23 +134,45 @@ function listen(since: number) {
 	}
 }
 
+document.addEventListener('visibilitychange', () => {
+	if (document.visibilityState === 'visible' && state.me) catchUp()
+})
+addEventListener('online', () => {
+	if (state.me) catchUp()
+})
+
 // A session revoked or expired while the app runs: start over at the login screen.
 addEventListener('loggedout', () => state.me && location.assign('/'))
 
-function apply(c: Change) {
-	setState((s) => {
-		if (c.type === 'message') {
-			const m = c.message
-			s.messages[m.id] = m
-			const t = s.timelines[m.channelId]
-			if (t && !t.ids.includes(m.id) && (t.before === null || m.id > t.ids[0])) {
-				const i = t.ids.findIndex((id) => id > m.id)
-				t.ids.splice(i === -1 ? t.ids.length : i, 0, m.id)
-			}
+function upsertChannel(s: State, c: Channel) {
+	if (s.channels[c.id]) reconcile(c)(s.channels[c.id])
+	else s.channels[c.id] = c
+}
+
+function upsertMessage(s: State, m: Message) {
+	if (s.messages[m.id]) reconcile(m, 'emoji')(s.messages[m.id])
+	else s.messages[m.id] = m
+}
+
+function applyDraft(s: State, c: Change) {
+	if (c.type === 'message') {
+		const m = c.message
+		const t = s.timelines[m.channelId]
+		if (s.messages[m.id]) {
+			reconcile(m, 'emoji')(s.messages[m.id])
+			if (m.deletedAt && s.editing === m.id) s.editing = null
+			if (m.deletedAt && s.replyTo === m.id) s.replyTo = null
 			return
 		}
-		s.channels[c.channel.id] = c.channel
-	})
+		if (!t) return
+		if (t.before === null || !t.ids.length || m.id > t.ids[0]) {
+			s.messages[m.id] = m
+			const i = t.ids.findIndex((id) => id > m.id)
+			t.ids.splice(i === -1 ? t.ids.length : i, 0, m.id)
+		}
+		return
+	}
+	upsertChannel(s, c.channel)
 }
 
 // --- Channels ---
@@ -120,7 +180,7 @@ function apply(c: Change) {
 export async function openChannel(id: string) {
 	const channel = state.channels[id] ?? (await api<Channel>('GET', `/api/channels/${id}`).catch(() => null))
 	if (!channel) return
-	setState((s) => void (s.channels[id] = channel))
+	setState((s) => upsertChannel(s, channel))
 	if (channel.joined && state.timelines[id]) return
 	await loadLatest(id)
 }
@@ -128,46 +188,72 @@ export async function openChannel(id: string) {
 async function loadLatest(id: string) {
 	const page = await api<{ messages: Message[]; before: string | null }>('GET', `/api/channels/${id}/messages`)
 	setState((s) => {
-		for (const m of page.messages) s.messages[m.id] = m
-		s.timelines[id] = { ids: page.messages.map((m) => m.id), before: page.before }
+		for (const m of page.messages) upsertMessage(s, m)
+		const ids = page.messages.map((m) => m.id)
+		const existing = s.timelines[id]
+		if (existing) {
+			reconcile(ids)(existing.ids)
+			existing.before = page.before
+		} else {
+			s.timelines[id] = { ids, before: page.before }
+		}
 	})
 }
+
+const loadingOlder = new Set<string>()
 
 // Loads the next older page of a channel's history. False when it reached the first message.
 export async function loadOlder(id: string) {
 	const t = state.timelines[id]
-	if (t && t.before === null) return false
-	const q = t ? `?before=${t.before}` : ''
-	const page = await api<{ messages: Message[]; before: string | null }>('GET', `/api/channels/${id}/messages${q}`)
-	setState((s) => {
-		for (const m of page.messages) s.messages[m.id] = m
-		const ids = page.messages.map((m) => m.id)
-		const old = s.timelines[id]
-		s.timelines[id] = { ids: [...ids, ...(old?.ids ?? []).filter((x) => !ids.includes(x))], before: page.before }
-	})
-	return page.before !== null
+	if ((t && t.before === null) || loadingOlder.has(id)) return false
+	loadingOlder.add(id)
+	try {
+		const q = t ? `?before=${t.before}` : ''
+		const page = await api<{ messages: Message[]; before: string | null }>('GET', `/api/channels/${id}/messages${q}`)
+		setState((s) => {
+			for (const m of page.messages) upsertMessage(s, m)
+			const old = s.timelines[id]
+			if (!old) {
+				s.timelines[id] = { ids: page.messages.map((m) => m.id), before: page.before }
+				return
+			}
+			const have = new Set(old.ids)
+			const prepend = page.messages.map((m) => m.id).filter((x) => !have.has(x))
+			if (prepend.length) old.ids.splice(0, 0, ...prepend)
+			old.before = page.before
+		})
+		return page.before !== null
+	} finally {
+		loadingOlder.delete(id)
+	}
 }
 
 export async function createChannel(name: string) {
 	const c = await api<Channel>('POST', '/api/channels', { name })
 	setState((s) => {
-		s.channels[c.id] = c
+		upsertChannel(s, c)
 		s.timelines[c.id] = { ids: [], before: null }
 	})
 	navigate(`/c/${c.id}`)
 }
 
+export async function renameChannel(id: string, name: string) {
+	const c = await api<Channel>('PATCH', `/api/channels/${id}`, { name })
+	setState((s) => upsertChannel(s, c))
+}
+
 export async function join(id: string) {
 	const c = await api<Channel>('PUT', `/api/channels/${id}/members/me`)
-	setState((s) => void (s.channels[id] = c))
+	setState((s) => upsertChannel(s, c))
 	await loadLatest(id)
 }
 
 export async function leave(id: string) {
 	const c = await api<Channel>('DELETE', `/api/channels/${id}/members/me`)
 	setState((s) => {
-		s.channels[id] = c
+		upsertChannel(s, c)
 		if (s.replyTo && s.messages[s.replyTo]?.channelId === id) s.replyTo = null
+		if (s.editing && s.messages[s.editing]?.channelId === id) s.editing = null
 	})
 }
 
@@ -179,7 +265,7 @@ export async function send(channelId: string, text: string, replyTo: string | nu
 	for (let attempt = 0; ; attempt++) {
 		try {
 			const m = await api<Message>('POST', `/api/channels/${channelId}/messages`, { text, replyTo, nonce })
-			apply({ seq: 0, type: 'message', message: m })
+			setState((s) => applyDraft(s, { seq: 0, type: 'message', message: m }))
 			return
 		} catch (e) {
 			if ((e as { code?: string }).code !== 'offline' || attempt >= 4) throw e
@@ -188,13 +274,30 @@ export async function send(channelId: string, text: string, replyTo: string | nu
 	}
 }
 
+export async function editMessage(id: string, text: string) {
+	const updated = await api<Message>('PATCH', `/api/messages/${id}`, { text })
+	setState((s) => {
+		upsertMessage(s, updated)
+		if (s.editing === id) s.editing = null
+	})
+}
+
+export async function deleteMessage(id: string) {
+	const updated = await api<Message>('DELETE', `/api/messages/${id}`)
+	setState((s) => {
+		upsertMessage(s, updated)
+		if (s.editing === id) s.editing = null
+		if (s.replyTo === id) s.replyTo = null
+	})
+}
+
 export async function toggleReaction(m: Message, emoji: string) {
 	const mine = m.reactions.some((r) => r.emoji === emoji && r.mine)
 	const updated = await api<Message>(
 		mine ? 'DELETE' : 'PUT',
 		`/api/messages/${m.id}/reactions/${encodeURIComponent(emoji)}`,
 	)
-	setState((s) => void (s.messages[m.id] = updated))
+	setState((s) => upsertMessage(s, updated))
 }
 
 // Shows the original of a reply: loads older pages until it is in the timeline, then highlights it.

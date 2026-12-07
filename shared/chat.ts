@@ -15,6 +15,8 @@ export type Message = {
 	author: User
 	text: string
 	createdAt: string
+	editedAt: string | null
+	deletedAt: string | null
 	replyTo: { id: string; author: User; excerpt: string } | null
 	reactions: { emoji: string; count: number; mine: boolean }[]
 }

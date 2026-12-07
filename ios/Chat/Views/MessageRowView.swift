@@ -7,7 +7,10 @@ public struct MessageRowView: View {
     let use24HourClock: Bool
     let isHighlighted: Bool
     var isReadOnly: Bool = false
+    var isOwnMessage: Bool = false
     let onReply: () -> Void
+    var onEdit: (() -> Void)? = nil
+    var onDelete: (() -> Void)? = nil
     let onJumpToReply: (String) -> Void
     let onToggleReaction: (String) -> Void
 
@@ -48,16 +51,30 @@ public struct MessageRowView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)
 
+                if message.isEdited {
+                    Text("(edited)")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+
                 Spacer()
             }
 
-            Text(message.text)
-                .font(.body)
-                .foregroundStyle(Theme.primaryText)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            if message.isDeleted {
+                Text("Message deleted")
+                    .font(.body)
+                    .italic()
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(message.text)
+                    .font(.body)
+                    .foregroundStyle(Theme.primaryText)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
-            if !message.reactions.isEmpty {
+            if !message.isDeleted && !message.reactions.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(message.reactions) { reaction in
@@ -88,11 +105,27 @@ public struct MessageRowView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("message.row.\(message.id)")
         .contextMenu {
-            if !isReadOnly {
+            if !isReadOnly && !message.isDeleted {
                 Button {
                     onReply()
                 } label: {
                     Label("Reply", systemImage: "arrowshape.turn.up.left")
+                }
+                if isOwnMessage {
+                    if let onEdit {
+                        Button {
+                            onEdit()
+                        } label: {
+                            Label("Edit", systemImage: "pencil")
+                        }
+                    }
+                    if let onDelete {
+                        Button(role: .destructive) {
+                            onDelete()
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
                 }
                 Divider()
                 ForEach(Theme.quickReactions, id: \.self) { emoji in

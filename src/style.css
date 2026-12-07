@@ -381,7 +381,10 @@ main {
 	border-bottom: 1px solid var(--divider);
 	flex-shrink: 0;
 }
-.channel > header button.quiet {
+.channel > header .header-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
 	margin-left: auto;
 }
 .back {
@@ -603,6 +606,44 @@ dialog.message-menu.anchored::backdrop {
 }
 .menu-item:active:not(:disabled) {
 	background: var(--surface-active);
+}
+.message.deleted .text {
+	color: var(--muted);
+	font-style: italic;
+}
+.message .edited {
+	color: var(--muted);
+	font-size: 0.75rem;
+}
+.reply-slot,
+.edit-slot,
+.reaction-slot {
+	display: contents;
+}
+.edit-box {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding-top: 2px;
+}
+.edit-input {
+	width: 100%;
+	min-height: 40px;
+	resize: none;
+	field-sizing: content;
+	max-height: 12em;
+}
+.menu-item.danger {
+	color: var(--danger);
+}
+.menu-item.danger svg {
+	color: var(--danger);
+}
+.menu-item.danger:hover:not(:disabled) {
+	background: var(--danger-tint);
+}
+.menu-item.danger:active:not(:disabled) {
+	background: var(--danger-active);
 }
 .composer {
 	border-top: 1px solid var(--divider);

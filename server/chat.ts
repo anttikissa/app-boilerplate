@@ -71,6 +71,18 @@ export function leave(id: string, viewer: string) {
 	return channel(id, viewer)
 }
 
+export function renameChannel(id: string, viewer: string, name: string) {
+	const current = requireMember(id, viewer)
+	if (current.name === name) return current
+	if (db.query('SELECT 1 FROM channels WHERE name = ? AND id != ?').get(name, id))
+		fail(409, 'taken', 'A channel has this name. Pick another name.', { field: 'name' })
+	db.transaction(() => {
+		db.query('UPDATE channels SET name = ? WHERE id = ?').run(name, id)
+		record('channel', id, id)
+	})()
+	return channel(id, viewer)
+}
+
 export function requireMember(channelId: string, viewer: string) {
 	const c = channel(channelId, viewer)
 	if (!c.joined) fail(403, 'not_member', 'Join this channel first: PUT /api/channels/<id>/members/me.')
@@ -84,14 +96,17 @@ type MessageRow = {
 	username: string
 	text: string
 	created_at: number
+	edited_at: number | null
+	deleted_at: number | null
 	reply_id: string | null
 	reply_user_id: string | null
 	reply_username: string | null
 	reply_text: string | null
 }
 
-const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, m.text, m.created_at,
-	r.id AS reply_id, r.user_id AS reply_user_id, ru.username AS reply_username, r.text AS reply_text
+const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, m.text, m.created_at, m.edited_at, m.deleted_at,
+	r.id AS reply_id, r.user_id AS reply_user_id, ru.username AS reply_username,
+	coalesce(m.reply_excerpt, r.text) AS reply_text
 	FROM messages m JOIN users u ON u.id = m.user_id
 	LEFT JOIN messages r ON r.id = m.reply_to LEFT JOIN users ru ON ru.id = r.user_id`
 
@@ -106,16 +121,20 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 		id: m.id,
 		channelId: m.channel_id,
 		author: { id: m.user_id, username: m.username },
-		text: m.text,
+		text: m.deleted_at ? '' : m.text,
 		createdAt: iso(m.created_at),
+		editedAt: m.edited_at ? iso(m.edited_at) : null,
+		deletedAt: m.deleted_at ? iso(m.deleted_at) : null,
 		replyTo: m.reply_id
 			? {
 					id: m.reply_id,
 					author: { id: m.reply_user_id!, username: m.reply_username! },
-					excerpt: excerpt(m.reply_text!),
+					excerpt: excerpt(m.reply_text ?? ''),
 				}
 			: null,
-		reactions: reactions.all(m.id, viewer).map((r) => ({ emoji: r.emoji, count: r.count, mine: !!r.mine })),
+		reactions: m.deleted_at
+			? []
+			: reactions.all(m.id, viewer).map((r) => ({ emoji: r.emoji, count: r.count, mine: !!r.mine })),
 	}))
 }
 
@@ -147,26 +166,58 @@ export function post(channelId: string, viewer: string, text: string, replyTo: s
 		.get(viewer, nonce)
 	if (existing) return { message: message(existing.id, viewer), created: false }
 	requireMember(channelId, viewer)
+	let replyExcerpt: string | null = null
 	if (replyTo) {
 		const original = db
-			.query<{ channel_id: string }, [string]>('SELECT channel_id FROM messages WHERE id = ?')
+			.query<{ channel_id: string; text: string; deleted_at: number | null }, [string]>(
+				'SELECT channel_id, text, deleted_at FROM messages WHERE id = ?',
+			)
 			.get(replyTo)
 		if (original?.channel_id !== channelId)
 			fail(422, 'invalid', 'replyTo must be the id of a message in the same channel.', { field: 'replyTo' })
+		if (original.deleted_at) fail(409, 'deleted', 'Deleted messages cannot be replied to.')
+		replyExcerpt = excerpt(original.text)
 	}
 	const id = tid('m')
 	db.transaction(() => {
 		db.query(
-			'INSERT INTO messages (id, channel_id, user_id, text, reply_to, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-		).run(id, channelId, viewer, text, replyTo, nonce, Date.now())
+			'INSERT INTO messages (id, channel_id, user_id, text, reply_to, reply_excerpt, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+		).run(id, channelId, viewer, text, replyTo, replyExcerpt, nonce, Date.now())
 		record('message', id, channelId)
 	})()
 	return { message: message(id, viewer), created: true }
 }
 
+export function editMessage(messageId: string, viewer: string, text: string) {
+	const m = message(messageId, viewer)
+	requireMember(m.channelId, viewer)
+	if (m.author.id !== viewer) fail(403, 'forbidden', 'Only the message author can edit it.')
+	if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be edited.')
+	if (m.text === text) return m
+	db.transaction(() => {
+		db.query('UPDATE messages SET text = ?, edited_at = ? WHERE id = ?').run(text, Date.now(), messageId)
+		record('message', messageId, m.channelId)
+	})()
+	return message(messageId, viewer)
+}
+
+export function deleteMessage(messageId: string, viewer: string) {
+	const m = message(messageId, viewer)
+	requireMember(m.channelId, viewer)
+	if (m.author.id !== viewer) fail(403, 'forbidden', 'Only the message author can delete it.')
+	if (m.deletedAt) return m
+	db.transaction(() => {
+		db.query("UPDATE messages SET text = '', edited_at = NULL, deleted_at = ? WHERE id = ?").run(Date.now(), messageId)
+		db.query('DELETE FROM reactions WHERE message_id = ?').run(messageId)
+		record('message', messageId, m.channelId)
+	})()
+	return message(messageId, viewer)
+}
+
 export function react(messageId: string, viewer: string, emoji: string, on: boolean) {
 	const m = message(messageId, viewer)
 	requireMember(m.channelId, viewer)
+	if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be reacted to.')
 	db.transaction(() => {
 		const changed = on
 			? db

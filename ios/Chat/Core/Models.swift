@@ -59,8 +59,13 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public let author: User
     public let text: String
     public let createdAt: String
+    public let editedAt: String?
+    public let deletedAt: String?
     public let replyTo: ReplyPreview?
     public var reactions: [Reaction]
+
+    public var isDeleted: Bool { deletedAt != nil }
+    public var isEdited: Bool { editedAt != nil && deletedAt == nil }
 
     public init(
         id: String,
@@ -68,6 +73,8 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         author: User,
         text: String,
         createdAt: String,
+        editedAt: String? = nil,
+        deletedAt: String? = nil,
         replyTo: ReplyPreview?,
         reactions: [Reaction]
     ) {
@@ -76,8 +83,27 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         self.author = author
         self.text = text
         self.createdAt = createdAt
+        self.editedAt = editedAt
+        self.deletedAt = deletedAt
         self.replyTo = replyTo
         self.reactions = reactions
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, channelId, author, text, createdAt, editedAt, deletedAt, replyTo, reactions
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        channelId = try c.decode(String.self, forKey: .channelId)
+        author = try c.decode(User.self, forKey: .author)
+        text = try c.decode(String.self, forKey: .text)
+        createdAt = try c.decode(String.self, forKey: .createdAt)
+        editedAt = try c.decodeIfPresent(String.self, forKey: .editedAt)
+        deletedAt = try c.decodeIfPresent(String.self, forKey: .deletedAt)
+        replyTo = try c.decodeIfPresent(ReplyPreview.self, forKey: .replyTo)
+        reactions = try c.decodeIfPresent([Reaction].self, forKey: .reactions) ?? []
     }
 }
 
@@ -221,6 +247,14 @@ public struct AuthRequest: Codable, Sendable {
 
 public struct CreateChannelRequest: Codable, Sendable {
     public let name: String
+}
+
+public struct RenameChannelRequest: Codable, Sendable {
+    public let name: String
+}
+
+public struct EditMessageRequest: Codable, Sendable {
+    public let text: String
 }
 
 public struct PostMessageRequest: Codable, Sendable {
