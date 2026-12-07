@@ -110,6 +110,14 @@ composer on channel open/join while touch (`pointer: coarse`) does not;
 and arrow keys stay native except plain `ArrowUp` on an empty composer
 edits the newest own message.
 
+Keep one source of truth for the deployed web version: `scripts/build.ts`
+reads the current git commit inside every build, embeds `BUILD_VERSION`,
+and writes the exact same value to `dist/version.txt`, while the server
+reads `dist/version.txt` dynamically (falling back to `git HEAD` only
+when no build exists). Never compute client and server versions
+independently at process startup, or reloading after an update can leave
+the update pill permanently stuck.
+
 In Swift, never parse Server-Sent Events (or any protocol where blank
 lines delimit frames) with `URLSession.AsyncBytes.lines`, because
 Foundation's `AsyncLineSequence` drops empty lines; iterate raw bytes

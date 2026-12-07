@@ -431,6 +431,33 @@ try {
 	await alice.press('Escape')
 	await alice.until(`document.querySelector('.edit-input') === null`, 'Escape cancels inline edit')
 
+	// Update pill stays hidden when up to date, and Settings -> What's new marks the current version.
+	assert.equal(
+		await alice.evaluate(`document.querySelector('.pill.update').hidden`),
+		true,
+		'update pill hidden when client matches dist/version.txt',
+	)
+	await alice.go('/settings')
+	await alice.until(`document.querySelector('.settings') !== null`, 'settings page')
+	await alice.evaluate(
+		`[...document.querySelectorAll('.settings button')].find((b) => b.textContent === "What's new?").click()`,
+	)
+	await alice.until(`document.querySelector('dialog.dialog-changelog[open]') !== null`, 'changelog dialog opens')
+	const changelogUi = await alice.evaluate(`(() => {
+		const d = document.querySelector('dialog.dialog-changelog[open]');
+		return {
+			summary: d.querySelector('.changelog-summary').textContent,
+			currentBadges: d.querySelectorAll('.changelog-badge.is-current').length,
+			newBadges: d.querySelectorAll('.changelog-badge.is-new').length,
+			totalItems: d.querySelectorAll('.changelog-item').length,
+		};
+	})()`)
+	assert.equal(changelogUi.currentBadges, 1, 'exactly one Current badge shown')
+	assert.equal(changelogUi.newBadges, 0, 'no New badges when up to date')
+	assert.ok(changelogUi.totalItems >= 2, 'changelog shows recent history even when up to date')
+	assert.ok(changelogUi.summary.includes('Up to date'), 'changelog summary reports Up to date')
+	await alice.evaluate(`document.querySelector('dialog.dialog-changelog[open]')?.close()`)
+
 	assert.deepEqual(errors, [], 'browser errors')
 	console.log('Browser check passed.')
 } finally {

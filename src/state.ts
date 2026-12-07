@@ -66,9 +66,10 @@ export async function start() {
 	} catch {
 		return false
 	}
-	const { seq } = await api<{ seq: number }>('GET', '/api/version')
+	const { seq, version } = await api<{ seq: number; version: string }>('GET', '/api/version')
 	const { channels } = await api<{ channels: Channel[] }>('GET', '/api/channels')
 	setState((s) => {
+		s.serverVersion = version
 		for (const c of channels) upsertChannel(s, c)
 	})
 	listen(seq)

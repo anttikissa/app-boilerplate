@@ -900,13 +900,98 @@ dialog .form-actions,
 dialog .dialog-actions {
 	justify-content: flex-end;
 }
+dialog.dialog-changelog[open] {
+	width: min(32rem, calc(100vw - 32px));
+}
+.changelog-summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1);
+	color: var(--muted);
+	font-size: 0.875rem;
+}
+.version-tag {
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 0.8125rem;
+	padding: 2px 6px;
+	border-radius: var(--radius-sm);
+	background: var(--surface);
+	color: var(--fg);
+	border: 1px solid var(--divider);
+}
+.version-tag.is-new {
+	background: var(--accent-tint);
+	color: var(--accent);
+	border-color: var(--accent);
+}
 .changelog {
 	margin: 0;
-	padding-left: 1.25rem;
+	padding: 0;
+	list-style: none;
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: var(--space-2);
+	max-height: min(55dvh, 420px);
+	overflow-y: auto;
+}
+.changelog-item {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding: var(--space-2) var(--space-3);
+	border-radius: var(--radius-md);
+	border: 1px solid var(--divider);
+	background: var(--bg);
+}
+.changelog-item.is-new {
+	background: var(--accent-tint);
+	border-color: var(--accent);
+	border-left-width: 3px;
+}
+.changelog-item.is-current {
+	background: var(--surface);
+	border-color: var(--line);
+}
+.changelog-meta {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: 0.75rem;
+	color: var(--muted);
+}
+.changelog-hash {
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 0.75rem;
+	color: var(--muted);
+}
+.changelog-item.is-new .changelog-hash,
+.changelog-item.is-new .changelog-meta {
+	color: var(--fg);
+}
+.changelog-badge {
+	display: inline-flex;
+	align-items: center;
+	min-height: 20px;
+	padding: 0 10px;
+	border-radius: 999px;
+	font-size: 0.75rem;
+	font-weight: var(--fw-semibold);
+	line-height: 1;
+}
+.changelog-badge.is-new {
+	background: var(--accent-bg);
+	color: #fff;
+}
+.changelog-badge.is-current {
+	background: var(--bg);
+	color: var(--fg);
+	border: 1px solid var(--line);
+}
+.changelog-subject {
+	color: var(--fg);
 	font-size: 0.9375rem;
+	line-height: 1.35;
 }
 .status-strip {
 	position: fixed;

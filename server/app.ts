@@ -1,5 +1,7 @@
 // The HTTP API's routes, their permission checks and rate limits, and the dispatch to static files.
+import { readFileSync } from 'node:fs'
 import type { Server } from 'bun'
+import { config } from './config'
 import {
 	type Auth,
 	authenticate,
@@ -34,10 +36,22 @@ import {
 	usernameProblem,
 } from '../shared/rules'
 
-export const version = (() => {
+function gitHead() {
 	const out = Bun.spawnSync(['git', 'rev-parse', '--short', 'HEAD'], { cwd: import.meta.dir })
 	return out.exitCode ? 'unknown' : out.stdout.toString().trim()
-})()
+}
+
+// Single source of truth for the served web build's version, written by scripts/build.ts into
+// config.dist/version.txt. Falls back to git HEAD when no web build exists (e.g. unit tests).
+export function currentVersion() {
+	try {
+		const built = readFileSync(`${config.dist}/version.txt`, 'utf8').trim()
+		if (built) return built
+	} catch {}
+	return gitHead()
+}
+
+export const version = currentVersion()
 
 type Ctx = {
 	req: Request
@@ -263,24 +277,56 @@ for (const method of ['PUT', 'DELETE'])
 
 // --- Sync and updates ---
 
-route('GET', '/api/version', 'public', () => ok({ version, seq: lastSeq() }))
+function gitLog(args: string[]) {
+	const out = Bun.spawnSync(['git', 'log', '--format=%h%x09%cI%x09%s', ...args], { cwd: import.meta.dir })
+	if (out.exitCode) return []
+	return out.stdout
+		.toString()
+		.trim()
+		.split('\n')
+		.filter(Boolean)
+		.map((l) => {
+			const [hash, date, subject] = l.split('\t')
+			return { hash, date, subject }
+		})
+}
+
+function isCommit(ref: string) {
+	return (
+		/^[0-9a-f]{4,40}$/.test(ref) &&
+		Bun.spawnSync(['git', 'rev-parse', '--verify', `${ref}^{commit}`], { cwd: import.meta.dir }).exitCode === 0
+	)
+}
+
+function isAncestor(ancestor: string, descendant: string) {
+	return (
+		Bun.spawnSync(['git', 'merge-base', '--is-ancestor', ancestor, descendant], { cwd: import.meta.dir }).exitCode === 0
+	)
+}
+
+route('GET', '/api/version', 'public', () => ok({ version: currentVersion(), seq: lastSeq() }))
 
 route('GET', '/api/changelog', 'public', (c) => {
-	const since = c.url.searchParams.get('since') ?? ''
-	const range = /^[0-9a-f]{4,40}$/.test(since) ? [`${since}..HEAD`] : ['-20']
-	const out = Bun.spawnSync(['git', 'log', '--format=%h%x09%cI%x09%s', ...range], { cwd: import.meta.dir })
-	const commits = out.exitCode
-		? []
-		: out.stdout
-				.toString()
-				.trim()
-				.split('\n')
-				.filter(Boolean)
-				.map((l) => {
-					const [hash, date, subject] = l.split('\t')
-					return { hash, date, subject }
-				})
-	return ok({ commits })
+	const latest = currentVersion()
+	const head = isCommit(latest) ? latest : 'HEAD'
+	const sinceParam = c.url.searchParams.get('since') ?? ''
+	const current = /^[0-9a-f]{4,40}$/.test(sinceParam) ? sinceParam : null
+	if (current && isCommit(current) && isAncestor(current, head)) {
+		const newer = gitLog([`${current}..${head}`]).map((x) => ({ ...x, isNew: true, isCurrent: false }))
+		const tailLimit = Math.max(5, 20 - newer.length)
+		const older = gitLog(['-n', String(tailLimit), current]).map((x, i) => ({
+			...x,
+			isNew: false,
+			isCurrent: i === 0,
+		}))
+		return ok({ version: latest, current, commits: [...newer, ...older] })
+	}
+	const commits = gitLog(['-n', '20', head]).map((x, i) => ({
+		...x,
+		isNew: false,
+		isCurrent: current ? x.hash === current : i === 0,
+	}))
+	return ok({ version: latest, current, commits })
 })
 
 function cursor(value: string | null) {
@@ -295,7 +341,7 @@ route('GET', '/api/changes', 'user', (c) => ok(changes(cursor(c.url.searchParams
 
 route('GET', '/api/events', 'user', (c) => {
 	const since = cursor(c.req.headers.get('last-event-id') ?? c.url.searchParams.get('since'))
-	const body = stream(c.auth.user.id, c.auth.session.id, c.auth.session.expiresAt, since, version, (v) =>
+	const body = stream(c.auth.user.id, c.auth.session.id, c.auth.session.expiresAt, since, currentVersion(), (v) =>
 		encode(c.req, v),
 	)
 	return new Response(body, {

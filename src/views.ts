@@ -824,22 +824,64 @@ export function updatePill() {
 	return pill
 }
 
+const shortDate = (iso: string) => {
+	const d = new Date(iso)
+	return Number.isNaN(d.getTime())
+		? ''
+		: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(d)
+}
+
 export async function showChangelog() {
-	const { commits } = await api<{ commits: { hash: string; subject: string }[] }>(
-		'GET',
-		`/api/changelog?since=${buildVersion}`,
+	const data = await api<{
+		version: string
+		current: string | null
+		commits: { hash: string; date: string; subject: string; isNew: boolean; isCurrent: boolean }[]
+	}>('GET', `/api/changelog?since=${encodeURIComponent(buildVersion)}`)
+	const hasUpdate = data.version !== buildVersion
+	const newCount = data.commits.filter((c) => c.isNew).length
+	const summary = h(
+		'p',
+		{ class: 'changelog-summary' },
+		`${copy.changelogRunning} `,
+		h('code', { class: 'version-tag' }, buildVersion),
+		hasUpdate
+			? [
+					` · ${copy.changelogLatest} `,
+					h('code', { class: 'version-tag is-new' }, data.version),
+					newCount > 0 ? ` · ${copy.changelogSummaryUpdate(newCount)}` : '',
+				]
+			: ` · ${copy.changelogSummaryUpToDate}`,
 	)
 	const close = h('button', { type: 'button', onclick: () => d.close() }, copy.close)
+	const updateBtn = hasUpdate
+		? h('button', { type: 'button', class: 'primary', onclick: () => location.reload() }, copy.updateApp)
+		: null
 	const d = dialog(
 		copy.changelog,
 		[
+			summary,
 			h(
 				'ul',
 				{ class: 'changelog' },
-				commits.map((c) => h('li', {}, c.subject)),
+				data.commits.map((c) =>
+					h(
+						'li',
+						{ class: `changelog-item${c.isNew ? ' is-new' : ''}${c.isCurrent ? ' is-current' : ''}` },
+						h(
+							'div',
+							{ class: 'changelog-meta' },
+							h('code', { class: 'changelog-hash' }, c.hash),
+							c.date && h('time', { datetime: c.date }, shortDate(c.date)),
+							c.isNew && h('span', { class: 'changelog-badge is-new' }, copy.changelogNew),
+							c.isCurrent && h('span', { class: 'changelog-badge is-current' }, copy.changelogCurrent),
+						),
+						h('p', { class: 'changelog-subject' }, c.subject),
+					),
+				),
 			),
-			h('div', { class: 'dialog-actions' }, close),
+			h('div', { class: 'dialog-actions' }, close, updateBtn),
 		],
-		close,
+		updateBtn ?? close,
+		'dialog-changelog',
 	)
 }

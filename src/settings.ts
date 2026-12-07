@@ -95,11 +95,12 @@ export function settingsView() {
 
 	const update = h('div', { class: 'settings-stack' })
 	bind(
-		() => state.serverVersion !== buildVersion,
-		(available) =>
+		() => state.serverVersion,
+		(latest) => {
+			const available = latest !== buildVersion
 			replace(
 				update,
-				h('p', {}, available ? copy.updateAvailable : copy.upToDate),
+				h('p', {}, available ? copy.updateAvailable(latest, buildVersion) : copy.upToDate(buildVersion)),
 				h(
 					'div',
 					{ class: 'actions' },
@@ -107,7 +108,8 @@ export function settingsView() {
 						h('button', { type: 'button', class: 'primary', onclick: () => location.reload() }, copy.updateApp),
 					h('button', { type: 'button', onclick: showChangelog }, copy.whatsNew),
 				),
-			),
+			)
+		},
 	)
 
 	const logOut = h('button', { type: 'button' }, copy.logOut)

@@ -306,6 +306,29 @@ describe('sync', () => {
 		expect(data.message.text).toBe('missed')
 		expect(Number(/^id: (\d+)$/m.exec(event)![1])).toBe(data.seq)
 	})
+
+	test('changelog highlights new commits and marks the running version', async () => {
+		const all = (await call('GET', '/api/changelog')).body
+		expect(all.version).toBeTruthy()
+		expect(all.commits.length).toBeGreaterThanOrEqual(2)
+		expect(all.commits[0].isCurrent).toBe(true)
+		expect(all.commits[0].isNew).toBe(false)
+
+		const prev = all.commits[1].hash
+		const diff = (await call('GET', `/api/changelog?since=${prev}`)).body
+		expect(diff.current).toBe(prev)
+		expect(diff.commits[0].hash).toBe(all.commits[0].hash)
+		expect(diff.commits[0].isNew).toBe(true)
+		expect(diff.commits[0].isCurrent).toBe(false)
+		const cur = diff.commits.find((x: { hash: string }) => x.hash === prev)
+		expect(cur).toBeTruthy()
+		expect(cur.isCurrent).toBe(true)
+		expect(cur.isNew).toBe(false)
+
+		const same = (await call('GET', `/api/changelog?since=${all.commits[0].hash}`)).body
+		expect(same.commits.filter((x: { isNew: boolean }) => x.isNew)).toEqual([])
+		expect(same.commits[0].isCurrent).toBe(true)
+	})
 })
 
 describe('wire format', () => {

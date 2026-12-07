@@ -174,12 +174,19 @@ component; later uses reuse it.
 
 - Web clients detect a new server version and show a pill:
   `( Update app | What's new? | X )`. Update app reloads; What's new
-  shows the changelog (first the git log, later friendlier); X closes
-  it and a toast says the update stays available in Settings, which
-  has the same controls and changelog. Home screen apps have no reload
+  shows the recent changelog with a running-vs-latest version summary,
+  highlighting commits newer than the running version (`New`) and
+  marking the running version (`Current`); X closes the pill and a toast
+  says the update stays available in Settings, which shows the current
+  version, controls, and changelog. Home screen apps have no reload
   button, so this is their only way to update.
-- The server tells its version (short commit hash) in an API call and
-  at the start of each live event stream.
+- One source of truth for the web version: `scripts/build.ts` reads the
+  current git short hash on each build, embeds it as `BUILD_VERSION`,
+  and writes the same hash into `dist/version.txt`. The server reads
+  `dist/version.txt` dynamically for `GET /api/version`, SSE `hello`,
+  and `GET /api/changelog` (falling back to `git HEAD` only when no
+  build exists), so reloading after an update is guaranteed to clear the
+  update pill.
 
 ## HTTP API
 

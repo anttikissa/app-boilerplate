@@ -1,11 +1,12 @@
 // Bundles the web client (src/index.html and its imports), the service worker and public/ into the
-// environment's dist folder. With --watch it rebuilds when src/, shared/ or public/ change.
-import { cpSync, rmSync, watch } from 'node:fs'
+// environment's dist folder. With --watch it rebuilds when src/, shared/, public/ or git HEAD change.
+import { cpSync, existsSync, rmSync, watch } from 'node:fs'
 
 const prod = Bun.argv.includes('--prod')
 const root = new URL('..', import.meta.url).pathname
 const out = `${root}${prod ? 'dist-prod' : 'dist-dev'}`
-const version = Bun.spawnSync(['git', 'rev-parse', '--short', 'HEAD'], { cwd: root }).stdout.toString().trim()
+const readVersion = () =>
+	Bun.spawnSync(['git', 'rev-parse', '--short', 'HEAD'], { cwd: root }).stdout.toString().trim() || 'unknown'
 
 const publicLinks = [
 	'<link rel="manifest" href="/manifest.webmanifest">',
@@ -14,6 +15,7 @@ const publicLinks = [
 ].join('')
 
 async function build() {
+	const version = readVersion()
 	const tmp = `${out}.tmp`
 	rmSync(tmp, { recursive: true, force: true })
 	cpSync(`${root}public`, tmp, { recursive: true })
@@ -33,6 +35,8 @@ async function build() {
 	// Bun's HTML bundler would try to resolve links to public/ files, so they go in after bundling.
 	const html = Bun.file(`${tmp}/index.html`)
 	await Bun.write(html, (await html.text()).replace('<!--public-->', publicLinks))
+	// Single source of truth for the served client version; server/app.ts reads this file.
+	await Bun.write(`${tmp}/version.txt`, `${version}\n`)
 	rmSync(out, { recursive: true, force: true })
 	cpSync(tmp, out, { recursive: true })
 	rmSync(tmp, { recursive: true, force: true })
@@ -42,9 +46,12 @@ async function build() {
 await build()
 if (Bun.argv.includes('--watch')) {
 	let timer: ReturnType<typeof setTimeout> | undefined
-	for (const dir of ['src', 'shared', 'public'])
-		watch(`${root}${dir}`, { recursive: true }, () => {
-			clearTimeout(timer)
-			timer = setTimeout(() => build().catch((e) => console.error(e)), 100)
-		})
+	const schedule = () => {
+		clearTimeout(timer)
+		timer = setTimeout(() => build().catch((e) => console.error(e)), 100)
+	}
+	for (const dir of ['src', 'shared', 'public']) watch(`${root}${dir}`, { recursive: true }, schedule)
+	for (const gitPath of ['.git/HEAD', '.git/refs/heads']) {
+		if (existsSync(`${root}${gitPath}`)) watch(`${root}${gitPath}`, { recursive: true }, schedule)
+	}
 }

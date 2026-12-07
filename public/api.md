@@ -754,18 +754,33 @@ Sample response (`200 OK`):
 
 ### `GET /api/changelog`
 
-Return recent server commits (or commits since a given short hash).
+Return recent server commits up to the server's current version, marking which commits are newer than `since` (`isNew`) and which commit matches `since` (`isCurrent`).
 
 - **Auth:** Public.
 - **Query parameters:**
-  - `since` (string, optional): 4 to 40 lowercase hex commit hash; defaults to the latest 20 commits.
+  - `since` (string, optional): 4 to 40 lowercase hex commit hash representing the client's running version. When `since` is an ancestor of the server's version, every commit after `since` is returned with `isNew: true`, followed by `since` (`isCurrent: true`) and recent earlier commits (at least 5 earlier commits, up to 20 total).
 
 Sample response (`200 OK`):
 
 ```json
 {
+  "version": "2e8e965",
+  "current": "55beef7",
   "commits": [
-    { "hash": "36621a6", "date": "2026-12-07T12:00:00+02:00", "subject": "Finalize AGENT-ACCESS.md" }
+    {
+      "hash": "2e8e965",
+      "date": "2026-12-07T19:34:22+02:00",
+      "subject": "Add type-to-focus keyboard input, global paste, and Up-to-edit",
+      "isNew": true,
+      "isCurrent": false
+    },
+    {
+      "hash": "55beef7",
+      "date": "2026-12-07T19:21:21+02:00",
+      "subject": "Add ./install script and simplify README first-time setup",
+      "isNew": false,
+      "isCurrent": true
+    }
   ]
 }
 ```
