@@ -42,6 +42,18 @@ obvious.
 - Signup is open to anyone by default. Gating only when the user asks.
 - Sign in with a username and password. The username is the nick
   shown beside messages. No separate display names or profile photos.
+- Changing a password does not log out other devices or revoke agent
+  tokens. Settings lists every logged-in device and active agent token
+  with a recognizable label (such as "iOS App 0.6.1 on iPhone 15 Pro"
+  or "Home screen web app on iPhone 8"), when it was added, and when it
+  was last used. Users can revoke individual entries or log out all
+  other devices at once while keeping the current device signed in.
+- External agents pair with a short, single-use code generated in
+  Settings and exchange it over HTTP for a bearer token, so neither the
+  password nor the long-lived token passes through chat. The server
+  stores only token hashes and blocks agent tokens from
+  account-management actions (password change, device or token
+  management, and account deletion).
 
 ## Clients
 
@@ -55,9 +67,13 @@ obvious.
 - English from the start; localization later. Settings have a 24-hour
   clock option from the start, defaulting to the device setting. At
   project start, ask the user about language and region defaults.
-- Push notifications are built in when the app needs them. The
-  permission prompt comes only from a user action that needs it, never
-  on first load.
+- Push notifications are built in from the start: Web Push (so browsers
+  and home-screen web apps receive notifications) and iOS APNs (which
+  requires a paid Apple Developer account to ship); Android FCM comes
+  later with the Android client. Settings includes a test button to send
+  a test notification to any logged-in device. The permission prompt
+  still comes only from a user action that needs it, never on first
+  load.
 - Home Screen web apps on iOS blur content under the status bar. Never
   set `apple-mobile-web-app-status-bar-style` to `black-translucent`,
   and add a fixed 11px top strip in the page color with
@@ -127,6 +143,22 @@ component; later uses reuse it.
   button, so this is their only way to update.
 - The server tells its version (short commit hash) in an API call and
   at the start of each live event stream.
+
+## HTTP API
+
+- Serve and accept standard JSON (`application/json`) by default so
+  external agents and standard tools work out of the box. Our own web
+  and iOS clients request ASON with `Accept: application/ason` and send
+  `Content-Type: application/ason`; the server parses both JSON and ASON
+  request bodies through `ason.ts`.
+- Avoid toggle endpoints in the API: use idempotent `PUT` and `DELETE`
+  routes (such as reactions) while clients keep toggle controls in the
+  UI. For creating messages, accept a short client nonce backed by a
+  unique `(author, nonce)` index so retrying after a dropped connection
+  returns the existing message instead of posting a duplicate.
+- Return consistent error bodies with a stable machine code and a plain
+  sentence explaining what went wrong and what to do next:
+  `{ "error": "not_member", "message": "Join this channel before posting." }`.
 
 ## Live updates
 

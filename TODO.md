@@ -62,10 +62,12 @@ remove completed items and leave deferred work clearly marked.
 - [ ] iOS, Android and web apps: folder per client, how specs reach
       every client, "tested" trailers for clients this host cannot
       build (Antti decides scope, agent drafts)
-- [ ] Review the external agent access draft in
-      [AGENT-ACCESS.md](AGENT-ACCESS.md). Implement the agreed parts
-      with the public API; run its cold-start check before publishing
-      the guide.
+- [ ] Implement external agent access per
+      [AGENT-ACCESS.md](AGENT-ACCESS.md) and run its lean and thorough
+      cold-start checks before publishing the guide.
+- [ ] Push notifications: Web Push (including home-screen web apps) and
+      iOS APNs, plus a test notification button in Settings for any
+      logged-in device; Android FCM later (see DECISIONS.md, Clients)
 - [ ] Local tooling for coding agents: `./cli` to query state and seed
       data, dev login without production secrets, readable local logs,
       and screenshot commands for web and iOS (see DECISIONS.md,
@@ -99,7 +101,9 @@ remove completed items and leave deferred work clearly marked.
       409 on collision ("This id exists. Make a new id and send
       again."), and the client retries with a new id; refuse ids more
       than 1 day in the future
-- [ ] Implement signup, username/password login and sessions per
+- [ ] Implement signup, username/password login, device sessions (with
+      recognizable labels, added/last-used times, individual revoke,
+      and revoke-all-others), and one-time agent pairing codes per
       DECISIONS.md, Accounts.
 - [ ] Secrets (decided):
       - Gitignored `.env.dev` and `.env.prod`, mode 600, hold only
@@ -121,7 +125,6 @@ remove completed items and leave deferred work clearly marked.
         (`SMTP_KEY=`) and a header comment with the reasons above
       - Server: the deploy links `~/<app>/.env.prod` into `app/`
       - Local against prod: copy `.env.prod`, run with `--prod`
-- [ ] Push notifications: web push, APNs, FCM (agent, later)
 - [ ] Client offline cache and scroll-position rule (agent)
 - [ ] Region defaults: phone codes, 12/24-hour clock from the device
       (agent)
