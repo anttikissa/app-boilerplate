@@ -1,0 +1,3 @@
+#!/bin/sh
+# Keep changes to client behavior and its design spec in the same commit.
+exec bun scripts/design-check.ts "$1"
