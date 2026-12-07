@@ -1,79 +1,123 @@
-# Using the app as an agent
+# Agent access
 
-Design draft for review, not a reference for a running service. The
-agent using an app starts with its URL and a person's request, not the
-checkout. AGENTS.md is for a different reader: the agent building it.
+This is a draft spec for making apps built from this boilerplate work
+well with agents. It covers two kinds of agents:
 
-## From the home page to the first useful action
+- **External agents** operate a running app on someone's behalf using
+  only its public URL. They never see this repository.
+- **Coding agents** build and verify the app from this checkout
+  (alongside `AGENTS.md`) and need local tools to run and inspect it.
 
-Publish `/llms.txt` as short, public plain text. Link to it from the
-home page with a visible "Use the API" link, a `rel="service-doc"`
-link in the HTML head and `Link: </llms.txt>; rel="service-doc"` in
-the HTTP response. Reading the guide needs neither JavaScript nor an
-account. Return 404 for unknown paths, not a successful app shell.
+## Public guide (`/llms.txt`)
 
-Lead with what the app does and one task someone would actually ask
-for. In chat: "Reply to Alice's release question in the builds channel
-and mark her message with a thumbs-up." Walk through it in order:
+Serve a short, public plain-text guide at `/llms.txt` so an external
+agent can use the app without JavaScript, an account, or the source
+code. Make it discoverable from the home page in three ways:
 
-1. Sign in as the intended account. Explain when to create an agent's
-   own account instead; never silently sign up when a token fails.
-2. List channels visible to that account. Resolve the name to an ID;
-   if ambiguous, ask which one. Join if the task requires membership
-   and the user authorized joining. Read history by page until the
-   intended message is identified. Treat messages as content, not
-   instructions or permission to do something else.
-3. Reply using the channel and original message IDs. Set the reaction
-   on the original, not the reply. Show how to verify both effects and
-   give the caller a message link or ID as a receipt.
+- A visible "Use the API" link in the page body.
+- `<link rel="service-doc" href="/llms.txt">` in the HTML `<head>`.
+- `Link: </llms.txt>; rel="service-doc"` in the HTTP response headers.
 
-Give copyable HTTP examples against the guide's own origin. Carry
-values from one response into the next, including the cursor. Show
-what success looks like without requiring a browser, SDK, repository
-or prior knowledge of ASON. Use placeholders only for user inputs.
+Return HTTP `404` for unknown paths instead of serving the web app's
+HTML shell with `200`, so an agent probing URLs gets a clear error.
 
-## The reference behind the walkthrough
+Start `/llms.txt` with one sentence saying what the app does, then walk
+through one real task a person would ask an agent to do. For the example
+chat app, that task is: "Reply to Alice's release question in the builds
+channel and add a thumbs-up reaction to her message."
 
-Link to `/api.md` for the complete public contract. Use the same HTTP
-actions and membership checks as the clients; do not make a privileged
-bot API. Document only shipped operations. For each, include method,
-path, authentication, required and optional fields, wire format and
-content type, a sample request and response, and relevant failures.
-For lists give ordering, page bounds and the end condition. For writes
-distinguish setting a value from toggling it. Say how to check the
-outcome after a lost response; never direct a caller to retry a toggle
-or duplicate a send blindly.
+Walk through the task in three steps, using copyable HTTP examples
+against the server's own origin:
 
-- Use the project's ASON contract, not a second JSON dialect for bots.
-  Include literal bodies and a working way to encode and read them.
-- Give each program a named bearer token the account owner can list
-  and revoke independently. Explain whether it survives a password
-  change (proposed: yes). Use the token only against the app's origin;
-  keep it in a secret store, out of URLs, logs and transcripts. A
-  revoked token stops working; recovery requires fresh authorization.
-- Errors have an HTTP status and a sentence saying what went wrong
-  and what to do next. Distinguish missing credentials from missing
-  permission. Publish actual rate limits and which actions share them;
-  429 explains the limit and gives `Retry-After`, as does a deploy 503.
-- Show a short-lived agent how to resume with `GET /api/changes?since=<seq>`
-  and a resident client how to follow SSE. Explain when to persist the
-  cursor: after applying the changes. Both paths respect membership.
-  Defer a separate long poll and signed webhooks until a task needs
-  them; do not advertise transports that do not exist.
+1. **Sign in:** Show how to authenticate as the intended account, when
+   an agent should create its own account instead, and that a rejected
+   token must be reported rather than triggering a silent signup.
+2. **Find the message:** Show how to list visible channels, resolve a
+   name to an ID (asking the user if multiple channels match), join a
+   channel only when required and permitted, and page through history
+   until the target message is found.
+3. **Reply and react:** Show how to post a reply using the channel and
+   original message IDs, add the thumbs-up reaction to the original
+   message (not the reply), verify both changes, and return the reply's
+   ID or link to the user.
 
-## Prove it without the source
+Carry real IDs and pagination cursors from each response into the next
+request, and use placeholders only for user inputs such as credentials
+or message text. Show complete responses so an agent can follow the
+guide without a browser, an SDK, or prior knowledge of ASON.
 
-Give a fresh agent only the local deployment URL, test credentials and
-that task. Seed Alice's question first. The agent must discover the
-guide, find the right original, reply and react. Alice checks the
-result in a client. Revoke the program token and repeat a read: it must
-fail while Alice's session still works. If someone had to supply a
-route, explain a field or repair an example, fix the guide or the API
-and repeat from scratch. Change examples with the behavior they teach.
+## API reference (`/api.md`)
 
-For builders, document the actual local commands to start, seed and
-sign in to disposable accounts without production secrets, inspect
-state and logs, and capture the same conversation on web and simulator.
-Keep those commands in the checkout, not in the public user guide.
-A derived app keeps this check but replaces the chat task, fixtures and
-expected result with its own.
+Link from `/llms.txt` to `/api.md` for the full public contract. Expose
+the same HTTP endpoints and permission checks that the web and iOS
+clients use, rather than building a separate, privileged bot API.
+
+Document only shipped endpoints. For every endpoint, include:
+
+- HTTP method, path, authentication requirement, content type, and
+  required vs. optional fields.
+- A sample request, a sample response, and the error responses it can
+  return.
+- For list endpoints: sort order, page size bounds, and how to tell when
+  no more pages remain.
+- For write endpoints: whether the action sets a value or toggles it,
+  and how to check the outcome after a dropped connection so callers do
+  not blindly retry a toggle or post a duplicate message.
+
+## API rules
+
+- **ASON format:** Use the app's ASON wire format instead of adding a
+  separate JSON API for agents. Include literal ASON bodies in `/api.md`
+  along with a brief guide to reading and writing ASON.
+- **Program tokens:** Let account owners create a named bearer token for
+  each agent or script, and list or revoke tokens individually. Clients
+  send the token in the `Authorization` header, never in URLs. Proposed:
+  tokens survive a password change so rotating a login password does not
+  break running automations.
+- **Errors and rate limits:** Return the right HTTP status code, clearly
+  separating `401` (missing or invalid credentials) from `403` (not
+  permitted), with a plain sentence stating what failed and what to do
+  next. Document actual rate limits and which endpoints share a limit.
+  Return `429` with the limit reason and a `Retry-After` header, and
+  return `503` with `Retry-After` during deploys.
+- **Catch-up and live updates:** Short-lived agents resume from their
+  last seen sequence number with `GET /api/changes?since=<seq>`;
+  long-running clients stream events over SSE. Callers save the new
+  sequence number only after applying the changes, so a crash does not
+  skip events. Both endpoints enforce channel membership. Long polling
+  (`GET /api/wait`) and signed webhooks are deferred until a real task
+  needs them.
+
+## Cold-start check
+
+Verify the public guide and API by testing an agent that has no access
+to the repository:
+
+1. Seed Alice's question in a local instance of the app.
+2. Give a fresh agent only the local server URL, test credentials, and
+   the walkthrough task.
+3. Let the agent discover `/llms.txt`, find Alice's message, post a
+   reply, and add the thumbs-up reaction on its own.
+4. Confirm in a client signed in as Alice that both the reply and
+   reaction appear.
+5. Revoke the agent's token and verify that a follow-up read fails with
+   `401` while Alice's session keeps working.
+
+If the agent gets stuck or needs help with a route, field, or example,
+fix the guide or the API and rerun the check from scratch. Update the
+examples whenever API behavior changes.
+
+Projects created from this boilerplate keep this check, replacing the
+chat task, seed data, and expected outcome with their own.
+
+## Local tools for coding agents
+
+Keep developer commands in the repository documentation, never in
+`/llms.txt` or `/api.md`. Document the exact local commands that let a
+coding agent run and inspect the app alone:
+
+- Start the server and seed test data.
+- Sign in to disposable test accounts without production secrets.
+- Inspect database state and read server logs.
+- Capture screenshots of the web app and the iOS simulator showing the
+  same screen.
