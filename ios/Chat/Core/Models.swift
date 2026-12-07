@@ -1,0 +1,248 @@
+// Shared chat API models matching shared/chat.ts and the HTTP/SSE contract.
+
+import Foundation
+
+public struct User: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let username: String
+
+    public init(id: String, username: String) {
+        self.id = id
+        self.username = username
+    }
+}
+
+public struct Channel: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public var name: String
+    public let createdAt: String
+    public var memberCount: Int
+    public var joined: Bool
+
+    public init(id: String, name: String, createdAt: String, memberCount: Int, joined: Bool) {
+        self.id = id
+        self.name = name
+        self.createdAt = createdAt
+        self.memberCount = memberCount
+        self.joined = joined
+    }
+}
+
+public struct ReplyPreview: Codable, Equatable, Sendable {
+    public let id: String
+    public let author: User
+    public let excerpt: String
+
+    public init(id: String, author: User, excerpt: String) {
+        self.id = id
+        self.author = author
+        self.excerpt = excerpt
+    }
+}
+
+public struct Reaction: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { emoji }
+    public let emoji: String
+    public let count: Int
+    public let mine: Bool
+
+    public init(emoji: String, count: Int, mine: Bool) {
+        self.emoji = emoji
+        self.count = count
+        self.mine = mine
+    }
+}
+
+public struct Message: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let channelId: String
+    public let author: User
+    public let text: String
+    public let createdAt: String
+    public let replyTo: ReplyPreview?
+    public var reactions: [Reaction]
+
+    public init(
+        id: String,
+        channelId: String,
+        author: User,
+        text: String,
+        createdAt: String,
+        replyTo: ReplyPreview?,
+        reactions: [Reaction]
+    ) {
+        self.id = id
+        self.channelId = channelId
+        self.author = author
+        self.text = text
+        self.createdAt = createdAt
+        self.replyTo = replyTo
+        self.reactions = reactions
+    }
+}
+
+public enum SessionKind: String, Codable, Equatable, Sendable {
+    case device
+    case agent
+}
+
+public enum PushKind: String, Codable, Equatable, Sendable {
+    case web
+    case apns
+}
+
+public struct SessionInfo: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let kind: SessionKind
+    public let label: String
+    public let createdAt: String
+    public let lastUsedAt: String
+    public let current: Bool
+    public let readOnly: Bool
+    public let expiresAt: String?
+    public let push: PushKind?
+}
+
+public enum ChangePayload: Equatable, Sendable {
+    case channel(Channel)
+    case member(channel: Channel, userId: String)
+    case message(Message)
+}
+
+public struct ChangeEvent: Codable, Equatable, Sendable {
+    public let seq: Int
+    public let payload: ChangePayload
+
+    private enum CodingKeys: String, CodingKey {
+        case seq, type, channel, userId, message
+    }
+
+    public init(seq: Int, payload: ChangePayload) {
+        self.seq = seq
+        self.payload = payload
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.seq = try container.decode(Int.self, forKey: .seq)
+        let type = try container.decode(String.self, forKey: .type)
+        switch type {
+        case "channel":
+            self.payload = .channel(try container.decode(Channel.self, forKey: .channel))
+        case "member":
+            let ch = try container.decode(Channel.self, forKey: .channel)
+            let userId = try container.decode(String.self, forKey: .userId)
+            self.payload = .member(channel: ch, userId: userId)
+        case "message":
+            self.payload = .message(try container.decode(Message.self, forKey: .message))
+        default:
+            throw DecodingError.dataCorruptedError(
+                forKey: .type,
+                in: container,
+                debugDescription: "Unknown change type: \(type)"
+            )
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(seq, forKey: .seq)
+        switch payload {
+        case .channel(let ch):
+            try container.encode("channel", forKey: .type)
+            try container.encode(ch, forKey: .channel)
+        case .member(let ch, let userId):
+            try container.encode("member", forKey: .type)
+            try container.encode(ch, forKey: .channel)
+            try container.encode(userId, forKey: .userId)
+        case .message(let msg):
+            try container.encode("message", forKey: .type)
+            try container.encode(msg, forKey: .message)
+        }
+    }
+}
+
+// MARK: - API Responses & Requests
+
+public struct APIErrorBody: Codable, Equatable, Sendable {
+    public let error: String
+    public let message: String
+    public let field: String?
+}
+
+public struct AuthResponse: Codable, Equatable, Sendable {
+    public let user: User
+    public let token: String
+}
+
+public struct MeResponse: Codable, Equatable, Sendable {
+    public let user: User
+    public let session: SessionInfo
+}
+
+public struct SessionsResponse: Codable, Equatable, Sendable {
+    public let sessions: [SessionInfo]
+}
+
+public struct ChannelsResponse: Codable, Equatable, Sendable {
+    public let channels: [Channel]
+}
+
+public struct HistoryResponse: Codable, Equatable, Sendable {
+    public let messages: [Message]
+    public let before: String?
+}
+
+public struct VersionResponse: Codable, Equatable, Sendable {
+    public let version: String
+    public let seq: Int
+}
+
+public struct ChangesResponse: Codable, Equatable, Sendable {
+    public let changes: [ChangeEvent]
+    public let seq: Int
+    public let more: Bool
+}
+
+public struct PairingCodeResponse: Codable, Equatable, Sendable {
+    public let code: String
+    public let expiresAt: String
+}
+
+public struct TestPushResponse: Codable, Equatable, Sendable {
+    public let sent: Bool
+}
+
+public struct AuthRequest: Codable, Sendable {
+    public let username: String
+    public let password: String
+    public let label: String
+}
+
+public struct CreateChannelRequest: Codable, Sendable {
+    public let name: String
+}
+
+public struct PostMessageRequest: Codable, Sendable {
+    public let text: String
+    public let replyTo: String?
+    public let nonce: String
+}
+
+public struct ChangePasswordRequest: Codable, Sendable {
+    public let current: String
+    public let password: String
+}
+
+public struct CreatePairingCodeRequest: Codable, Sendable {
+    public let readOnly: Bool
+    public let expiresInDays: Int?
+}
+
+public struct RegisterAPNSPushRequest: Codable, Sendable {
+    public struct APNS: Codable, Sendable {
+        public let token: String
+        public let sandbox: Bool
+    }
+    public let apns: APNS
+}

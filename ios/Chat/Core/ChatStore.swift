@@ -1,0 +1,589 @@
+// Central @Observable client store keyed by ID, coordinating offline cache, HTTP actions, and SSE live sync.
+
+import Foundation
+import Observation
+#if canImport(UIKit)
+import UIKit
+#endif
+
+public enum ConnectionState: Equatable, Sendable {
+    case offline
+    case connecting
+    case live
+    case reconnecting
+}
+
+@MainActor
+@Observable
+public final class ChatStore {
+    // MARK: - Auth & Configuration
+    public var serverURLString: String
+    public private(set) var currentUser: User?
+    public private(set) var currentSession: SessionInfo?
+    public private(set) var token: String?
+
+    // MARK: - Normalized Entity State
+    public private(set) var channelsById: [String: Channel] = [:]
+    public private(set) var messagesByChannel: [String: [Message]] = [:]
+    public private(set) var beforeCursorByChannel: [String: String] = [:]
+    public private(set) var sessions: [SessionInfo] = []
+    public private(set) var lastSeq: Int = 0
+    public private(set) var serverVersion: String?
+
+    // MARK: - UI & Navigation State
+    public var selectedChannelId: String?
+    public var replyingTo: Message?
+    public var use24HourClock: Bool {
+        didSet { persistCache() }
+    }
+    public private(set) var connectionState: ConnectionState = .offline
+    public private(set) var isLoadingHistory: Bool = false
+    public private(set) var isLoadingOlder: Bool = false
+    public private(set) var isSending: Bool = false
+    public private(set) var unreadNewCountByChannel: [String: Int] = [:]
+    public var bannerError: String?
+
+    private let api: ChatAPI
+    private let tokenStore: TokenStoring
+    private let cache: OfflineCaching
+    private var sseTask: Task<Void, Never>?
+    private var isBootstrapping = false
+
+    public var isSignedIn: Bool {
+        token != nil && currentUser != nil
+    }
+
+    public var baseURL: URL? {
+        URL(string: serverURLString.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    public var joinedChannels: [Channel] {
+        channelsById.values
+            .filter(\.joined)
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    public var discoverableChannels: [Channel] {
+        channelsById.values
+            .filter { !$0.joined }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    public var selectedChannel: Channel? {
+        guard let selectedChannelId else { return nil }
+        return channelsById[selectedChannelId]
+    }
+
+    public var activeMessages: [Message] {
+        guard let selectedChannelId else { return [] }
+        return messagesByChannel[selectedChannelId] ?? []
+    }
+
+    public var activeBeforeCursor: String? {
+        guard let selectedChannelId else { return nil }
+        return beforeCursorByChannel[selectedChannelId]
+    }
+
+    public static var defaultDeviceLabel: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1"
+        #if canImport(UIKit)
+        let model = UIDevice.current.name
+        return "iOS App \(version) on \(model)"
+        #else
+        return "iOS App \(version)"
+        #endif
+    }
+
+    public init(
+        api: ChatAPI = LiveChatAPI(),
+        tokenStore: TokenStoring = KeychainTokenStore(),
+        cache: OfflineCaching = OfflineCache()
+    ) {
+        self.api = api
+        self.tokenStore = tokenStore
+        self.cache = cache
+
+        // Load offline cache synchronously so the first frame displays the last known state.
+        if let saved = cache.load() {
+            self.serverURLString = saved.serverURL
+            self.currentUser = saved.currentUser
+            self.channelsById = Dictionary(uniqueKeysWithValues: saved.channels.map { ($0.id, $0) })
+            self.messagesByChannel = saved.messagesByChannel
+            self.beforeCursorByChannel = saved.beforeCursorByChannel
+            self.lastSeq = saved.lastSeq
+            self.selectedChannelId = saved.selectedChannelId
+            self.use24HourClock = saved.use24HourClock
+        } else {
+            self.serverURLString = OfflineCache.defaultServerURL
+            self.use24HourClock = TimeFormatting.deviceUses24HourClock()
+        }
+
+        self.token = tokenStore.loadToken()
+    }
+
+    // MARK: - Lifecycle & Sync
+
+    public func startIfSignedIn() async {
+        guard isSignedIn else { return }
+        await syncAndConnect()
+    }
+
+    public func updateServerURL(_ raw: String) {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        serverURLString = trimmed.hasSuffix("/") ? String(trimmed.dropLast()) : trimmed
+        persistCache()
+    }
+
+    public func signUp(username: String, password: String) async throws {
+        guard let baseURL else { throw APIError.invalidURL(serverURLString) }
+        let response = try await api.signUp(
+            baseURL: baseURL,
+            username: username.trimmingCharacters(in: .whitespacesAndNewlines),
+            password: password,
+            label: Self.defaultDeviceLabel
+        )
+        completeAuth(response)
+        await syncAndConnect()
+    }
+
+    public func signIn(username: String, password: String) async throws {
+        guard let baseURL else { throw APIError.invalidURL(serverURLString) }
+        let response = try await api.signIn(
+            baseURL: baseURL,
+            username: username.trimmingCharacters(in: .whitespacesAndNewlines),
+            password: password,
+            label: Self.defaultDeviceLabel
+        )
+        completeAuth(response)
+        await syncAndConnect()
+    }
+
+    private func completeAuth(_ response: AuthResponse) {
+        stopEventStream()
+        token = response.token
+        currentUser = response.user
+        channelsById = [:]
+        messagesByChannel = [:]
+        beforeCursorByChannel = [:]
+        sessions = []
+        lastSeq = 0
+        selectedChannelId = nil
+        replyingTo = nil
+        bannerError = nil
+        tokenStore.saveToken(response.token)
+        persistCache()
+    }
+
+    public func signOut() async {
+        if let baseURL, let token {
+            try? await api.signOut(baseURL: baseURL, token: token)
+        }
+        resetLocalSession()
+    }
+
+    private func resetLocalSession() {
+        stopEventStream()
+        token = nil
+        currentUser = nil
+        currentSession = nil
+        channelsById = [:]
+        messagesByChannel = [:]
+        beforeCursorByChannel = [:]
+        sessions = []
+        lastSeq = 0
+        selectedChannelId = nil
+        replyingTo = nil
+        connectionState = .offline
+        tokenStore.deleteToken()
+        cache.clearChatData(keepingServerURL: serverURLString, use24HourClock: use24HourClock)
+    }
+
+    public func syncAndConnect() async {
+        guard !isBootstrapping, let baseURL, let token else { return }
+        isBootstrapping = true
+        defer { isBootstrapping = false }
+
+        connectionState = lastSeq > 0 ? .reconnecting : .connecting
+        bannerError = nil
+
+        do {
+            // 1. Validate session and establish cursor before loading snapshots (no-gap sync).
+            let me = try await api.getMe(baseURL: baseURL, token: token)
+            currentUser = me.user
+            currentSession = me.session
+
+            if lastSeq == 0 {
+                let versionInfo = try await api.getVersion(baseURL: baseURL)
+                serverVersion = versionInfo.version
+                let initialCursor = versionInfo.seq
+
+                let channels = try await api.getChannels(baseURL: baseURL, token: token, query: nil)
+                replaceChannels(channels)
+
+                if selectedChannelId == nil || channelsById[selectedChannelId!] == nil {
+                    selectedChannelId = joinedChannels.first?.id
+                }
+                if let activeId = selectedChannelId, channelsById[activeId]?.joined == true {
+                    try await fetchHistory(channelId: activeId, reset: true)
+                }
+
+                // Save cursor only after initial snapshot has been applied.
+                lastSeq = initialCursor
+                persistCache()
+                try await catchUpChanges()
+            } else {
+                // Refresh channel list and catch up from saved seq.
+                let channels = try await api.getChannels(baseURL: baseURL, token: token, query: nil)
+                replaceChannels(channels)
+                try await catchUpChanges()
+                if let activeId = selectedChannelId,
+                   channelsById[activeId]?.joined == true,
+                   messagesByChannel[activeId] == nil
+                {
+                    try await fetchHistory(channelId: activeId, reset: true)
+                }
+            }
+
+            startEventStream()
+        } catch let error as APIError where error.isUnauthenticated {
+            resetLocalSession()
+            bannerError = "Your session expired. Sign in again."
+        } catch {
+            // Keep cached data visible while offline.
+            connectionState = .offline
+            bannerError = error.localizedDescription
+        }
+    }
+
+    public func catchUpChanges() async throws {
+        guard let baseURL, let token else { return }
+        var cursor = lastSeq
+        while true {
+            let response = try await api.getChanges(baseURL: baseURL, token: token, since: cursor)
+            for change in response.changes {
+                apply(change: change)
+            }
+            // Save seq only after applying changes.
+            if response.seq > lastSeq {
+                lastSeq = response.seq
+            }
+            cursor = lastSeq
+            persistCache()
+            if !response.more {
+                break
+            }
+        }
+    }
+
+    public func startEventStream() {
+        stopEventStream()
+        guard let baseURL, let token else { return }
+
+        sseTask = Task { [weak self] in
+            var backoffSeconds: Double = 1.0
+            while !Task.isCancelled {
+                guard let self else { return }
+                let startSeq = self.lastSeq
+                do {
+                    let stream = self.api.streamEvents(baseURL: baseURL, token: token, since: startSeq)
+                    for try await event in stream {
+                        if Task.isCancelled { return }
+                        switch event {
+                        case .hello(let info):
+                            self.serverVersion = info.version
+                            self.connectionState = .live
+                            self.bannerError = nil
+                            backoffSeconds = 1.0
+                            if info.seq > self.lastSeq {
+                                try? await self.catchUpChanges()
+                            }
+                        case .change(let change):
+                            self.connectionState = .live
+                            self.apply(change: change)
+                            if change.seq > self.lastSeq {
+                                self.lastSeq = change.seq
+                            }
+                            self.persistCache()
+                        }
+                    }
+                } catch let error as APIError where error.isUnauthenticated {
+                    self.resetLocalSession()
+                    self.bannerError = "Your session was revoked. Sign in again."
+                    return
+                } catch let error as APIError {
+                    if case .rateLimited(let retry, _) = error {
+                        backoffSeconds = max(retry, 1.0)
+                    } else if case .unavailable(let retry, _) = error {
+                        backoffSeconds = max(retry, 0.5)
+                    }
+                } catch {
+                    if Task.isCancelled { return }
+                }
+
+                if Task.isCancelled { return }
+                self.connectionState = .reconnecting
+                try? await Task.sleep(nanoseconds: UInt64(backoffSeconds * 1_000_000_000))
+                backoffSeconds = min(backoffSeconds * 2, 15.0)
+                try? await self.catchUpChanges()
+            }
+        }
+    }
+
+    public func stopEventStream() {
+        sseTask?.cancel()
+        sseTask = nil
+    }
+
+    // MARK: - Applying Contract Payloads
+
+    public func apply(change: ChangeEvent) {
+        switch change.payload {
+        case .channel(let incoming):
+            if var existing = channelsById[incoming.id] {
+                existing.name = incoming.name
+                existing.memberCount = incoming.memberCount
+                channelsById[incoming.id] = existing
+            } else {
+                channelsById[incoming.id] = incoming
+            }
+        case .member(let incoming, let userId):
+            if userId == currentUser?.id {
+                channelsById[incoming.id] = incoming
+                if !incoming.joined {
+                    messagesByChannel.removeValue(forKey: incoming.id)
+                    beforeCursorByChannel.removeValue(forKey: incoming.id)
+                }
+            } else if var existing = channelsById[incoming.id] {
+                existing.memberCount = incoming.memberCount
+                channelsById[incoming.id] = existing
+            } else {
+                channelsById[incoming.id] = incoming
+            }
+        case .message(let message):
+            let insertedNew = upsert(message: message)
+            if insertedNew, message.channelId != selectedChannelId {
+                unreadNewCountByChannel[message.channelId, default: 0] += 1
+            }
+        }
+    }
+
+    @discardableResult
+    public func upsert(message: Message) -> Bool {
+        var list = messagesByChannel[message.channelId] ?? []
+        if let idx = list.firstIndex(where: { $0.id == message.id }) {
+            list[idx] = message
+            messagesByChannel[message.channelId] = list
+            return false
+        }
+        list.append(message)
+        list.sort { lhs, rhs in
+            if lhs.createdAt != rhs.createdAt {
+                return lhs.createdAt < rhs.createdAt
+            }
+            return lhs.id < rhs.id
+        }
+        messagesByChannel[message.channelId] = list
+        return true
+    }
+
+    public func replaceChannels(_ channels: [Channel]) {
+        channelsById = Dictionary(uniqueKeysWithValues: channels.map { ($0.id, $0) })
+    }
+
+    public func applyHistory(_ response: HistoryResponse, channelId: String, reset: Bool) {
+        if reset {
+            messagesByChannel[channelId] = response.messages
+        } else {
+            let existing = messagesByChannel[channelId] ?? []
+            var byId = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
+            for msg in response.messages {
+                byId[msg.id] = msg
+            }
+            messagesByChannel[channelId] = byId.values.sorted { lhs, rhs in
+                if lhs.createdAt != rhs.createdAt {
+                    return lhs.createdAt < rhs.createdAt
+                }
+                return lhs.id < rhs.id
+            }
+        }
+        if let before = response.before {
+            beforeCursorByChannel[channelId] = before
+        } else {
+            beforeCursorByChannel.removeValue(forKey: channelId)
+        }
+    }
+
+    // MARK: - Channel & Message Actions
+
+    public func selectChannel(_ id: String) async {
+        selectedChannelId = id
+        replyingTo = nil
+        unreadNewCountByChannel[id] = 0
+        persistCache()
+
+        guard channelsById[id]?.joined == true else { return }
+        if messagesByChannel[id] == nil {
+            try? await fetchHistory(channelId: id, reset: true)
+        }
+    }
+
+    public func fetchHistory(channelId: String, reset: Bool) async throws {
+        guard let baseURL, let token else { return }
+        if reset { isLoadingHistory = true } else { isLoadingOlder = true }
+        defer {
+            if reset { isLoadingHistory = false } else { isLoadingOlder = false }
+        }
+        let before = reset ? nil : beforeCursorByChannel[channelId]
+        let response = try await api.getMessages(
+            baseURL: baseURL,
+            token: token,
+            channelId: channelId,
+            before: before,
+            limit: 50
+        )
+        applyHistory(response, channelId: channelId, reset: reset)
+        persistCache()
+    }
+
+    public func loadOlderMessages() async {
+        guard let channelId = selectedChannelId,
+              beforeCursorByChannel[channelId] != nil,
+              !isLoadingOlder
+        else { return }
+        try? await fetchHistory(channelId: channelId, reset: false)
+    }
+
+    public func createChannel(name: String) async throws -> Channel {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let channel = try await api.createChannel(baseURL: baseURL, token: token, name: name)
+        channelsById[channel.id] = channel
+        selectedChannelId = channel.id
+        messagesByChannel[channel.id] = []
+        persistCache()
+        return channel
+    }
+
+    public func joinChannel(_ channelId: String) async throws {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let channel = try await api.joinChannel(baseURL: baseURL, token: token, id: channelId)
+        channelsById[channel.id] = channel
+        persistCache()
+        try await fetchHistory(channelId: channel.id, reset: true)
+    }
+
+    public func leaveChannel(_ channelId: String) async throws {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let channel = try await api.leaveChannel(baseURL: baseURL, token: token, id: channelId)
+        channelsById[channel.id] = channel
+        messagesByChannel.removeValue(forKey: channelId)
+        beforeCursorByChannel.removeValue(forKey: channelId)
+        if replyingTo?.channelId == channelId {
+            replyingTo = nil
+        }
+        persistCache()
+    }
+
+    public func sendMessage(text: String) async throws {
+        guard let baseURL, let token, let channelId = selectedChannelId else {
+            throw APIError.network("Select a channel first.")
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        isSending = true
+        defer { isSending = false }
+
+        let nonce = Crockford.randomNonce(length: 8)
+        let replyId = replyingTo?.id
+        let message = try await api.postMessage(
+            baseURL: baseURL,
+            token: token,
+            channelId: channelId,
+            text: trimmed,
+            replyTo: replyId,
+            nonce: nonce
+        )
+        upsert(message: message)
+        replyingTo = nil
+        persistCache()
+    }
+
+    public func toggleReaction(on message: Message, emoji: String) async {
+        guard let baseURL, let token else { return }
+        let alreadyMine = message.reactions.contains(where: { $0.emoji == emoji && $0.mine })
+        do {
+            let updated: Message
+            if alreadyMine {
+                updated = try await api.deleteReaction(baseURL: baseURL, token: token, messageId: message.id, emoji: emoji)
+            } else {
+                updated = try await api.putReaction(baseURL: baseURL, token: token, messageId: message.id, emoji: emoji)
+            }
+            upsert(message: updated)
+            persistCache()
+        } catch {
+            bannerError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Settings, Sessions, Pairing & Push
+
+    public func loadSessions() async throws {
+        guard let baseURL, let token else { return }
+        sessions = try await api.getSessions(baseURL: baseURL, token: token)
+    }
+
+    public func revokeSession(id: String) async throws {
+        guard let baseURL, let token else { return }
+        try await api.revokeSession(baseURL: baseURL, token: token, id: id)
+        sessions.removeAll { $0.id == id }
+    }
+
+    public func revokeOtherSessions() async throws {
+        guard let baseURL, let token else { return }
+        try await api.revokeOtherSessions(baseURL: baseURL, token: token)
+        sessions.removeAll { !$0.current }
+    }
+
+    public func changePassword(current: String, newPassword: String) async throws {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        try await api.changePassword(baseURL: baseURL, token: token, current: current, password: newPassword)
+    }
+
+    public func createPairingCode(readOnly: Bool, expiresInDays: Int? = nil) async throws -> PairingCodeResponse {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        return try await api.createPairingCode(baseURL: baseURL, token: token, readOnly: readOnly, expiresInDays: expiresInDays)
+    }
+
+    public func registerAPNSToken(_ deviceToken: String) async {
+        guard let baseURL, let token else { return }
+        #if DEBUG
+        let sandbox = true
+        #else
+        let sandbox = false
+        #endif
+        try? await api.registerAPNSPush(baseURL: baseURL, token: token, deviceToken: deviceToken, sandbox: sandbox)
+    }
+
+    public func sendTestPush(to sessionId: String) async throws -> Bool {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let resp = try await api.sendTestPush(baseURL: baseURL, token: token, sessionId: sessionId)
+        return resp.sent
+    }
+
+    // MARK: - Persistence
+
+    private func persistCache() {
+        let state = CachedState(
+            serverURL: serverURLString,
+            currentUser: currentUser,
+            channels: Array(channelsById.values),
+            messagesByChannel: messagesByChannel,
+            beforeCursorByChannel: beforeCursorByChannel,
+            lastSeq: lastSeq,
+            selectedChannelId: selectedChannelId,
+            use24HourClock: use24HourClock
+        )
+        cache.save(state)
+    }
+}

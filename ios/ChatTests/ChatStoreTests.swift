@@ -1,0 +1,192 @@
+// Verify ChatStore state sync, deduplication, offline cache restoration, and reaction updates.
+
+import XCTest
+@testable import Chat
+
+private final class MemoryTokenStore: TokenStoring, @unchecked Sendable {
+    var token: String?
+    func loadToken() -> String? { token }
+    func saveToken(_ token: String) { self.token = token }
+    func deleteToken() { token = nil }
+}
+
+private final class MemoryCache: OfflineCaching, @unchecked Sendable {
+    var saved: CachedState?
+    func load() -> CachedState? { saved }
+    func save(_ state: CachedState) { saved = state }
+    func clearChatData(keepingServerURL serverURL: String, use24HourClock: Bool) {
+        saved = CachedState(serverURL: serverURL, use24HourClock: use24HourClock)
+    }
+}
+
+private final class StubChatAPI: ChatAPI, @unchecked Sendable {
+    var version = VersionResponse(version: "abc1234", seq: 3)
+    var me = MeResponse(
+        user: User(id: "u1j1x80301", username: "bob"),
+        session: SessionInfo(
+            id: "s1",
+            kind: .device,
+            label: "iOS App 0.1 on iPhone 17",
+            createdAt: "2026-12-07T12:00:00Z",
+            lastUsedAt: "2026-12-07T12:00:00Z",
+            current: true,
+            readOnly: false,
+            expiresAt: nil,
+            push: nil
+        )
+    )
+    var channels: [Channel] = []
+    var history = HistoryResponse(messages: [], before: nil)
+    var changes = ChangesResponse(changes: [], seq: 4, more: false)
+    var updatedReactionMessage: Message?
+
+    func getVersion(baseURL: URL) async throws -> VersionResponse { version }
+    func signUp(baseURL: URL, username: String, password: String, label: String) async throws -> AuthResponse {
+        AuthResponse(user: me.user, token: "tok")
+    }
+    func signIn(baseURL: URL, username: String, password: String, label: String) async throws -> AuthResponse {
+        AuthResponse(user: me.user, token: "tok")
+    }
+    func getMe(baseURL: URL, token: String) async throws -> MeResponse { me }
+    func signOut(baseURL: URL, token: String) async throws {}
+    func getSessions(baseURL: URL, token: String) async throws -> [SessionInfo] { [me.session] }
+    func revokeSession(baseURL: URL, token: String, id: String) async throws {}
+    func revokeOtherSessions(baseURL: URL, token: String) async throws {}
+    func changePassword(baseURL: URL, token: String, current: String, password: String) async throws {}
+    func createPairingCode(baseURL: URL, token: String, readOnly: Bool, expiresInDays: Int?) async throws -> PairingCodeResponse {
+        PairingCodeResponse(code: "k7m2", expiresAt: "2026-12-07T12:15:00Z")
+    }
+    func getChannels(baseURL: URL, token: String, query: String?) async throws -> [Channel] { channels }
+    func createChannel(baseURL: URL, token: String, name: String) async throws -> Channel {
+        Channel(id: "c_new", name: name, createdAt: "2026-12-07T12:10:00Z", memberCount: 1, joined: true)
+    }
+    func joinChannel(baseURL: URL, token: String, id: String) async throws -> Channel {
+        Channel(id: id, name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
+    }
+    func leaveChannel(baseURL: URL, token: String, id: String) async throws -> Channel {
+        Channel(id: id, name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 1, joined: false)
+    }
+    func getMessages(baseURL: URL, token: String, channelId: String, before: String?, limit: Int) async throws -> HistoryResponse {
+        history
+    }
+    func postMessage(baseURL: URL, token: String, channelId: String, text: String, replyTo: String?, nonce: String) async throws -> Message {
+        Message(
+            id: "m_posted",
+            channelId: channelId,
+            author: me.user,
+            text: text,
+            createdAt: "2026-12-07T12:11:00Z",
+            replyTo: nil,
+            reactions: []
+        )
+    }
+    func putReaction(baseURL: URL, token: String, messageId: String, emoji: String) async throws -> Message {
+        updatedReactionMessage!
+    }
+    func deleteReaction(baseURL: URL, token: String, messageId: String, emoji: String) async throws -> Message {
+        updatedReactionMessage!
+    }
+    func getChanges(baseURL: URL, token: String, since: Int) async throws -> ChangesResponse { changes }
+    func registerAPNSPush(baseURL: URL, token: String, deviceToken: String, sandbox: Bool) async throws {}
+    func unregisterPush(baseURL: URL, token: String) async throws {}
+    func sendTestPush(baseURL: URL, token: String, sessionId: String) async throws -> TestPushResponse {
+        TestPushResponse(sent: true)
+    }
+    func streamEvents(baseURL: URL, token: String, since: Int) -> AsyncThrowingStream<SSEEvent, Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
+}
+
+@MainActor
+final class ChatStoreTests: XCTestCase {
+    func testOfflineCacheRoundTripAndImmediateRestore() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("cache-\(Crockford.randomNonce()).ason")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let cache = OfflineCache(fileURL: tmp)
+        let alice = User(id: "u1", username: "alice")
+        let channel = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
+        let msg = Message(
+            id: "m1",
+            channelId: "c1",
+            author: alice,
+            text: "Build 418 passed.",
+            createdAt: "2026-12-07T12:02:00Z",
+            replyTo: nil,
+            reactions: [Reaction(emoji: "👍", count: 1, mine: false)]
+        )
+        cache.save(CachedState(
+            serverURL: "http://127.0.0.1:3000",
+            currentUser: alice,
+            channels: [channel],
+            messagesByChannel: ["c1": [msg]],
+            beforeCursorByChannel: [:],
+            lastSeq: 10,
+            selectedChannelId: "c1",
+            use24HourClock: true
+        ))
+
+        let tokenStore = MemoryTokenStore()
+        tokenStore.token = "tok_cached"
+        let store = ChatStore(api: StubChatAPI(), tokenStore: tokenStore, cache: cache)
+
+        XCTAssertTrue(store.isSignedIn)
+        XCTAssertEqual(store.lastSeq, 10)
+        XCTAssertEqual(store.selectedChannel?.name, "builds")
+        XCTAssertEqual(store.activeMessages.count, 1)
+        XCTAssertEqual(store.activeMessages.first?.text, "Build 418 passed.")
+    }
+
+    func testCatchUpDeduplicatesMissedMessageAndUpdatesReactions() async throws {
+        let api = StubChatAPI()
+        let alice = User(id: "u1j1x80300", username: "alice")
+        let channel = Channel(id: "c1j1x80301", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 3, joined: true)
+        let msg1 = Message(
+            id: "m1j1x80300",
+            channelId: channel.id,
+            author: alice,
+            text: "Are we clear to cut the release?",
+            createdAt: "2026-12-07T12:02:00Z",
+            replyTo: nil,
+            reactions: []
+        )
+        let msg2 = Message(
+            id: "m1j1x80303",
+            channelId: channel.id,
+            author: alice,
+            text: "Starting release now.",
+            createdAt: "2026-12-07T12:09:00Z",
+            replyTo: nil,
+            reactions: []
+        )
+
+        api.channels = [channel]
+        api.history = HistoryResponse(messages: [msg1], before: nil)
+        api.changes = ChangesResponse(
+            changes: [
+                ChangeEvent(seq: 4, payload: .message(msg2)),
+                ChangeEvent(seq: 5, payload: .message(msg2)), // duplicate delivery check
+            ],
+            seq: 5,
+            more: false
+        )
+
+        let tokenStore = MemoryTokenStore()
+        tokenStore.token = "tok_test"
+        let cache = MemoryCache()
+        let store = ChatStore(api: api, tokenStore: tokenStore, cache: cache)
+
+        await store.syncAndConnect()
+        store.stopEventStream()
+
+        XCTAssertEqual(store.lastSeq, 5)
+        XCTAssertEqual(store.activeMessages.map(\.id), ["m1j1x80300", "m1j1x80303"])
+
+        var reacted = msg1
+        reacted.reactions = [Reaction(emoji: "👍", count: 1, mine: true)]
+        api.updatedReactionMessage = reacted
+        await store.toggleReaction(on: msg1, emoji: "👍")
+        XCTAssertEqual(store.activeMessages.first?.reactions.first?.count, 1)
+        XCTAssertEqual(store.activeMessages.first?.reactions.first?.mine, true)
+    }
+}

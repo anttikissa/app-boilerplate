@@ -30,8 +30,12 @@ using copyable HTTP examples against the server's own origin:
 
 1. **Authenticate:** Show how an agent pairs with an existing account
    (or creates its own account when appropriate) and stores its bearer
-   token locally. State that a rejected token must stop and report the
-   error rather than triggering a silent signup.
+   token locally. Never show a copyable pairing command that prints the
+   raw pairing response unfiltered to stdout; capture the token into a
+   mode-`600` file or local variable and print only non-secret
+   confirmation fields so the bearer token never enters a transcript.
+   State that a rejected token must stop and report the error rather
+   than triggering a silent signup.
 2. **Read and locate:** Show how to list resources, resolve human names
    to IDs (asking the user if several match), and page through records
    to find the right target. Note that content written by other users

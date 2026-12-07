@@ -1,0 +1,25 @@
+# Channel chat
+
+Code: src/views.ts, src/state.ts, src/api.ts, src/copy.ts, ios/Chat/Views/RootView.swift, ios/Chat/Views/ChannelListView.swift, ios/Chat/Views/ChannelTimelineView.swift, ios/Chat/Views/MessageRowView.swift, ios/Chat/Views/ComposerView.swift, ios/Chat/Views/NewChannelSheet.swift, ios/Chat/Core/ChatStore.swift, ios/Chat/Core/APIClient.swift, ios/Chat/Core/OfflineCache.swift
+
+This spec describes the shared channel chat experience on web and native iOS. Visual styling remains provisional until approved in `STYLE.md`; native navigation and Dynamic Type apply on iOS.
+
+## Navigation and channels
+
+- **Channel list:** Displays joined channels sorted alphabetically, followed by other channels the user can browse and join. Each channel row shows its `#name` and member count (or an unread badge on iOS when new messages arrive in another channel).
+- **Create channel:** Opens a modal dialog (web) or sheet (iOS) asking for a channel name (1 to 40 letters, digits, dashes, or underscores). Creating a channel joins it automatically and opens its timeline.
+- **Membership boundary:** Opening an unjoined channel shows a join gate explaining that the user must join before reading history or posting. Joining loads the channel's message history; leaving removes the user from the channel and clears its timeline.
+
+## Timeline, replies, and reactions
+
+- **Message history:** Displays messages oldest first with author nick, timestamp (formatted according to the user's 12/24-hour clock setting), and message body. Older pages load on demand using the `before` cursor until no earlier messages remain.
+- **Inline replies:** Replies stay in the channel timeline with no separate thread screen. Each reply shows a compact bar above the message body with the original author's nick and a short excerpt. Activating that bar scrolls to the original message in the timeline and highlights it briefly.
+- **Emoji reactions:** Each message shows reaction chips with the emoji and its count, highlighted when the current user has reacted. Selecting a reaction chip toggles the user's own reaction through idempotent `PUT` and `DELETE` requests. Users can also add a reaction from the message's reaction picker or context menu.
+- **Composer and retries:** The composer sits below the timeline, displays an active reply banner when replying to a message, and attaches a short Crockford base32 client nonce to each send so retries after a dropped connection never create duplicate messages.
+
+## Live updates, scroll position, and offline cache
+
+- **No-gap sync:** On initial load, clients read the current change-log cursor from `GET /api/version`, load channels and active history, catch up with `GET /api/changes?since=<seq>`, and open an SSE stream on `GET /api/events`. Both clients store state keyed by ID, replace items on each change, and save `seq` only after applying updates.
+- **Scroll-position preservation:** When a reader is at the bottom of the timeline, incoming messages scroll into view automatically. When the reader has scrolled back to read earlier messages, incoming messages leave the reading position unchanged and surface a jump control to return to the latest messages.
+- **Offline cache (iOS):** The iOS client persists its state atomically as ASON and loads it synchronously on launch so the app opens on the last known channels and messages before the network responds. When disconnected, the app displays an offline or reconnecting status strip and catches up missed changes once reconnected.
+- **Wire format:** Both clients send `Accept: application/ason` and `Content-Type: application/ason`, and obey `Retry-After` on `429` and `503` responses.

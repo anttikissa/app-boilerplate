@@ -99,6 +99,16 @@ browser-owned shortcuts (`Cmd/Ctrl+L`, `R`, `T`, `W`); and never
 hijack editor keys in capture-phase listeners when an editable
 element is focused.
 
+In Swift, never parse Server-Sent Events (or any protocol where blank
+lines delimit frames) with `URLSession.AsyncBytes.lines`, because
+Foundation's `AsyncLineSequence` drops empty lines; iterate raw bytes
+and split on `\n` (stripping trailing `\r`) instead.
+
+In Swift, assign pre-encoded path segments to
+`URLComponents.percentEncodedPath`, never `URLComponents.path`, because
+`.path` percent-encodes `%` a second time and breaks URL-encoded emoji
+or other path parameters.
+
 ## Tests
 
 `./test` runs `bun check` beside `bun test --parallel`; run it for

@@ -26,7 +26,7 @@ export const copy = {
 	replyingTo: (name: string) => `Replying to ${name}`,
 	cancelReply: 'Cancel reply',
 	react: 'Add reaction',
-	reconnecting: 'Reconnecting…',
+	reconnecting: 'Reconnecting...',
 	settings: 'Settings',
 	back: 'Back',
 	updateApp: 'Update app',

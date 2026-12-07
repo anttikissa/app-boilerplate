@@ -1,0 +1,303 @@
+// Channel timeline with history pagination, scroll-position preservation, reply jump, and live updates.
+
+import SwiftUI
+
+public struct ChannelTimelineView: View {
+    @Environment(ChatStore.self) private var store
+    let channel: Channel
+
+    @State private var isAtBottom: Bool = true
+    @State private var unreadBelowCount: Int = 0
+    @State private var highlightedMessageId: String?
+    @State private var actionError: String?
+    @State private var isJoining: Bool = false
+
+    public init(channel: Channel) {
+        self.channel = channel
+    }
+
+    private var messages: [Message] {
+        store.messagesByChannel[channel.id] ?? []
+    }
+
+    private var hasOlder: Bool {
+        store.beforeCursorByChannel[channel.id] != nil
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            if store.connectionState == .offline {
+                statusStrip(text: "Offline - showing saved messages", icon: "wifi.slash")
+            } else if store.connectionState == .reconnecting {
+                statusStrip(text: "Reconnecting...", icon: "arrow.triangle.2.circlepath")
+            }
+
+            if let error = actionError ?? store.bannerError {
+                HStack {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(Theme.destructive)
+                    Spacer()
+                    Button("Dismiss") {
+                        actionError = nil
+                        store.bannerError = nil
+                    }
+                    .font(.caption.weight(.semibold))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Theme.destructive.opacity(0.08))
+            }
+
+            if !channel.joined {
+                joinGateView
+            } else {
+                timelineBody
+            }
+        }
+        .background(Theme.pageBackground)
+        .navigationTitle("#\(channel.name)")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Text("\(channel.memberCount) \(channel.memberCount == 1 ? "member" : "members")")
+                    if channel.joined {
+                        Button(role: .destructive) {
+                            Task {
+                                do {
+                                    try await store.leaveChannel(channel.id)
+                                } catch {
+                                    actionError = error.localizedDescription
+                                }
+                            }
+                        } label: {
+                            Label("Leave channel", systemImage: "rectangle.portrait.and.arrow.right")
+                        }
+                    } else {
+                        Button {
+                            Task { await performJoin() }
+                        } label: {
+                            Label("Join channel", systemImage: "person.badge.plus")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("Channel options")
+            }
+        }
+        .task(id: channel.id) {
+            unreadBelowCount = 0
+            isAtBottom = true
+            actionError = nil
+            await store.selectChannel(channel.id)
+        }
+    }
+
+    private func statusStrip(text: String, icon: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.caption)
+            Text(text)
+                .font(.caption)
+            Spacer()
+        }
+        .foregroundStyle(Theme.secondaryText)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .background(Theme.surfaceBackground)
+    }
+
+    private var joinGateView: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Text("#\(channel.name)")
+                .font(.title2.weight(.bold))
+            Text("Join #\(channel.name) to read history and send messages.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+            Button {
+                Task { await performJoin() }
+            } label: {
+                if isJoining {
+                    ProgressView()
+                        .tint(.white)
+                } else {
+                    Text("Join channel")
+                        .font(.headline)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("channel.joinGateButton")
+            .disabled(isJoining)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var timelineBody: some View {
+        ScrollViewReader { proxy in
+            ZStack(alignment: .bottom) {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        if hasOlder {
+                            HStack {
+                                Spacer()
+                                Button {
+                                    Task { await store.loadOlderMessages() }
+                                } label: {
+                                    if store.isLoadingOlder {
+                                        ProgressView()
+                                    } else {
+                                        Text("Load earlier messages")
+                                            .font(.footnote.weight(.medium))
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                Spacer()
+                            }
+                            .padding(.vertical, 12)
+                        }
+
+                        if store.isLoadingHistory && messages.isEmpty {
+                            HStack {
+                                Spacer()
+                                ProgressView("Loading messages...")
+                                    .padding(.vertical, 40)
+                                Spacer()
+                            }
+                        } else if messages.isEmpty {
+                            Text("No messages yet. Say hello.")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondaryText)
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .padding(.vertical, 48)
+                        } else {
+                            ForEach(messages) { message in
+                                MessageRowView(
+                                    message: message,
+                                    use24HourClock: store.use24HourClock,
+                                    isHighlighted: highlightedMessageId == message.id,
+                                    onReply: {
+                                        store.replyingTo = message
+                                    },
+                                    onJumpToReply: { targetId in
+                                        jumpToMessage(targetId, proxy: proxy)
+                                    },
+                                    onToggleReaction: { emoji in
+                                        Task {
+                                            await store.toggleReaction(on: message, emoji: emoji)
+                                        }
+                                    }
+                                )
+                                .id(message.id)
+                            }
+                        }
+
+                        Color.clear
+                            .frame(height: 1)
+                            .id("timeline-bottom")
+                    }
+                    .padding(.vertical, 6)
+                }
+                .onScrollGeometryChange(for: Bool.self) { geo in
+                    let maxOffset = max(0, geo.contentSize.height - geo.containerSize.height)
+                    return (maxOffset - geo.contentOffset.y) < 60
+                } action: { _, nearBottom in
+                    isAtBottom = nearBottom
+                    if nearBottom {
+                        unreadBelowCount = 0
+                    }
+                }
+                .onChange(of: messages.last?.id) { oldLastId, newLastId in
+                    guard let newLastId, newLastId != oldLastId else { return }
+                    let isMine = messages.last?.author.id == store.currentUser?.id
+                    if isAtBottom || isMine || oldLastId == nil {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo("timeline-bottom", anchor: .bottom)
+                        }
+                        unreadBelowCount = 0
+                    } else {
+                        // Leave reading position untouched when scrolled back.
+                        unreadBelowCount += 1
+                    }
+                }
+                .onAppear {
+                    if !messages.isEmpty {
+                        proxy.scrollTo("timeline-bottom", anchor: .bottom)
+                    }
+                }
+
+                if unreadBelowCount > 0 {
+                    Button {
+                        unreadBelowCount = 0
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            proxy.scrollTo("timeline-bottom", anchor: .bottom)
+                        }
+                    } label: {
+                        Label(
+                            unreadBelowCount == 1 ? "New message" : "\(unreadBelowCount) new messages",
+                            systemImage: "arrow.down"
+                        )
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Theme.accent)
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                        .shadow(radius: 3)
+                    }
+                    .padding(.bottom, 12)
+                }
+            }
+
+            ComposerView(
+                channelName: channel.name,
+                replyingTo: store.replyingTo,
+                isSending: store.isSending,
+                onCancelReply: { store.replyingTo = nil },
+                onSend: { text in
+                    do {
+                        try await store.sendMessage(text: text)
+                        return true
+                    } catch {
+                        actionError = error.localizedDescription
+                        return false
+                    }
+                }
+            )
+        }
+    }
+
+    private func jumpToMessage(_ id: String, proxy: ScrollViewProxy) {
+        if messages.contains(where: { $0.id == id }) {
+            withAnimation(.easeInOut(duration: 0.3)) {
+                proxy.scrollTo(id, anchor: .center)
+            }
+            highlightedMessageId = id
+            Task {
+                try? await Task.sleep(nanoseconds: 1_600_000_000)
+                if highlightedMessageId == id {
+                    highlightedMessageId = nil
+                }
+            }
+        } else {
+            actionError = "Original message is earlier in history. Load earlier messages to view it."
+        }
+    }
+
+    private func performJoin() async {
+        isJoining = true
+        defer { isJoining = false }
+        actionError = nil
+        do {
+            try await store.joinChannel(channel.id)
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+}

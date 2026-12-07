@@ -1,21 +1,19 @@
 # New project
 
-An agent follows these steps to start a project from the boilerplate.
+An agent follows these steps to start a new project from the boilerplate.
 
-1. Copy the repository without its history, rename `app-boilerplate`
-   everywhere, run `git init` and create the GitHub repository.
-2. Replace the first paragraph of AGENTS.md with what the app is.
-3. Ask the user about language and region defaults (DECISIONS.md,
-   Clients).
-4. Replace the placeholder icon (STYLE.md, App icon). Make the PNGs
-   from the two SVGs with ImageMagick:
+1. Export only version-controlled files from this repository using `git archive HEAD` into the new directory (never copy a working checkout wholesale, so `.env*` secrets, live SQLite databases, iOS user settings, and build outputs are never carried over). Rename `app-boilerplate` everywhere (including `package.json`, `ops/app-boilerplate.service`, `ops/app-boilerplate-dev.service`, `ops/Caddyfile`, `deploy`, and the iOS bundle identifier `com.example.chat`), run `git init`, configure `git config core.hooksPath .githooks`, and create the GitHub repository.
+2. Replace the first paragraph of `AGENTS.md` with what the app is.
+3. Ask the user about language and region defaults (`DECISIONS.md`, Clients).
+4. Replace the placeholder icon (`STYLE.md`, App icon). Generate the PNGs from the two SVGs with ImageMagick and copy `icon-1024.png` into the iOS asset catalog:
 
    ```sh
    cd public
    for v in '' -dev; do for s in 32 180 192 512 1024; do
      convert -background none -density 300 icon$v.svg -resize ${s}x$s icon$v-$s.png
    done; done
+   cp icon-1024.png ../ios/Chat/Assets.xcassets/AppIcon.appiconset/icon-1024.png
    ```
-5. Pick one real task someone would delegate to an agent. Replace the
-   chat walkthrough in the public guide with that task, remove example
-   app routes and limits, and run the cold-start check in AGENT-ACCESS.md.
+
+5. Replace the channel chat routes, schema, web views, iOS views, and `design/*.md` specs with the new app's domain while keeping the reusable accounts, sessions, sync, push, secrets, and deployment layers.
+6. Pick one real task someone would delegate to an agent. Replace the chat walkthrough in `public/llms.txt` and endpoint docs in `public/api.md` with the new app's task and shipped endpoints, then run the cold-start checks in `AGENT-ACCESS.md`.
