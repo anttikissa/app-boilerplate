@@ -2,7 +2,7 @@
   "channels": {
     "channels": [
       {
-        "id": "c1j1x80301",
+        "id": "c1m98601g0qp",
         "name": "builds",
         "createdAt": "2026-12-07T12:00:00Z",
         "memberCount": 3,
@@ -13,10 +13,10 @@
   "history": {
     "messages": [
       {
-        "id": "m1j1x80300",
-        "channelId": "c1j1x80301",
+        "id": "m1m9863pp0en",
+        "channelId": "c1m98601g0qp",
         "author": {
-          "id": "u1j1x80300",
+          "id": "u1m98601g02r",
           "username": "alice"
         },
         "text": "Build 418 passed the smoke tests on staging. Are we clear to cut the release today, or should we hold for the iOS cache fix?",
@@ -36,10 +36,10 @@
         ]
       },
       {
-        "id": "m1j1x80301",
-        "channelId": "c1j1x80301",
+        "id": "m1m98696f0he",
+        "channelId": "c1m98601g0qp",
         "author": {
-          "id": "u1j1x80302",
+          "id": "u1m98601g04j",
           "username": "carol"
         },
         "text": "Web reconnect looks solid now — I tested a dropped connection mid-post and the retry kept a single message.",
@@ -54,18 +54,18 @@
         ]
       },
       {
-        "id": "m1j1x80302",
-        "channelId": "c1j1x80301",
+        "id": "m1m986cvn0qf",
+        "channelId": "c1m98601g0qp",
         "author": {
-          "id": "u1j1x80301",
+          "id": "u1m98601g07a",
           "username": "bob"
         },
         "text": "We are clear to ship. The iOS offline cache opens cleanly on the last state and catches up once the stream connects.",
         "createdAt": "2026-12-07T12:07:00Z",
         "replyTo": {
-          "id": "m1j1x80300",
+          "id": "m1m9863pp0en",
           "author": {
-            "id": "u1j1x80300",
+            "id": "u1m98601g02r",
             "username": "alice"
           },
           "excerpt": "Build 418 passed the smoke tests on staging..."
@@ -79,10 +79,10 @@
         ]
       },
       {
-        "id": "m1j1x80303",
-        "channelId": "c1j1x80301",
+        "id": "m1m986ggv00j",
+        "channelId": "c1m98601g0qp",
         "author": {
-          "id": "u1j1x80300",
+          "id": "u1m98601g02r",
           "username": "alice"
         },
         "text": "Great, starting the release now. I will post here once the server restarts.",
@@ -99,10 +99,10 @@
         "seq": 4,
         "type": "message",
         "message": {
-          "id": "m1j1x80303",
-          "channelId": "c1j1x80301",
+          "id": "m1m986ggv00j",
+          "channelId": "c1m98601g0qp",
           "author": {
-            "id": "u1j1x80300",
+            "id": "u1m98601g02r",
             "username": "alice"
           },
           "text": "Great, starting the release now. I will post here once the server restarts.",
