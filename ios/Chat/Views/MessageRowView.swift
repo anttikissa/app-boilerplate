@@ -11,8 +11,6 @@ public struct MessageRowView: View {
     let onJumpToReply: (String) -> Void
     let onToggleReaction: (String) -> Void
 
-    @State private var showingReactionPicker = false
-
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let reply = message.replyTo {
@@ -51,51 +49,6 @@ public struct MessageRowView: View {
                     .foregroundStyle(Theme.secondaryText)
 
                 Spacer()
-
-                if !isReadOnly {
-                    HStack(spacing: 12) {
-                        Button {
-                            showingReactionPicker = true
-                        } label: {
-                            Image(systemName: "face.smiling")
-                                .font(.caption)
-                                .foregroundStyle(Theme.secondaryText)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Add reaction")
-                        .accessibilityIdentifier("message.react.\(message.id)")
-                        .popover(isPresented: $showingReactionPicker) {
-                            HStack(spacing: 10) {
-                                ForEach(Theme.quickReactions, id: \.self) { emoji in
-                                    Button {
-                                        showingReactionPicker = false
-                                        onToggleReaction(emoji)
-                                    } label: {
-                                        Text(emoji)
-                                            .font(.title2)
-                                            .padding(6)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityIdentifier("reaction.pick.\(emoji)")
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .presentationCompactAdaptation(.popover)
-                        }
-
-                        Button {
-                            onReply()
-                        } label: {
-                            Image(systemName: "arrowshape.turn.up.left")
-                                .font(.caption)
-                                .foregroundStyle(Theme.secondaryText)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Reply")
-                        .accessibilityIdentifier("message.reply.\(message.id)")
-                    }
-                }
             }
 
             Text(message.text)
@@ -160,7 +113,7 @@ public struct MessageRowView: View {
                 .font(.caption.weight(active ? .semibold : .regular))
                 .foregroundStyle(active ? Theme.accent : Theme.primaryText)
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 13)
         .padding(.vertical, 4)
         .background(active ? Theme.reactionActiveFill : Theme.reactionIdleFill)
         .clipShape(Capsule())

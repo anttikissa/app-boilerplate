@@ -95,12 +95,11 @@ final class CrossClientChatUITests: XCTestCase {
             .firstMatch
         XCTAssertTrue(matchedRow.waitForExistence(timeout: 5), "Expected matched message container for '\(expectText)'")
 
-        // 4. Reply specifically to the matched message
-        let targetReplyButton = matchedRow.buttons
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'message.reply.'"))
-            .firstMatch
-        XCTAssertTrue(targetReplyButton.waitForExistence(timeout: 5), "Expected Reply button on matched message")
-        targetReplyButton.tap()
+        // 4. Reply specifically to the matched message via its long-press context menu
+        matchedRow.press(forDuration: 1.0)
+        let replyMenuItem = app.buttons["Reply"]
+        XCTAssertTrue(replyMenuItem.waitForExistence(timeout: 5), "Expected Reply in long-press menu")
+        replyMenuItem.tap()
 
         let composer = app.textFields["composer.input"].exists
             ? app.textFields["composer.input"]
@@ -113,16 +112,11 @@ final class CrossClientChatUITests: XCTestCase {
         let sentPredicate = NSPredicate(format: "label CONTAINS %@", replyText)
         XCTAssertTrue(app.staticTexts.containing(sentPredicate).firstMatch.waitForExistence(timeout: 10))
 
-        // 5. Add a reaction specifically to the matched message (not the reply)
-        let targetReactButton = matchedRow.buttons
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'message.react.'"))
-            .firstMatch
-        XCTAssertTrue(targetReactButton.waitForExistence(timeout: 5), "Expected Add reaction button on matched message")
-        targetReactButton.tap()
-
-        let emojiButton = app.buttons["reaction.pick.\(reactionEmoji)"]
-        XCTAssertTrue(emojiButton.waitForExistence(timeout: 5), "Expected emoji '\(reactionEmoji)' in reaction picker")
-        emojiButton.tap()
+        // 5. Add a reaction specifically to the matched message via its long-press context menu
+        matchedRow.press(forDuration: 1.0)
+        let reactMenuItem = app.buttons["React \(reactionEmoji)"]
+        XCTAssertTrue(reactMenuItem.waitForExistence(timeout: 5), "Expected React \(reactionEmoji) in long-press menu")
+        reactMenuItem.tap()
 
         let reactionChip = matchedRow.buttons["reaction.chip.\(reactionEmoji)"]
         XCTAssertTrue(reactionChip.waitForExistence(timeout: 8), "Expected reaction chip on matched message")

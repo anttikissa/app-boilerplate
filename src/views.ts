@@ -294,8 +294,71 @@ function channelView(id: string) {
 	)
 }
 
+function replyIcon() {
+	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+	svg.setAttribute('viewBox', '0 0 16 16')
+	svg.setAttribute('width', '16')
+	svg.setAttribute('height', '16')
+	svg.setAttribute('fill', 'none')
+	svg.setAttribute('stroke', 'currentColor')
+	svg.setAttribute('stroke-width', '1.5')
+	svg.setAttribute('stroke-linecap', 'round')
+	svg.setAttribute('stroke-linejoin', 'round')
+	svg.setAttribute('aria-hidden', 'true')
+	for (const d of ['M6.5 4.25 2.75 8 6.5 11.75', 'M3.25 8H9.5A3.75 3.75 0 0 1 13.25 11.75']) {
+		const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+		path.setAttribute('d', d)
+		svg.append(path)
+	}
+	return svg
+}
+
 function messageView(id: string) {
 	const el = h('article', { class: 'message', id: `m-${id}` })
+	const currentJoined = () => {
+		const raw = state.messages[id]
+		if (!raw || !state.channels[raw.channelId]?.joined) return null
+		return snapshot(deep(raw))
+	}
+
+	let pressTimer: ReturnType<typeof setTimeout> | null = null
+	let pressStart: { x: number; y: number } | null = null
+	let longPressedAt = 0
+	const clearPress = () => {
+		if (pressTimer) clearTimeout(pressTimer)
+		pressTimer = null
+		pressStart = null
+	}
+
+	el.addEventListener('pointerdown', (e) => {
+		if (e.pointerType !== 'touch' || (e.target as Element)?.closest('button, a')) return
+		if (!currentJoined()) return
+		pressStart = { x: e.clientX, y: e.clientY }
+		pressTimer = setTimeout(() => {
+			const m = currentJoined()
+			const point = pressStart
+			clearPress()
+			if (!m || !point) return
+			longPressedAt = Date.now()
+			window.getSelection()?.removeAllRanges()
+			openMessageMenu(m, el, point)
+		}, 450)
+	})
+	el.addEventListener('pointermove', (e) => {
+		if (!pressStart) return
+		if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 10) clearPress()
+	})
+	el.addEventListener('pointerup', clearPress)
+	el.addEventListener('pointercancel', clearPress)
+
+	el.addEventListener('contextmenu', (e) => {
+		const m = currentJoined()
+		if (!m) return
+		e.preventDefault()
+		if (Date.now() - longPressedAt < 500) return
+		openMessageMenu(m, el, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined)
+	})
+
 	bind(
 		() => {
 			const raw = state.messages[id]
@@ -306,14 +369,6 @@ function messageView(id: string) {
 			if (!m) return
 			el.classList.toggle('highlight', highlighted)
 			if (highlighted) el.scrollIntoView({ block: 'center' })
-			const reply = joined ? h('button', { type: 'button', class: 'quiet' }, copy.reply) : null
-			reply?.addEventListener('click', () => {
-				setState((s) => void (s.replyTo = id))
-				document.querySelector<HTMLTextAreaElement>(`#composer-${m.channelId}`)?.focus()
-			})
-			const add = joined ? h('button', { type: 'button', class: 'quiet', 'aria-label': copy.react }, '+') : null
-			add?.addEventListener('click', () => pickReaction(m))
-			const showBar = joined || m.reactions.length > 0
 			replace(
 				el,
 				m.replyTo &&
@@ -332,7 +387,7 @@ function messageView(id: string) {
 					h('time', { datetime: m.createdAt }, time(m.createdAt, clock)),
 				),
 				h('p', { class: 'text' }, m.text),
-				showBar &&
+				m.reactions.length > 0 &&
 					h(
 						'div',
 						{ class: 'reactions' },
@@ -350,8 +405,6 @@ function messageView(id: string) {
 									)
 								: h('span', { class: 'reaction reaction-static' }, `${r.emoji} ${r.count}`),
 						),
-						add,
-						reply,
 					),
 			)
 		},
@@ -359,26 +412,72 @@ function messageView(id: string) {
 	return el
 }
 
-function pickReaction(m: Message) {
-	const buttons = emojis.map((e) =>
+function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y: number }) {
+	const mine = new Set(m.reactions.filter((r) => r.mine).map((r) => r.emoji))
+	const reactionButtons = emojis.map((e) =>
 		h(
 			'button',
 			{
 				type: 'button',
-				class: 'emoji-option',
+				class: 'menu-emoji',
 				'aria-label': e,
-				onclick: () => (d.close(), toggleReaction(m, e).catch((x) => toast(x.message))),
+				'aria-pressed': String(mine.has(e)),
+				onclick: () => {
+					d.close()
+					toggleReaction(m, e).catch((x) => toast(x.message))
+				},
 			},
 			e,
 		),
 	)
-	const cancel = h('button', { type: 'button', onclick: () => d.close() }, copy.cancel)
-	const d = dialog(
-		copy.react,
-		[h('div', { class: 'emoji-grid' }, buttons), h('div', { class: 'dialog-actions' }, cancel)],
-		undefined,
-		'dialog-compact',
+	const replyButton = h(
+		'button',
+		{
+			type: 'button',
+			class: 'menu-item',
+			onclick: () => {
+				d.close()
+				setState((s) => void (s.replyTo = m.id))
+				document.querySelector<HTMLTextAreaElement>(`#composer-${m.channelId}`)?.focus()
+			},
+		},
+		replyIcon(),
+		h('span', {}, copy.reply),
 	)
+	const d = h(
+		'dialog',
+		{ class: 'message-menu', tabindex: -1, 'aria-label': `${m.author.username} message actions` },
+		h('div', { class: 'menu-reactions', role: 'group', 'aria-label': copy.react }, reactionButtons),
+		h('div', { class: 'menu-divider', role: 'separator' }),
+		replyButton,
+	)
+	d.addEventListener('click', (e) => {
+		if (e.target === d) d.close()
+	})
+	d.addEventListener('contextmenu', (e) => {
+		if (e.target === d) {
+			e.preventDefault()
+			d.close()
+		}
+	})
+	d.addEventListener('close', () => {
+		anchor.classList.remove('menu-open')
+		d.remove()
+	})
+	anchor.classList.add('menu-open')
+	document.body.append(d)
+	d.showModal()
+	if (point && window.innerWidth > 640) {
+		d.classList.add('anchored')
+		const rect = d.getBoundingClientRect()
+		const pad = 8
+		const left = Math.min(Math.max(pad, point.x), Math.max(pad, window.innerWidth - rect.width - pad))
+		const top = Math.min(Math.max(pad, point.y), Math.max(pad, window.innerHeight - rect.height - pad))
+		d.style.left = `${left}px`
+		d.style.top = `${top}px`
+	}
+	if (point) d.focus({ preventScroll: true })
+	else replyButton.focus()
 }
 
 function composerView(channelId: string) {

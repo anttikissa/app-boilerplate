@@ -32,8 +32,12 @@ obvious.
 - Replies stay in the channel timeline. Show the original author's
   nick and a short excerpt that opens the original message. No
   separate thread screen.
-- Show a count for each emoji reaction. Selecting the same emoji
-  again removes the user's own reaction.
+- Show a count for each emoji reaction inside rounded pills (matching
+  Slack and iOS). Selecting the same pill again removes the user's own
+  reaction.
+- Keep message history uncluttered: add-reaction and reply actions live
+  in a right-click context menu on desktop and a long-press menu on
+  mobile, never as inline buttons under every message.
 - The web app, native iOS app and documented API support the same
   chat actions. STYLE.md defines one distinctive look for both apps;
   use native navigation and text sizing on iOS.

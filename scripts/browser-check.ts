@@ -192,9 +192,11 @@ try {
 	assert.deepEqual(await lines(bob), ['alice: Live', 'alice: Missed'], 'catch-up delivers the message once')
 
 	// Reaction counts move on both clients as each person adds and removes one.
-	await bob.evaluate(`${message('Missed')}.querySelector('[aria-label="Add reaction"]').click()`)
-	await bob.until(`document.querySelector('dialog[open] .emoji-grid')`, 'the emoji picker')
-	await bob.evaluate(`document.querySelector('dialog[open] .emoji-grid button[aria-label="👍"]').click()`)
+	await bob.evaluate(
+		`${message('Missed')}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }))`,
+	)
+	await bob.until(`document.querySelector('dialog.message-menu[open] .menu-reactions')`, 'the message context menu')
+	await bob.evaluate(`document.querySelector('dialog.message-menu[open] button[aria-label="👍"]').click()`)
 	await shows(bob, ['alice: Live', 'alice: Missed [👍 1 mine]'], 'bob reacting')
 	await shows(alice, ['alice: Live', 'alice: Missed [👍 1]'], 'bob reacting, seen by alice')
 	await clickReaction(alice, 'Missed')
