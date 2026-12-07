@@ -62,18 +62,9 @@ remove completed items and leave deferred work clearly marked.
 - [ ] iOS, Android and web apps: folder per client, how specs reach
       every client, "tested" trailers for clients this host cannot
       build (Antti decides scope, agent drafts)
-- [ ] Agentic affordances: agents use the app as well as build it
-      (agent drafts from Ping, Antti picks):
-      - Use: `/llms.txt` guide (signup, auth, rules, limits),
-        discoverable from the page (`service-doc` link, `Link` header,
-        1 px body link), 404 for unknown paths; full API reference at
-        `/api.md`; plain JSON API with sentence errors; bearer tokens
-        per program, revoked one by one, untouched by password change;
-        long poll `GET /api/wait` and HMAC-signed webhooks; rate limits
-        that answer 429 with the reason
-      - Build: an agent can run, inspect and verify the app alone; CLI
-        to query state, dev login without secrets, seed data, readable
-        logs, screenshots of each client
+- [ ] Review the agent access draft in [AGENT-ACCESS.md](AGENT-ACCESS.md).
+      Implement the agreed parts with the public API; run its cold-start
+      check before publishing the guide.
 - [ ] Logging: how to do it; format (structured or plain lines),
       levels, where logs live per environment, rotation, how agents
       and people read them; every failure reaches the user complete

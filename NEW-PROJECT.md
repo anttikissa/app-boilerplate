@@ -16,3 +16,6 @@ An agent follows these steps to start a project from the boilerplate.
      convert -background none -density 300 icon$v.svg -resize ${s}x$s icon$v-$s.png
    done; done
    ```
+5. Pick one real task someone would delegate to an agent. Replace the
+   chat walkthrough in the public guide with that task, remove example
+   app routes and limits, and run the cold-start check in AGENT-ACCESS.md.
