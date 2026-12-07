@@ -156,9 +156,15 @@ component; later uses reuse it.
   `(author, nonce)` index on create endpoints so retrying after a
   dropped connection returns the existing record instead of creating a
   duplicate.
-- Return consistent error bodies with a stable machine code and a plain
-  sentence explaining what went wrong and what to do next:
+- Return accurate HTTP status codes, separating `401` (missing or
+  invalid credentials) from `403` (not permitted), with one consistent
+  error body containing a stable machine code and a plain sentence
+  explaining what went wrong and what to do next:
   `{ "error": "not_member", "message": "Join this channel before posting." }`.
+  Return `429` with the limit reason and a `Retry-After` header when
+  rate-limited, and return `404` for unknown paths instead of serving
+  the web app's HTML shell with `200` (while keeping valid client routes
+  returning `200`).
 
 ## Live updates
 
@@ -169,6 +175,10 @@ component; later uses reuse it.
   itself and sends `Last-Event-ID`, which is the catch-up cursor.
 - One change log table with a sequence number; every write adds to it.
   Live events tail it; `GET /api/changes?since=<seq>` serves catch-up.
+  Both paths enforce normal access checks, and callers save the new
+  cursor only after applying the changes so a crash does not skip
+  events. Long polling, webhooks, and change-log pruning (`410`) are
+  deferred until an app needs them.
 - Client state: one store keyed by id; each event replaces the item.
   Web: Solid 2 store. iOS: `@Observable`. Android: Compose state.
 
