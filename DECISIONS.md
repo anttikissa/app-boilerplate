@@ -31,14 +31,17 @@ obvious.
   chat separate from reusable parts such as accounts and sync.
 - The boilerplate does not force a public or private indexing policy.
   `config.crawlable` in `server/config.ts` selects between a public
-  crawlable app (`/robots.txt` allowing crawlers, `/sitemap.xml`, and
-  server-rendered HTML/Markdown fallbacks injected into `#loading` via
-  `server/public.ts` with no SSR framework) and a private app
+  crawlable app (`/robots.txt` allowing crawlers, `/sitemap.xml`
+  omitting empty or near-empty channels, standalone `/about`,
+  `/contact`, and `/privacy` HTML/Markdown pages fed by `config.operator`,
+  and server-rendered HTML/Markdown fallbacks injected into `#loading`
+  via `server/public.ts` with no SSR framework) and a private app
   (`Disallow: /` in `/robots.txt`, `X-Robots-Tag: noindex`, and no
-  sitemap). Hello sets `crawlable: true` and exposes its public channels
-  because anyone can register and read them; private apps built from the
-  boilerplate must flip `crawlable` to `false` and restrict
-  `server/public.ts`.
+  sitemap, while keeping `/privacy`, `/about`, and `/contact` reachable
+  with `noindex` for App Store requirements). Hello sets
+  `crawlable: true` and exposes its public channels because anyone can
+  register and read them; private apps built from the boilerplate must
+  flip `crawlable` to `false` and restrict `server/public.ts`.
 - Replies stay in the channel timeline. Show the original author's
   nick and a short excerpt snapshotted when the reply was posted (so
   later edits or deletes do not alter the quoted context) that opens

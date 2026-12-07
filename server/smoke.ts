@@ -27,7 +27,7 @@ try {
 	assert.match(home.headers.get('link') ?? '', /<\/llms\.txt>;\s*rel="service-doc"/)
 	assert.match(home.headers.get('vary') ?? '', /\bAccept\b/i)
 	assert.match(await home.text(), /href=["']\/llms\.txt["']/)
-	for (const path of ['/llms.txt', '/api.md', '/robots.txt', '/sitemap.xml'])
+	for (const path of ['/about', '/contact', '/privacy', '/llms.txt', '/api.md', '/robots.txt', '/sitemap.xml'])
 		assert.equal((await request(path)).status, 200, path)
 	assert.equal((await request('/not-a-route')).status, 404)
 	const md404 = await fetch(new URL('/not-a-route', url), { headers: { accept: 'text/markdown' } })

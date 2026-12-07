@@ -1,6 +1,6 @@
 // Serves the web client build, robots.txt, sitemap.xml, public HTML/Markdown fallbacks, agent guides, and 404s.
 import { config } from './config'
-import { privatePage, publicPage, publicUrls } from './public'
+import { infoPage, privatePage, publicPage, publicUrls } from './public'
 
 const root = config.dist
 const page = Bun.file(`${root}/index.html`)
@@ -28,6 +28,24 @@ async function renderHtml(
 		.replace(/<title>[^<]*<\/title>/, () => `<title>${htmlEsc(meta.title)}</title>`)
 		.replace('<!--head-->', () => meta.head)
 		.replace('<!--body-->', () => meta.body)
+	return new Response(html, {
+		headers: {
+			'content-type': 'text/html; charset=utf-8',
+			'cache-control': 'no-cache',
+			...serviceDoc,
+			...extraHeaders,
+		},
+	})
+}
+
+const standaloneStyle =
+	':root{color-scheme:light dark}body{font:16px/1.6 system-ui,-apple-system,sans-serif;max-width:680px;margin:0 auto;padding:32px 20px;color:#111;background:#fff}nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:28px;font-size:14px}h1{font-size:28px;line-height:1.25;margin:0 0 16px}h2{font-size:18px;line-height:1.3;margin:28px 0 8px}p,ul{margin:0 0 14px}a{color:#1d4ed8}@media(prefers-color-scheme:dark){body{color:#e5e7eb;background:#111315}a{color:#60a5fa}}'
+
+function renderStandaloneHtml(
+	meta: { title: string; head: string; body: string },
+	extraHeaders: Record<string, string> = {},
+) {
+	const html = `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${htmlEsc(meta.title)}</title><link rel="service-doc" href="/llms.txt" /><link rel="icon" type="image/svg+xml" href="/icon.svg" />${meta.head}<style>${standaloneStyle}</style></head><body><main>${meta.body}</main></body></html>`
 	return new Response(html, {
 		headers: {
 			'content-type': 'text/html; charset=utf-8',
@@ -108,6 +126,23 @@ export async function serveStatic(req: Request, path: string) {
 		return renderHtml(found, { vary: 'Accept' })
 	}
 	if (path === '/settings') return renderHtml(privatePage(), { 'x-robots-tag': 'noindex' })
+	const info = infoPage(path)
+	if (info) {
+		const extra: Record<string, string> = {
+			vary: 'Accept',
+			...(!config.crawlable && { 'x-robots-tag': 'noindex' }),
+		}
+		if (wantsMarkdown(req))
+			return new Response(info.markdown, {
+				headers: {
+					'content-type': 'text/markdown; charset=utf-8',
+					'cache-control': 'no-cache',
+					...serviceDoc,
+					...extra,
+				},
+			})
+		return renderStandaloneHtml(info, extra)
+	}
 	const file = Bun.file(root + path)
 	if (!path.includes('..') && !path.endsWith('/') && (await file.exists())) {
 		const type: Record<string, string> =
