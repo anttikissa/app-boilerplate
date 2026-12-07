@@ -59,13 +59,13 @@ export function field(
 // field, or under the form.
 export function form(fields: Field[], submit: HTMLButtonElement, action: () => Promise<void>, ...extra: Node[]) {
 	const error = h('div', { class: 'form-error', role: 'alert' })
+	const actions = h('div', { class: 'form-actions' }, extra, submit)
 	const el = h(
 		'form',
-		{ novalidate: true },
+		{ class: 'form', novalidate: true },
 		fields.map((f) => f.el),
-		extra,
 		error,
-		submit,
+		actions,
 	)
 	el.addEventListener('submit', async (e) => {
 		e.preventDefault()

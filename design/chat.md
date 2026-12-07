@@ -6,7 +6,7 @@ This spec describes the shared channel chat experience on web and native iOS. Vi
 
 ## Navigation and channels
 
-- **Channel list:** Displays joined channels sorted alphabetically, followed by other channels the user can browse and join. Each channel row shows its `#name` and member count (or an unread badge on iOS when new messages arrive in another channel).
+- **Channel list:** Displays joined channels sorted alphabetically, followed by other channels the user can browse and join. Each channel row shows its `#name` and member count (or an unread badge on iOS when new messages arrive in another channel). On narrow web viewports, the channel header includes a `Back` link to return to the channel list.
 - **Create channel:** Opens a modal dialog (web) or sheet (iOS) asking for a channel name (1 to 40 letters, digits, dashes, or underscores). Creating a channel joins it automatically and opens its timeline.
 - **Membership boundary:** Opening an unjoined channel shows a join gate explaining that the user must join before reading history or posting. Joining loads the channel's message history; leaving removes the user from the channel and clears its timeline.
 
@@ -14,7 +14,7 @@ This spec describes the shared channel chat experience on web and native iOS. Vi
 
 - **Message history:** Displays messages oldest first with author nick, timestamp (formatted according to the user's 12/24-hour clock setting), and message body. Older pages load on demand using the `before` cursor until no earlier messages remain.
 - **Inline replies:** Replies stay in the channel timeline with no separate thread screen. Each reply shows a compact bar above the message body with the original author's nick and a short excerpt. Activating that bar scrolls to the original message in the timeline and highlights it briefly.
-- **Emoji reactions:** Each message shows reaction chips with the emoji and its count, highlighted when the current user has reacted. Selecting a reaction chip toggles the user's own reaction through idempotent `PUT` and `DELETE` requests. Users can also add a reaction from the message's reaction picker or context menu.
+- **Emoji reactions:** Each message shows reaction chips with the emoji and its count, highlighted when the current user has reacted. Selecting a reaction chip toggles the user's own reaction through idempotent `PUT` and `DELETE` requests. Users can also add a reaction from the message's reaction picker dialog (uniform emoji grid separated from its `Cancel` action row with balanced dialog padding) or context menu.
 - **Composer and retries:** The composer sits below the timeline, displays an active reply banner when replying to a message, and attaches a short Crockford base32 client nonce to each send so retries after a dropped connection never create duplicate messages.
 
 ## Live updates, scroll position, and offline cache

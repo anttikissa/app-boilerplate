@@ -42,18 +42,27 @@ export function settingsView() {
 		}
 		const tags = [s.current && copy.thisDevice, s.kind === 'agent' && copy.agent, s.readOnly && copy.readOnly].filter(
 			Boolean,
-		)
+		) as string[]
 		return h(
 			'li',
-			{},
-			h('div', { class: 'label' }, s.label, tags.length ? ` (${tags.join(', ')})` : ''),
+			{ class: 'session-row' },
 			h(
 				'div',
-				{ class: 'meta' },
-				`${copy.added} ${when(s.createdAt)}, ${copy.lastUsed} ${when(s.lastUsedAt)}`,
-				s.expiresAt ? `, ${copy.expires} ${when(s.expiresAt)}` : '',
+				{ class: 'session-main' },
+				h(
+					'div',
+					{ class: 'label' },
+					h('span', {}, s.label),
+					tags.map((t) => h('span', { class: 'badge' }, t)),
+				),
+				h(
+					'div',
+					{ class: 'meta' },
+					`${copy.added} ${when(s.createdAt)}, ${copy.lastUsed} ${when(s.lastUsedAt)}`,
+					s.expiresAt ? `, ${copy.expires} ${when(s.expiresAt)}` : '',
+				),
 			),
-			h('div', { class: 'actions' }, actions),
+			actions.length ? h('div', { class: 'actions' }, actions) : null,
 		)
 	}
 	bind(
@@ -77,23 +86,27 @@ export function settingsView() {
 	)
 	clock.addEventListener('change', () => setClock(clock.value as Clock))
 
-	const pushStatus = h('p', {})
+	const pushStatus = h('p', { class: 'status-note' })
 	const pushButton = h('button', { type: 'button' }, copy.turnOnNotifications)
 	pushButton.addEventListener('click', async () => {
 		pushStatus.textContent = await enablePush().catch((e) => e.message)
 		load()
 	})
 
-	const update = h('div', {})
+	const update = h('div', { class: 'settings-stack' })
 	bind(
 		() => state.serverVersion !== buildVersion,
 		(available) =>
 			replace(
 				update,
 				h('p', {}, available ? copy.updateAvailable : copy.upToDate),
-				available &&
-					h('button', { type: 'button', class: 'primary', onclick: () => location.reload() }, copy.updateApp),
-				h('button', { type: 'button', onclick: showChangelog }, copy.whatsNew),
+				h(
+					'div',
+					{ class: 'actions' },
+					available &&
+						h('button', { type: 'button', class: 'primary', onclick: () => location.reload() }, copy.updateApp),
+					h('button', { type: 'button', onclick: showChangelog }, copy.whatsNew),
+				),
 			),
 	)
 
@@ -102,26 +115,26 @@ export function settingsView() {
 	const del = h('button', { type: 'button', class: 'danger' }, copy.deleteAccount)
 	del.addEventListener('click', deleteAccount)
 
+	const section = (title: string, ...children: (Node | false | null | undefined)[]) =>
+		h('section', { class: 'settings-section' }, h('h2', {}, title), ...children)
+
 	el.append(
-		h('header', {}, h('h1', {}, copy.settings)),
-		h('h2', {}, copy.clock),
-		h('label', { for: 'clock', class: 'visually-hidden' }, copy.clock),
-		clock,
-		h('h2', {}, copy.notifications),
-		pushStatus,
-		pushButton,
-		h('h2', {}, copy.devices),
-		sessions,
-		logOutOthers,
-		h('h2', {}, copy.connectAgent),
-		pairingForm(load),
-		h('h2', {}, copy.changePassword),
-		passwordForm(),
-		h('h2', {}, copy.updateApp),
-		update,
-		h('h2', {}, copy.logOut),
-		logOut,
-		del,
+		h('header', {}, h('a', { href: '/', class: 'back' }, copy.back), h('h1', {}, copy.settings)),
+		h(
+			'div',
+			{ class: 'settings-body' },
+			h(
+				'div',
+				{ class: 'settings-content' },
+				section(copy.clock, h('label', { for: 'clock', class: 'visually-hidden' }, copy.clock), clock),
+				section(copy.notifications, pushStatus, h('div', { class: 'actions' }, pushButton)),
+				section(copy.devices, sessions, h('div', { class: 'actions' }, logOutOthers)),
+				section(copy.connectAgent, pairingForm(load)),
+				section(copy.changePassword, passwordForm()),
+				section(copy.updateApp, update),
+				section(copy.account, h('div', { class: 'actions' }, logOut, del)),
+			),
+		),
 	)
 	return el
 }
@@ -154,9 +167,17 @@ function pairingForm(reload: () => void) {
 				readOnly: readOnly.checked,
 				expiresInDays: expiry.value ? Number(expiry.value) : null,
 			})
+			const upper = code.toUpperCase()
+			const copyButton = h('button', { type: 'button' }, copy.copyCode)
+			copyButton.addEventListener('click', () =>
+				navigator.clipboard?.writeText(upper).then(
+					() => toast(copy.codeCopied),
+					() => {},
+				),
+			)
 			result.replaceChildren(
-				h('p', { class: 'code' }, code.toUpperCase()),
-				h('p', {}, copy.connectAgentHelp, ' ', copy.codeExpires(when(expiresAt))),
+				h('div', { class: 'code-row' }, h('p', { class: 'code' }, upper), copyButton),
+				h('p', { class: 'meta' }, copy.connectAgentHelp, ' ', copy.codeExpires(when(expiresAt))),
 			)
 			setTimeout(reload, 10_000)
 		} catch (e) {
@@ -165,11 +186,10 @@ function pairingForm(reload: () => void) {
 	})
 	return h(
 		'div',
-		{},
-		h('label', {}, readOnly, ' ', copy.readOnlyToken),
-		h('label', { for: 'pair-exp' }, copy.tokenExpiry),
-		expiry,
-		make,
+		{ class: 'pairing-form' },
+		h('label', { class: 'checkbox' }, readOnly, h('span', {}, copy.readOnlyToken)),
+		h('div', { class: 'field' }, h('label', { for: 'pair-exp' }, copy.tokenExpiry), expiry),
+		h('div', { class: 'actions' }, make),
 		result,
 	)
 }

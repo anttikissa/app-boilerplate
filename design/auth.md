@@ -19,4 +19,4 @@ Both clients enforce the same rules as `shared/rules.ts` before submitting, and 
 - **Username:** 2 to 20 letters, digits, or underscores (`^[a-zA-Z0-9_]{2,20}$`). The web client checks username availability after a short pause while typing during account creation.
 - **Password:** 8 to 200 characters.
 
-Errors appear inline directly beneath the field rather than in modal alerts. Unfinished values do not show errors while the user is still typing; validation runs when leaving a field or on submit, and an active error clears as soon as the value becomes valid. On submit, focus moves to the first invalid field.
+Errors appear inline directly beneath the field rather than in modal alerts, and empty error slots collapse so valid forms keep even vertical spacing. Action buttons sit together in a horizontal action row below any form-level error. Unfinished values do not show errors while the user is still typing; validation runs when leaving a field or on submit, and an active error clears as soon as the value becomes valid. On submit, focus moves to the first invalid field.

@@ -82,7 +82,7 @@ export function authView() {
 		})
 		location.reload()
 	})
-	return h('main', { class: 'auth' }, title, f, toggle)
+	return h('main', { class: 'auth' }, h('div', { class: 'auth-card' }, title, f, toggle))
 }
 
 export function appView() {
@@ -133,13 +133,18 @@ export function appView() {
 		() => state.me?.username ?? '',
 		(n) => (me.textContent = n),
 	)
+	const settingsLink = h('a', { href: '/settings', class: 'settings-link' }, copy.settings)
+	bind(
+		() => state.path === '/settings',
+		(current) => {
+			if (current) settingsLink.setAttribute('aria-current', 'page')
+			else settingsLink.removeAttribute('aria-current')
+		},
+	)
 	sidebar.append(
-		h('h2', {}, copy.channels),
-		ul,
-		newChannel,
-		h('h2', {}, 'Other channels'),
-		browse,
-		h('div', { class: 'sidebar-foot' }, me, h('a', { href: '/settings' }, copy.settings)),
+		h('div', { class: 'sidebar-section' }, h('h2', {}, copy.channels), ul, newChannel),
+		h('div', { class: 'sidebar-section' }, h('h2', {}, copy.otherChannels), browse),
+		h('div', { class: 'sidebar-foot' }, me, settingsLink),
 	)
 
 	const content = h('div', { class: 'content' })
@@ -264,7 +269,14 @@ function channelView(id: string) {
 			leaveButton.hidden = !joined
 		},
 	)
-	return h('section', { class: 'channel' }, h('header', {}, title, leaveButton), scroller, joinBar, composer)
+	return h(
+		'section',
+		{ class: 'channel' },
+		h('header', {}, h('a', { href: '/', class: 'back' }, copy.back), title, leaveButton),
+		scroller,
+		joinBar,
+		composer,
+	)
 }
 
 function messageView(id: string) {
@@ -330,7 +342,7 @@ function pickReaction(m: Message) {
 			'button',
 			{
 				type: 'button',
-				class: 'reaction',
+				class: 'emoji-option',
 				'aria-label': e,
 				onclick: () => (d.close(), toggleReaction(m, e).catch((x) => toast(x.message))),
 			},
@@ -338,7 +350,12 @@ function pickReaction(m: Message) {
 		),
 	)
 	const cancel = h('button', { type: 'button', onclick: () => d.close() }, copy.cancel)
-	const d = dialog(copy.react, [h('div', { class: 'emoji-grid' }, buttons), cancel])
+	const d = dialog(
+		copy.react,
+		[h('div', { class: 'emoji-grid' }, buttons), h('div', { class: 'dialog-actions' }, cancel)],
+		undefined,
+		'dialog-compact',
+	)
 }
 
 function composerView(channelId: string) {
@@ -432,7 +449,7 @@ export async function showChangelog() {
 				{ class: 'changelog' },
 				commits.map((c) => h('li', {}, c.subject)),
 			),
-			close,
+			h('div', { class: 'dialog-actions' }, close),
 		],
 		close,
 	)

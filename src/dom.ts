@@ -109,8 +109,13 @@ document.addEventListener('keydown', (e) => {
 
 // A modal dialog. Focus goes to `focus` (the first input, or the least destructive button), else the first
 // control. The dialog removes itself when closed.
-export function dialog(title: string, content: Child[], focus?: HTMLElement) {
-	const el = h('dialog', { 'aria-labelledby': 'dialog-title' }, h('h2', { id: 'dialog-title' }, title), content)
+export function dialog(title: string, content: Child[], focus?: HTMLElement, className?: string) {
+	const el = h(
+		'dialog',
+		{ class: className, 'aria-labelledby': 'dialog-title' },
+		h('h2', { id: 'dialog-title', class: 'dialog-title' }, title),
+		content,
+	)
 	el.addEventListener('close', () => el.remove())
 	document.body.append(el)
 	el.showModal()

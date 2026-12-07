@@ -29,8 +29,21 @@ placeholder and tell the user.
   contrast ratio. A fill: at least 1.2:1 in a light theme and 1.35:1
   in a dark one (aim for 1.5:1). A border that is the only edge: at
   least 2:1 in a light theme; in a dark one 2.5:1 at 1 px or wider and
-  3:1 below 1 px. No edge is thinner than 0.5 px. Check it in every
-  state.
+  3:1 below 1 px. No edge is thinner than 0.5 px.
+- Interactive states: design and verify contrast for every state a
+  control can enter — resting, hover, active (pressed), selected or
+  current, focus-visible, and disabled — in both light and dark themes.
+  Check controls placed on tinted or elevated surfaces as well as the
+  page background so a hover or active fill never blends into its
+  container or drops text below readable contrast.
+- Spacing and containers: containers own layout rhythm through explicit
+  padding and flex or grid gap on a 4 px scale. Headings and paragraphs
+  inside UI containers carry zero outer margin so top, bottom, and side
+  insets stay balanced (above all in dialogs and sidebars). Never place
+  sibling controls or labels in an unspaced inline flow; wrap related
+  buttons in an action row and inputs in a field stack with explicit
+  gap. Collapse empty error, status, and action slots so valid screens
+  keep even rhythm without dead gaps.
 - Dark type: light text on dark looks heavier (the irradiation
   illusion), so a dark theme sets each font weight one step lighter:
   400 becomes 300.
