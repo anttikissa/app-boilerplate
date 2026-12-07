@@ -1,0 +1,4 @@
+#!/bin/sh
+# Run one maintenance command, or open the interactive command prompt.
+cd "$(dirname "$0")" || exit 1
+exec bun --no-env-file server/cli.ts "$@"
