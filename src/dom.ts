@@ -1,5 +1,5 @@
 // Plain DOM building and the reactive glue to the Solid store: elements, bindings, keyed lists, dialogs.
-import { createEffect, createRoot, getOwner, type Owner, runWithOwner } from 'solid-js'
+import { createEffect, createRoot, getOwner, onCleanup, type Owner, runWithOwner } from 'solid-js'
 
 type Child = Node | string | number | null | undefined | false | Child[]
 type Props = Record<string, unknown>
@@ -128,4 +128,57 @@ export function toast(text: string) {
 	const el = h('div', { class: 'toast', role: 'status' }, text)
 	document.body.append(el)
 	setTimeout(() => el.remove(), 4000)
+}
+
+type Editable = HTMLInputElement | HTMLTextAreaElement
+
+function isEditable(el: Element | null) {
+	return !!el?.closest('input, textarea, select, [contenteditable]')
+}
+
+// While the current reactive scope lives, a printable key or Backspace typed outside any field
+// focuses target(), so the key lands directly in it. Plain-text paste outside fields inserts at
+// the caret, and optional onUp runs on plain ArrowUp when target() is empty.
+export function typeToFocus(target: () => Editable | null | undefined, onUp?: () => boolean | void) {
+	const visible = () => {
+		const el = target()
+		return el && el.isConnected && !el.disabled && el.offsetParent !== null ? el : null
+	}
+	const onKey = (e: KeyboardEvent) => {
+		if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+		if (document.querySelector('dialog[open]')) return
+		const el = visible()
+		if (!el) return
+		const t = e.target instanceof Element ? e.target : null
+		if (t !== el && isEditable(t)) return
+		if (e.key === 'ArrowUp' && !e.shiftKey && !el.value && onUp?.()) {
+			e.preventDefault()
+			return
+		}
+		if (t === el) return
+		if (e.key === ' ' && t?.closest('button, a[href], summary')) return
+		if ([...e.key].length !== 1 && e.key !== 'Backspace') return
+		el.focus({ preventScroll: true })
+	}
+	const onPaste = (e: ClipboardEvent) => {
+		if (e.defaultPrevented || document.querySelector('dialog[open]')) return
+		const el = visible()
+		if (!el) return
+		const t = e.target instanceof Element ? e.target : null
+		if (t === el || isEditable(t)) return
+		const text = e.clipboardData?.getData('text/plain')
+		if (!text) return
+		e.preventDefault()
+		el.focus({ preventScroll: true })
+		const start = el.selectionStart ?? el.value.length
+		const end = el.selectionEnd ?? el.value.length
+		el.setRangeText(text, start, end, 'end')
+		el.dispatchEvent(new Event('input', { bubbles: true }))
+	}
+	document.addEventListener('keydown', onKey)
+	document.addEventListener('paste', onPaste)
+	onCleanup(() => {
+		document.removeEventListener('keydown', onKey)
+		document.removeEventListener('paste', onPaste)
+	})
 }

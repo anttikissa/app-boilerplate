@@ -100,6 +100,45 @@ async function page(name: string) {
 			throw new Error(`${name}: timed out waiting for ${what}`)
 		},
 		go: (path: string) => cdp('Page.navigate', { url: origin + path }, sessionId),
+		async press(key: string, text?: string) {
+			const code =
+				key === 'Backspace'
+					? 'Backspace'
+					: key === 'ArrowUp'
+						? 'ArrowUp'
+						: key === 'Escape'
+							? 'Escape'
+							: key === ' '
+								? 'Space'
+								: `Key${key.toUpperCase()}`
+			const vk =
+				key === 'Backspace'
+					? 8
+					: key === 'ArrowUp'
+						? 38
+						: key === 'Escape'
+							? 27
+							: key === ' '
+								? 32
+								: key.toUpperCase().charCodeAt(0)
+			await cdp(
+				'Input.dispatchKeyEvent',
+				{
+					type: text ? 'keyDown' : 'rawKeyDown',
+					key,
+					code,
+					windowsVirtualKeyCode: vk,
+					nativeVirtualKeyCode: vk,
+					...(text ? { text, unmodifiedText: text } : {}),
+				},
+				sessionId,
+			)
+			await cdp(
+				'Input.dispatchKeyEvent',
+				{ type: 'keyUp', key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk },
+				sessionId,
+			)
+		},
 		offline: (offline: boolean) =>
 			cdp(
 				'Network.emulateNetworkConditions',
@@ -327,6 +366,70 @@ try {
 		Math.abs(syncResult.topAfter - topBefore) <= 1,
 		`message #400 scroll stayed pinned (before=${topBefore}, after=${syncResult.topAfter})`,
 	)
+
+	// Type-to-focus: desktop auto-focus, printable typing, Backspace, paste, Up-to-edit, and dialog/button guards.
+	await alice.go(`/c/${longChannel}`)
+	await alice.until(`document.activeElement?.matches('.composer textarea')`, 'desktop auto-focus on channel open')
+	await alice.evaluate(`document.activeElement.blur()`)
+	assert.equal(await alice.evaluate(`document.activeElement?.matches('.composer textarea')`), false)
+	await alice.press('h', 'h')
+	await alice.press('i', 'i')
+	assert.equal(
+		await alice.evaluate(`document.activeElement?.matches('.composer textarea')`),
+		true,
+		'typing focuses composer',
+	)
+	assert.equal(await alice.evaluate(`document.querySelector('.composer textarea').value`), 'hi')
+	await alice.evaluate(`document.activeElement.blur()`)
+	await alice.press('Backspace')
+	assert.equal(
+		await alice.evaluate(`document.activeElement?.matches('.composer textarea')`),
+		true,
+		'Backspace focuses composer',
+	)
+	assert.equal(await alice.evaluate(`document.querySelector('.composer textarea').value`), 'h')
+	await alice.evaluate(`(() => {
+		document.activeElement.blur();
+		const dt = new DataTransfer();
+		dt.setData('text/plain', 'ello');
+		document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+	})()`)
+	assert.equal(
+		await alice.evaluate(`document.activeElement?.matches('.composer textarea')`),
+		true,
+		'paste focuses composer',
+	)
+	assert.equal(await alice.evaluate(`document.querySelector('.composer textarea').value`), 'hello')
+	// Space on a focused button stays on the button instead of typing into the composer.
+	await alice.evaluate(`document.querySelector('.header-actions button').focus()`)
+	await alice.press(' ', ' ')
+	assert.equal(
+		await alice.evaluate(`document.querySelector('dialog[open]') !== null`),
+		true,
+		'Space activates focused Rename button',
+	)
+	assert.equal(
+		await alice.evaluate(`document.querySelector('.composer textarea').value`),
+		'hello',
+		'Space on button not stolen',
+	)
+	// Typing while a modal dialog is open never leaks into the composer.
+	await alice.press('x', 'x')
+	assert.equal(
+		await alice.evaluate(`document.querySelector('.composer textarea').value`),
+		'hello',
+		'dialog blocks type-to-focus',
+	)
+	await alice.evaluate(`document.querySelector('dialog[open]')?.close()`)
+	// ArrowUp when composer is empty edits Alice's newest own message; Escape cancels.
+	await alice.evaluate(
+		`(() => { const ta = document.querySelector('.composer textarea'); ta.value = ''; ta.blur(); })()`,
+	)
+	await alice.press('ArrowUp')
+	await alice.until(`document.querySelector('.edit-input') !== null`, 'ArrowUp opens inline edit on newest own message')
+	assert.equal(await alice.evaluate(`document.querySelector('.edit-input').value`), 'Message 1000')
+	await alice.press('Escape')
+	await alice.until(`document.querySelector('.edit-input') === null`, 'Escape cancels inline edit')
 
 	assert.deepEqual(errors, [], 'browser errors')
 	console.log('Browser check passed.')

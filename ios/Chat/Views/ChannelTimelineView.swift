@@ -339,6 +339,14 @@ public struct ChannelTimelineView: View {
                     replyingTo: store.replyingTo,
                     isSending: store.isSending,
                     onCancelReply: { store.replyingTo = nil },
+                    onEditLastOwn: {
+                        guard editingMessage == nil,
+                              let lastOwn = messages.last(where: { !$0.isDeleted && $0.author.id == store.currentUser?.id })
+                        else { return false }
+                        editDraft = lastOwn.text
+                        editingMessage = lastOwn
+                        return true
+                    },
                     onSend: { text in
                         do {
                             try await store.sendMessage(text: text)

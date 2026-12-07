@@ -7,7 +7,24 @@ public struct ComposerView: View {
     let replyingTo: Message?
     let isSending: Bool
     let onCancelReply: () -> Void
+    let onEditLastOwn: (() -> Bool)?
     let onSend: (String) async -> Bool
+
+    public init(
+        channelName: String,
+        replyingTo: Message?,
+        isSending: Bool,
+        onCancelReply: @escaping () -> Void,
+        onEditLastOwn: (() -> Bool)? = nil,
+        onSend: @escaping (String) async -> Bool
+    ) {
+        self.channelName = channelName
+        self.replyingTo = replyingTo
+        self.isSending = isSending
+        self.onCancelReply = onCancelReply
+        self.onEditLastOwn = onEditLastOwn
+        self.onSend = onSend
+    }
 
     @State private var draft: String = ""
     @State private var sendError: String?
@@ -52,22 +69,7 @@ public struct ComposerView: View {
             }
 
             HStack(alignment: .bottom, spacing: 10) {
-                TextField("Message #\(channelName)", text: $draft, axis: .vertical)
-                    .accessibilityIdentifier("composer.input")
-                    .lineLimit(1...5)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(Theme.surfaceBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: Theme.cardRadius)
-                            .stroke(Theme.border, lineWidth: 1)
-                    )
-                    .onChange(of: draft) { _, _ in
-                        if sendError != nil {
-                            sendError = nil
-                        }
-                    }
+                composerField
 
                 Button {
                     Task { await submit() }
@@ -87,6 +89,34 @@ public struct ComposerView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(Theme.pageBackground)
+        }
+    }
+
+    @ViewBuilder
+    private var composerField: some View {
+        let field = TextField("Message #\(channelName)", text: $draft, axis: .vertical)
+            .accessibilityIdentifier("composer.input")
+            .lineLimit(1...5)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Theme.surfaceBackground)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.cardRadius)
+                    .stroke(Theme.border, lineWidth: 1)
+            )
+            .onChange(of: draft) { _, _ in
+                if sendError != nil {
+                    sendError = nil
+                }
+            }
+        if #available(iOS 17.0, *) {
+            field.onKeyPress(.upArrow) {
+                guard draft.isEmpty, let onEditLastOwn, onEditLastOwn() else { return .ignored }
+                return .handled
+            }
+        } else {
+            field
         }
     }
 

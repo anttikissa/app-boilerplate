@@ -121,6 +121,17 @@ component; later uses reuse it.
   the browser's own ring; a custom one is one `outline` with an
   `outline-offset`, at least 3:1 contrast against the page. Never
   remove the ring without a replacement.
+- Type-to-focus: in screens with a primary message input (such as a
+  channel composer), typing any printable character or `Backspace`
+  outside other inputs, selects, contenteditable elements, and open
+  modal dialogs (without `Ctrl`, `Cmd`, or `Alt`, and leaving `Space`
+  on focused buttons and links alone) moves focus to the active visible
+  input (`{ preventScroll: true }`) so the key lands directly in it.
+  Pasting plain text outside fields and dialogs inserts at its caret.
+  Desktop opens and joins focus the composer without scrolling; touch
+  devices (`pointer: coarse`) never auto-focus. Arrow keys stay native
+  for scrolling, except plain `ArrowUp` when the composer is empty opens
+  edit on the newest own message.
 - Dropdowns: a `<select>` styled with customizable select
   (`appearance: base-select`). Chrome and Safari support it; Firefox
   shows its own list for now, with only the text of each option. Put

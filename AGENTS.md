@@ -99,6 +99,17 @@ browser-owned shortcuts (`Cmd/Ctrl+L`, `R`, `T`, `W`); and never
 hijack editor keys in capture-phase listeners when an editable
 element is focused.
 
+In any web screen with a primary composer or message input, wire
+`typeToFocus()` from `src/dom.ts`: printable keys and `Backspace` typed
+outside editable fields and open `<dialog>` elements (without `Ctrl`,
+`Cmd`, or `Alt`, not composing, and leaving `Space` on focused buttons
+and links intact) focus the active visible input with
+`{ preventScroll: true }` so the key lands directly in it; global
+plain-text paste inserts at its caret; desktop auto-focuses the
+composer on channel open/join while touch (`pointer: coarse`) does not;
+and arrow keys stay native except plain `ArrowUp` on an empty composer
+edits the newest own message.
+
 In Swift, never parse Server-Sent Events (or any protocol where blank
 lines delimit frames) with `URLSession.AsyncBytes.lines`, because
 Foundation's `AsyncLineSequence` drops empty lines; iterate raw bytes

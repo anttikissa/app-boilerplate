@@ -5,7 +5,7 @@ import { channelNameProblem, messageProblem, passwordProblem, usernameProblem } 
 import { api } from './api'
 import { copy } from './copy'
 import { deep, getOwner, snapshot } from 'solid-js'
-import { bind, dialog, h, list, scope, toast } from './dom'
+import { bind, dialog, h, list, scope, toast, typeToFocus } from './dom'
 import { field, form } from './form'
 import {
 	buildVersion,
@@ -166,6 +166,40 @@ export function appView() {
 			if (!id) return content.append(h('p', { class: 'empty' }, copy.pickChannel))
 			if (!timelines.has(id)) scope(() => timelines.set(id, channelView(id)), owner)
 			content.append(timelines.get(id)!)
+		},
+	)
+	bind(
+		() => {
+			const id = channelId()
+			return [id, !!(id && state.channels[id]?.joined)] as const
+		},
+		([id, joined]) => {
+			if (!id || !joined || matchMedia('(pointer: coarse)').matches) return
+			queueMicrotask(() => {
+				if (document.querySelector('dialog[open]')) return
+				content.querySelector<HTMLTextAreaElement>(`#composer-${id}`)?.focus({ preventScroll: true })
+			})
+		},
+	)
+	typeToFocus(
+		() => {
+			const id = channelId()
+			if (!id || !state.channels[id]?.joined) return null
+			if (state.editing) return content.querySelector<HTMLTextAreaElement>('.edit-input')
+			return content.querySelector<HTMLTextAreaElement>(`#composer-${id}`)
+		},
+		() => {
+			const id = channelId()
+			if (!id || !state.channels[id]?.joined || state.editing) return false
+			const ids = state.timelines[id]?.ids ?? []
+			for (let i = ids.length - 1; i >= 0; i--) {
+				const m = state.messages[ids[i]]
+				if (m && !m.deletedAt && m.author.id === state.me?.id) {
+					setState((s) => void (s.editing = m.id))
+					return true
+				}
+			}
+			return false
 		},
 	)
 	const offline = h('div', { class: 'offline', role: 'status' }, copy.reconnecting)
