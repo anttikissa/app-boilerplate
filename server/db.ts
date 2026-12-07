@@ -2,10 +2,12 @@
 // A migration whose first line is `-- breaking` needs every old server stopped first.
 import { Database } from 'bun:sqlite'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tid } from '../shared/tid'
 import { config } from './config'
 import { log } from './log'
 
-if (!config.test) mkdirSync(config.data, { recursive: true })
+if (!config.test) mkdirSync(config.data, { recursive: true, mode: 0o700 })
 export const db = new Database(config.db, { create: true, strict: true })
 db.exec(`
 PRAGMA busy_timeout = 5000;
@@ -30,7 +32,15 @@ export function pending() {
 }
 
 export function migrate() {
-	for (const filename of pending()) {
+	const files = pending()
+	if (files.length && !config.test && db.query('SELECT 1 FROM migrations LIMIT 1').get()) {
+		const dir = join(config.data, 'backups')
+		mkdirSync(dir, { recursive: true, mode: 0o700 })
+		const file = join(dir, `${tid('b')}.sqlite`)
+		db.query('VACUUM INTO ?').run(file)
+		log(`saved backup ${file} before ${files[0]}`)
+	}
+	for (const filename of files) {
 		db.transaction(() => {
 			if (db.query('SELECT 1 FROM migrations WHERE filename = ?').get(filename)) return
 			db.exec(readFileSync(`${dir}/${filename}`, 'utf8'))

@@ -1,0 +1,66 @@
+// Check the built UI and public agent workflow together without production data, secrets or push delivery.
+import assert from 'node:assert/strict'
+import { config } from './config'
+import { fetch as handle } from './app'
+import { requireBuild } from './static'
+import { tid, secretId } from '../shared/tid'
+
+assert(config.prod && config.test)
+await requireBuild()
+const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: handle })
+const url = server.url
+const request = (path: string, method = 'GET', token = '', body?: unknown) =>
+	fetch(new URL(path, url), {
+		method,
+		headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+		body: body === undefined ? undefined : JSON.stringify(body),
+	})
+
+async function call<T>(path: string, method = 'GET', token = '', body?: unknown): Promise<T> {
+	const response = await request(path, method, token, body)
+	assert(response.ok, `${method} ${path}: ${response.status}`)
+	return response.json() as Promise<T>
+}
+
+try {
+	const home = await request('/')
+	assert.match(home.headers.get('link') ?? '', /<\/llms\.txt>;\s*rel="service-doc"/)
+	assert.match(await home.text(), /href=["']\/llms\.txt["']/)
+	for (const path of ['/llms.txt', '/api.md']) assert.equal((await request(path)).status, 200, path)
+	assert.equal((await request('/not-a-route')).status, 404)
+	const user = (username: string) =>
+		call<{ token: string }>('/api/users', 'POST', '', { username, password: secretId(16), label: 'Smoke check' })
+	const { token: alice } = await user(tid('u'))
+	const { token: bob } = await user(tid('u'))
+	const { id } = await call<{ id: string }>('/api/channels', 'POST', alice, { name: tid('c') })
+	const messages = `/api/channels/${id}/messages`
+	const { id: original } = await call<{ id: string }>(messages, 'POST', alice, {
+		text: 'Ready to release?',
+		nonce: tid('n', 4),
+	})
+	const { code } = await call<{ code: string }>('/api/pairing-codes', 'POST', bob, {})
+	const { token, session } = await call<{ token: string; session: { id: string } }>('/api/agent-tokens', 'POST', '', {
+		code,
+		label: 'Release helper',
+	})
+	assert.equal((await request(messages, 'GET', token)).status, 403)
+	await call(`/api/channels/${id}/members/me`, 'PUT', token)
+	const reply = { text: 'Ready.', replyTo: original, nonce: tid('n', 4) }
+	const receipt = await call<{ id: string }>(messages, 'POST', token, reply)
+	assert.equal((await call<{ id: string }>(messages, 'POST', token, reply)).id, receipt.id)
+	await call(`/api/messages/${original}/reactions/${encodeURIComponent('👍')}`, 'PUT', token)
+	const { messages: history } = await call<{ messages: import('../shared/chat').Message[] }>(messages, 'GET', alice)
+	assert.deepEqual(
+		history.map((m) => m.id),
+		[original, receipt.id],
+	)
+	assert.equal(history[1].replyTo?.id, original)
+	assert.deepEqual(history[0].reactions, [{ emoji: '👍', count: 1, mine: false }])
+	assert.equal((await request('/api/sessions', 'GET', token)).status, 403)
+	assert.equal((await request(`/api/sessions/${session.id}`, 'DELETE', bob)).status, 204)
+	assert.equal((await request(messages, 'GET', token)).status, 401)
+	assert.equal((await request(messages, 'GET', bob)).status, 200)
+	console.log('Release smoke check passed.')
+} finally {
+	await server.stop(true)
+}

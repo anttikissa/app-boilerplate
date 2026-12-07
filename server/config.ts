@@ -51,7 +51,7 @@ export const config = {
 	// Loopback only: Caddy on the same host serves prod, and dev accounts are disposable.
 	hostname: flag('hostname', '127.0.0.1'),
 	data,
-	db: test ? ':memory:' : `${data}/app.sqlite`,
+	db: test ? flag('smoke-copy', ':memory:') : `${data}/app.sqlite`,
 	logs: test ? '' : prod ? '/var/log/app-boilerplate' : `${data}/logs`,
 	// The origin people and agents use; push messages name it.
 	origin: flag('origin', prod ? 'https://app.example.com' : 'http://localhost:6810'),
