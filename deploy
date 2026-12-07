@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Run on the service host. Test a fresh checkout and its database compatibility before replacing the running release.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+case "${1:-}" in
+  --prod) envname=prod; unit=app-boilerplate; port=6800 ;;
+  '') envname=dev; unit=app-boilerplate-dev; port=6810 ;;
+  *) echo 'Usage: ./deploy [--prod]' >&2; exit 2 ;;
+esac
+root="$HOME/$unit"
+app="$root/app"; next="$root/next"; data="$root/data"; attic="$root/attic"
+origin=$(git remote get-url origin)
+[[ -f "$root/.env.$envname" ]] || { echo "Missing $root/.env.$envname" >&2; exit 1; }
+systemctl --user cat "$unit.service" >/dev/null
+mkdir -p "$attic" "$data"
+mkdir "$root/.deploying" || { echo 'A deployment is already in progress.' >&2; exit 1; }
+scratch=$(mktemp -d)
+cleanup() {
+  rm -f "$scratch"/probe.sqlite{,-wal,-shm} "$scratch/applied"
+  rmdir "$scratch" "$root/.deploying"
+}
+trap cleanup EXIT
+[[ ! -e "$next" ]] || { echo 'Inspect the existing next/ before deploying again.' >&2; exit 1; }
+git clone --branch main --single-branch "$origin" "$next"
+(
+  cd "$next"
+  bun install --frozen-lockfile
+  ./test
+  ./build --prod
+)
+db="$data/app.sqlite"
+breaking=false
+if [[ -f "$db" ]]; then
+  sqlite3 -readonly "$db" -cmd '.timeout 5000' ".backup '$scratch/probe.sqlite'"
+  sqlite3 "$scratch/probe.sqlite" 'SELECT filename FROM migrations' > "$scratch/applied"
+  for file in "$next"/db/migrations/*.sql; do
+    if ! grep -Fxq "${file##*/}" "$scratch/applied" && [[ $(head -n 1 "$file") == '-- breaking' ]]; then breaking=true; fi
+  done
+  (cd "$next"; bun --no-env-file server/db.ts --test-config --smoke-copy "$scratch/probe.sqlite"; ./test --smoke "$scratch/probe.sqlite")
+  if [[ -d "$app" && $breaking == false ]]; then
+    (cd "$app"; ./test --smoke "$scratch/probe.sqlite") || { echo 'The old release fails on the new schema. Add an expand step, or mark the migration -- breaking.' >&2; exit 1; }
+  fi
+else
+  (cd "$next"; ./test --smoke)
+fi
+[[ $envname == prod ]] || (cd "$next"; ./build)
+ln -s "$root/.env.$envname" "$next/.env.$envname"
+old=''
+if [[ -d "$app" ]]; then old="$attic/app-$(date -u +%Y%m%dT%H%M%SZ)-$(git -C "$app" rev-parse --short HEAD)"; fi
+[[ -z $old || ! -e $old ]]
+if [[ $breaking == true ]]; then systemctl --user stop "$unit.service"; fi
+(cd "$next"; bun --no-env-file server/db.ts "$@" --data "$data")
+if [[ -n $old ]]; then mv "$app" "$old"; fi
+mv "$next" "$app"
+expected=$(git -C "$app" rev-parse --short HEAD)
+healthy() {
+  for ((i=0;i<30;i++)); do
+    if curl --fail --silent --max-time 1 "http://127.0.0.1:$port/api/version" | bun -e 'const v=await Bun.stdin.json();process.exit(v.version===Bun.argv[1]?0:1)' "$expected" 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+if ! systemctl --user restart "$unit.service" || ! healthy; then
+  systemctl --user stop "$unit.service"
+  mv "$app" "$next"
+  if [[ -n $old ]]; then
+    mv "$old" "$app"
+    if [[ $breaking == false ]]; then systemctl --user start "$unit.service"; fi
+  fi
+  echo 'Release failed. The candidate is in next/. After a breaking migration, review the database backup before restarting.' >&2
+  exit 1
+fi
+# Retire only folders named by this script; never prune the data or backups.
+old_releases=("$attic"/app-????????T??????Z-*)
+for ((i=0;i<${#old_releases[@]}-5;i++)); do rm -r -- "${old_releases[i]}"; done
+printf '%s %s\n' "$unit" "$expected"

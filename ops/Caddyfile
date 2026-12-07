@@ -1,0 +1,18 @@
+app.example.com {
+	reverse_proxy 127.0.0.1:6800 {
+		lb_try_duration 30s
+	}
+	handle_errors 502 503 504 {
+		header Retry-After 1
+		header Cache-Control no-store
+		@api path /api/*
+		handle @api {
+			header Content-Type application/json
+			respond `{"error":"unavailable","message":"The app is restarting. Try again shortly."}` 503
+		}
+		handle {
+			header Content-Type "text/html; charset=utf-8"
+			respond `<!doctype html><meta charset="utf-8"><title>Restarting</title><p>The app is restarting.</p><script>setTimeout(()=>location.reload(),500)</script>` 503
+		}
+	}
+}
