@@ -1,0 +1,37 @@
+// Field rules shared by the server and the web client, so both give the same answer. Each returns a problem
+// to show under the field, or '' when the value is fine.
+export const usernameProblem = (s: string) =>
+	!s ? 'Enter a username.' : !/^[a-zA-Z0-9_]{2,20}$/.test(s) ? 'Use 2 to 20 letters, digits or underscores.' : ''
+
+export const passwordProblem = (s: string) =>
+	!s
+		? 'Enter a password.'
+		: s.length < 8
+			? 'Use at least 8 characters.'
+			: s.length > 200
+				? 'Use at most 200 characters.'
+				: ''
+
+export const channelNameProblem = (s: string) =>
+	!s
+		? 'Enter a channel name.'
+		: !/^[a-zA-Z0-9_-]{1,40}$/.test(s)
+			? 'Use up to 40 letters, digits, dashes or underscores.'
+			: ''
+
+export const messageProblem = (s: string) =>
+	!s.trim() ? 'Write a message.' : s.length > 4000 ? 'Keep messages under 4000 characters.' : ''
+
+export const labelProblem = (s: string) =>
+	!s.trim() ? 'Add a label.' : s.length > 100 ? 'Keep the label under 100 characters.' : ''
+
+// One emoji: a pictograph with optional modifiers and joins, or a flag.
+export const emojiProblem = (s: string) =>
+	/^(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:[\p{Emoji_Modifier}\u200d\ufe0f]|\p{Extended_Pictographic})*)$/u.test(
+		s,
+	) && s.length <= 32
+		? ''
+		: 'Use one emoji, URL-encoded, such as %F0%9F%91%8D for 👍.'
+
+export const nonceProblem = (s: string) =>
+	/^[A-Za-z0-9_-]{1,32}$/.test(s) ? '' : 'Send a nonce of 1 to 32 letters, digits, dashes or underscores.'

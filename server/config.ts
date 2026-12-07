@@ -1,0 +1,60 @@
+// Settings for the selected environment (dev, or prod with --prod) and its secrets from .env.dev or
+// .env.prod. Secrets never enter process.env.
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { parseEnv } from 'node:util'
+
+function flag(name: string, fallback: string) {
+	const i = Bun.argv.indexOf(`--${name}`)
+	return i > 0 ? Bun.argv[i + 1] : fallback
+}
+
+const prod = Bun.argv.includes('--prod')
+const test = Bun.argv.includes('--test-config')
+const envFile = prod ? '.env.prod' : '.env.dev'
+const keys = ['VAPID_JSON', 'APNS_P8'] as const
+const path = (name: string) => new URL(`../${name}`, import.meta.url).pathname
+const secrets: Record<string, string | undefined> = test ? {} : loadSecrets()
+
+function loadSecrets() {
+	if (!existsSync(path(envFile))) {
+		if (!prod && existsSync(path('.env.prod'))) throw new Error('Only .env.prod is here. Add --prod to use prod.')
+		throw new Error('New checkout? Copy .env.example to .env.dev.')
+	}
+	const values = parseEnv(readFileSync(path(envFile), 'utf8'))
+	const missing = keys.filter((key) => !values[key]?.trim())
+	if (missing.length) console.warn(`${envFile}: unset keys: ${missing.join(', ')}`)
+	const unknown = Object.keys(values).filter((key) => !keys.some((known) => key === known))
+	if (unknown.length) console.warn(`${envFile}: unknown keys (typo?): ${unknown.join(', ')}`)
+	return values
+}
+
+export function optionalSecret(key: (typeof keys)[number]) {
+	return secrets[key]?.trim() || undefined
+}
+
+export function secret(key: (typeof keys)[number]) {
+	const value = optionalSecret(key)
+	if (!value) throw new Error(`${key} is not set in ${envFile}`)
+	return value
+}
+
+// Prod keeps data beside the deploy's app/ folder, which each deploy replaces; dev keeps it in the checkout.
+const data = flag('data', prod ? `${homedir()}/app-boilerplate/data` : 'data')
+
+export const config = {
+	prod,
+	test,
+	name: 'app-boilerplate',
+	dist: path(prod ? 'dist-prod' : 'dist-dev'),
+	port: Number(flag('port', prod ? '6800' : '6810')),
+	// Loopback only: Caddy on the same host serves prod, and dev accounts are disposable.
+	hostname: flag('hostname', '127.0.0.1'),
+	data,
+	db: test ? ':memory:' : `${data}/app.sqlite`,
+	logs: test ? '' : prod ? '/var/log/app-boilerplate' : `${data}/logs`,
+	// The origin people and agents use; push messages name it.
+	origin: flag('origin', prod ? 'https://app.example.com' : 'http://localhost:6810'),
+	// APNs: the key id and team of APNS_P8, and the iOS app's bundle id. Empty turns APNs off.
+	apns: { keyId: '', team: '', topic: '' },
+}

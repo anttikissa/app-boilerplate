@@ -1,0 +1,5 @@
+# Only server/config.ts loads app secrets.
+env = false
+
+[test]
+preload = ["./server/test-preload.ts"]

@@ -1,0 +1,121 @@
+// The change log and live updates: every write records a change; catch-up (GET /api/changes) and
+// server-sent event streams (GET /api/events) read it with the reader's permissions.
+import type { Change } from '../shared/chat'
+import { channel, message } from './chat'
+import { db } from './db'
+
+type Row = { seq: number; type: Change['type']; item_id: string; channel_id: string | null; user_id: string | null }
+
+export function record(type: Change['type'], itemId: string, channelId: string | null, userId: string | null = null) {
+	db.query('INSERT INTO changes (type, item_id, channel_id, user_id) VALUES (?, ?, ?, ?)').run(
+		type,
+		itemId,
+		channelId,
+		userId,
+	)
+	queueMicrotask(wake)
+}
+
+export const lastSeq = () =>
+	db.query<{ seq: number }, []>('SELECT coalesce(max(seq), 0) AS seq FROM changes').get()!.seq
+
+// Channel changes reach everyone, member changes only the member, message changes the channel's members.
+const visible = db.query<Row, [number, string, number]>(
+	`SELECT seq, type, item_id, channel_id, user_id FROM changes WHERE seq > ?1 AND (type = 'channel'
+	OR (type = 'member' AND user_id = ?2)
+	OR (type = 'message' AND channel_id IN (SELECT channel_id FROM members WHERE user_id = ?2)))
+	ORDER BY seq LIMIT ?3`,
+)
+
+// The changes after `since` that the viewer may see, each with the item as it is now. `seq` is the
+// cursor for the next call; `more` says another call has more.
+export function changes(since: number, viewer: string, limit = 500) {
+	return db.transaction(() => {
+		const end = lastSeq()
+		const rows = visible.all(since, viewer, limit)
+		const more = rows.length === limit
+		const out: Change[] = []
+		for (const r of rows) {
+			if (r.type === 'message') out.push({ seq: r.seq, type: 'message', message: message(r.item_id, viewer) })
+			else if (r.type === 'member')
+				out.push({ seq: r.seq, type: 'member', channel: channel(r.item_id, viewer), userId: r.user_id! })
+			else out.push({ seq: r.seq, type: 'channel', channel: channel(r.item_id, viewer) })
+		}
+		return { changes: out, seq: more ? rows.at(-1)!.seq : end, more }
+	})()
+}
+
+type Stream = {
+	user: string
+	session: string
+	cursor: number
+	expiresAt: number | null
+	encode(v: unknown): string
+	send(text: string): void
+	close(): void
+}
+const streams = new Set<Stream>()
+
+function wake() {
+	for (const s of streams) pump(s)
+}
+
+function pump(s: Stream) {
+	if (s.expiresAt && s.expiresAt <= Date.now()) return s.close()
+	for (;;) {
+		const page = changes(s.cursor, s.user)
+		for (const c of page.changes) s.send(`id: ${c.seq}\ndata: ${s.encode(c)}\n\n`)
+		s.cursor = page.seq
+		if (!page.more) return
+	}
+}
+
+// An event stream: first a hello with the server version and the newest seq, then every visible change
+// after `since` (or after now), each with its seq as the event id. It ends when its session expires or is revoked.
+export function stream(
+	user: string,
+	session: string,
+	expiresAt: number | null,
+	since: number | null,
+	version: string,
+	encode: (v: unknown) => string,
+) {
+	let s: Stream
+	return new ReadableStream<string>({
+		start(controller) {
+			s = {
+				user,
+				session,
+				cursor: since ?? lastSeq(),
+				expiresAt,
+				encode,
+				send: (text) => controller.enqueue(text),
+				close: () => {
+					streams.delete(s)
+					controller.close()
+				},
+			}
+			controller.enqueue(`retry: 2000\nevent: hello\ndata: ${encode({ version, seq: lastSeq() })}\n\n`)
+			streams.add(s)
+			pump(s)
+			if (expiresAt) setTimeout(() => streams.has(s) && s.close(), Math.max(0, expiresAt - Date.now()))
+		},
+		cancel() {
+			streams.delete(s)
+		},
+	})
+}
+
+// Ends the streams of some sessions, after they are revoked.
+export function closeSessions(ids: string[]) {
+	for (const s of streams) if (ids.includes(s.session)) s.close()
+}
+
+export function closeAll() {
+	for (const s of streams) s.close()
+}
+
+// Proxies drop a silent connection; a comment line every 20 s keeps it open.
+setInterval(() => {
+	for (const s of streams) s.send(': ping\n\n')
+}, 20_000).unref()

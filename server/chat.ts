@@ -1,0 +1,181 @@
+// The example app: channels, membership, messages, replies and reactions. Every write adds to the change log.
+import type { Channel, Message } from '../shared/chat'
+import { tid } from '../shared/tid'
+import { iso } from './auth'
+import { db } from './db'
+import { fail } from './http'
+import { record } from './sync'
+
+type ChannelRow = { id: string; name: string; created_at: number; member_count: number; joined: number }
+
+const channelSql = `SELECT c.id, c.name, c.created_at,
+	(SELECT count(*) FROM members WHERE channel_id = c.id) AS member_count,
+	EXISTS (SELECT 1 FROM members WHERE channel_id = c.id AND user_id = ?1) AS joined
+	FROM channels c`
+
+const toChannel = (c: ChannelRow): Channel => ({
+	id: c.id,
+	name: c.name,
+	createdAt: iso(c.created_at),
+	memberCount: c.member_count,
+	joined: !!c.joined,
+})
+
+export function channel(id: string, viewer: string) {
+	const row = db.query<ChannelRow, [string, string]>(`${channelSql} WHERE c.id = ?2`).get(viewer, id)
+	if (!row) fail(404, 'channel_not_found', 'No channel has this id. List channels with GET /api/channels.')
+	return toChannel(row)
+}
+
+// Every channel, by name; q keeps those whose name contains it.
+export function channels(viewer: string, q = '') {
+	return db
+		.query<ChannelRow, [string, string]>(`${channelSql} WHERE instr(lower(c.name), lower(?2)) ORDER BY c.name`)
+		.all(viewer, q)
+		.map(toChannel)
+}
+
+export function createChannel(viewer: string, name: string) {
+	if (db.query('SELECT 1 FROM channels WHERE name = ?').get(name))
+		fail(409, 'taken', 'A channel has this name. Join it, or pick another name.', { field: 'name' })
+	const id = tid('c')
+	db.transaction(() => {
+		db.query('INSERT INTO channels (id, name, created_at) VALUES (?, ?, ?)').run(id, name, Date.now())
+		db.query('INSERT INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)').run(id, viewer, Date.now())
+		record('channel', id, id)
+		record('member', id, id, viewer)
+	})()
+	return channel(id, viewer)
+}
+
+export function join(id: string, viewer: string) {
+	channel(id, viewer)
+	db.transaction(() => {
+		const added = db
+			.query('INSERT OR IGNORE INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)')
+			.run(id, viewer, Date.now())
+		if (!added.changes) return
+		record('channel', id, id)
+		record('member', id, id, viewer)
+	})()
+	return channel(id, viewer)
+}
+
+export function leave(id: string, viewer: string) {
+	channel(id, viewer)
+	db.transaction(() => {
+		if (!db.query('DELETE FROM members WHERE channel_id = ? AND user_id = ?').run(id, viewer).changes) return
+		record('channel', id, id)
+		record('member', id, id, viewer)
+	})()
+	return channel(id, viewer)
+}
+
+export function requireMember(channelId: string, viewer: string) {
+	const c = channel(channelId, viewer)
+	if (!c.joined) fail(403, 'not_member', 'Join this channel first: PUT /api/channels/<id>/members/me.')
+	return c
+}
+
+type MessageRow = {
+	id: string
+	channel_id: string
+	user_id: string
+	username: string
+	text: string
+	created_at: number
+	reply_id: string | null
+	reply_user_id: string | null
+	reply_username: string | null
+	reply_text: string | null
+}
+
+const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, m.text, m.created_at,
+	r.id AS reply_id, r.user_id AS reply_user_id, ru.username AS reply_username, r.text AS reply_text
+	FROM messages m JOIN users u ON u.id = m.user_id
+	LEFT JOIN messages r ON r.id = m.reply_to LEFT JOIN users ru ON ru.id = r.user_id`
+
+const excerpt = (text: string) => (text.length > 100 ? text.slice(0, 99).trimEnd() + '…' : text)
+
+function toMessages(rows: MessageRow[], viewer: string): Message[] {
+	const reactions = db.query<{ emoji: string; count: number; mine: number }, [string, string]>(
+		`SELECT emoji, count(*) AS count, max(user_id = ?2) AS mine FROM reactions WHERE message_id = ?1
+		GROUP BY emoji ORDER BY min(created_at)`,
+	)
+	return rows.map((m) => ({
+		id: m.id,
+		channelId: m.channel_id,
+		author: { id: m.user_id, username: m.username },
+		text: m.text,
+		createdAt: iso(m.created_at),
+		replyTo: m.reply_id
+			? {
+					id: m.reply_id,
+					author: { id: m.reply_user_id!, username: m.reply_username! },
+					excerpt: excerpt(m.reply_text!),
+				}
+			: null,
+		reactions: reactions.all(m.id, viewer).map((r) => ({ emoji: r.emoji, count: r.count, mine: !!r.mine })),
+	}))
+}
+
+// A message the viewer may read: they are a member of its channel.
+export function message(id: string, viewer: string) {
+	const row = db.query<MessageRow, [string]>(`${messageSql} WHERE m.id = ?`).get(id)
+	if (!row) fail(404, 'message_not_found', 'No message has this id.')
+	requireMember(row.channel_id, viewer)
+	return toMessages([row], viewer)[0]
+}
+
+// A page of history, oldest first, before the message `before` (or the newest). `before` in the answer
+// fetches the next older page; null means this page reaches the first message.
+export function history(channelId: string, viewer: string, before: string | null, limit: number) {
+	requireMember(channelId, viewer)
+	const rows = db
+		.query<MessageRow, [string, string, number]>(
+			`${messageSql} WHERE m.channel_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`,
+		)
+		.all(channelId, before ?? '~', limit + 1)
+	const more = rows.length > limit
+	const page = rows.slice(0, limit).reverse()
+	return { messages: toMessages(page, viewer), before: more ? page[0].id : null }
+}
+
+// Posts a message once per (author, nonce): a retry with the same nonce returns the first message.
+export function post(channelId: string, viewer: string, text: string, replyTo: string | null, nonce: string) {
+	const existing = db
+		.query<{ id: string }, [string, string]>('SELECT id FROM messages WHERE user_id = ? AND nonce = ?')
+		.get(viewer, nonce)
+	if (existing) return { message: message(existing.id, viewer), created: false }
+	requireMember(channelId, viewer)
+	if (replyTo) {
+		const original = db
+			.query<{ channel_id: string }, [string]>('SELECT channel_id FROM messages WHERE id = ?')
+			.get(replyTo)
+		if (original?.channel_id !== channelId)
+			fail(422, 'invalid', 'replyTo must be the id of a message in the same channel.', { field: 'replyTo' })
+	}
+	const id = tid('m')
+	db.transaction(() => {
+		db.query(
+			'INSERT INTO messages (id, channel_id, user_id, text, reply_to, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+		).run(id, channelId, viewer, text, replyTo, nonce, Date.now())
+		record('message', id, channelId)
+	})()
+	return { message: message(id, viewer), created: true }
+}
+
+export function react(messageId: string, viewer: string, emoji: string, on: boolean) {
+	const m = message(messageId, viewer)
+	db.transaction(() => {
+		const changed = on
+			? db
+					.query('INSERT OR IGNORE INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)')
+					.run(messageId, viewer, emoji, Date.now())
+			: db
+					.query('DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?')
+					.run(messageId, viewer, emoji)
+		if (changed.changes) record('message', messageId, m.channelId)
+	})()
+	return message(messageId, viewer)
+}

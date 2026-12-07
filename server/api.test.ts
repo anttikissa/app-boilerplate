@@ -1,0 +1,260 @@
+// The API contract and its trust boundaries: membership, agent tokens, idempotent writes and sync visibility.
+import { describe, expect, setSystemTime, test } from 'bun:test'
+import { parse } from '../shared/ason'
+import type { Change, Channel, Message } from '../shared/chat'
+import { fetch } from './app'
+type Json = any
+
+// Each signup comes from its own address, so the per-address limits never trip.
+let ips = 0
+const ip = () => ({ 'x-forwarded-for': `10.0.0.${++ips}` })
+
+async function call(
+	method: string,
+	path: string,
+	token?: string,
+	body?: unknown,
+	headers: Record<string, string> = {},
+) {
+	const res = await fetch(
+		new Request(`http://localhost${path}`, {
+			method,
+			headers: {
+				...(token ? { authorization: `Bearer ${token}` } : {}),
+				'content-type': 'application/json',
+				...headers,
+			},
+			body: body === undefined ? undefined : JSON.stringify(body),
+		}),
+	)
+	const text = await res.text()
+	return { status: res.status, headers: res.headers, body: text ? (JSON.parse(text) as Json) : null }
+}
+
+let n = 0
+async function account() {
+	const username = `user${++n}`
+	const res = await call('POST', '/api/users', undefined, { username, password: 'password1', label: 'test' }, ip())
+	expect(res.status).toBe(201)
+	return { ...res.body.user, token: res.body.token as string }
+}
+
+async function pair(owner: string, options = {}) {
+	const { body } = await call('POST', '/api/pairing-codes', owner, options)
+	const res = await call(
+		'POST',
+		'/api/agent-tokens',
+		undefined,
+		{ code: body.code.toUpperCase(), label: 'agent' },
+		ip(),
+	)
+	expect(res.status).toBe(201)
+	return res.body.token as string
+}
+
+describe('membership boundary', () => {
+	test('a non-member cannot read or post, and can after joining', async () => {
+		const alice = await account()
+		const bob = await account()
+		const channel: Channel = (await call('POST', '/api/channels', alice.token, { name: 'boundary' })).body
+		expect(channel.joined).toBe(true)
+		const posted = await call('POST', `/api/channels/${channel.id}/messages`, alice.token, { text: 'hi', nonce: 'a1' })
+		expect(posted.status).toBe(201)
+
+		for (const [method, path, body] of [
+			['GET', `/api/channels/${channel.id}/messages`],
+			['GET', `/api/messages/${posted.body.id}`],
+			['POST', `/api/channels/${channel.id}/messages`, { text: 'no', nonce: 'b1' }],
+			['PUT', `/api/messages/${posted.body.id}/reactions/${encodeURIComponent('👍')}`],
+		] as const) {
+			const res = await call(method, path, bob.token, body)
+			expect(res.status).toBe(403)
+			expect(res.body.error).toBe('not_member')
+		}
+		const before = (await call('GET', '/api/changes?since=0', bob.token)).body.changes as Change[]
+		expect(before.some((c) => c.type === 'message')).toBe(false)
+
+		expect((await call('PUT', `/api/channels/${channel.id}/members/me`, bob.token)).body.joined).toBe(true)
+		const history = (await call('GET', `/api/channels/${channel.id}/messages`, bob.token)).body
+		expect(history.messages.map((m: Message) => m.text)).toEqual(['hi'])
+		expect(history.before).toBe(null)
+	})
+
+	test('requests without a valid login get 401', async () => {
+		expect((await call('GET', '/api/channels')).status).toBe(401)
+		expect((await call('GET', '/api/channels', 'nope')).body.error).toBe('invalid_token')
+	})
+})
+
+describe('writes', () => {
+	test('a retried post with the same nonce returns the first message', async () => {
+		const alice = await account()
+		const c: Channel = (await call('POST', '/api/channels', alice.token, { name: 'retries' })).body
+		const first = await call('POST', `/api/channels/${c.id}/messages`, alice.token, { text: 'once', nonce: 'n1' })
+		const again = await call('POST', `/api/channels/${c.id}/messages`, alice.token, { text: 'once', nonce: 'n1' })
+		expect(first.status).toBe(201)
+		expect(again.status).toBe(200)
+		expect(again.body.id).toBe(first.body.id)
+		const reply = await call('POST', `/api/channels/${c.id}/messages`, alice.token, {
+			text: 'reply',
+			nonce: 'n2',
+			replyTo: first.body.id,
+		})
+		expect(reply.body.replyTo).toEqual({
+			id: first.body.id,
+			author: { id: alice.id, username: alice.username },
+			excerpt: 'once',
+		})
+	})
+
+	test('reactions are idempotent and count per user', async () => {
+		const alice = await account()
+		const bob = await account()
+		const c: Channel = (await call('POST', '/api/channels', alice.token, { name: 'reactions' })).body
+		await call('PUT', `/api/channels/${c.id}/members/me`, bob.token)
+		const m = (await call('POST', `/api/channels/${c.id}/messages`, alice.token, { text: 'x', nonce: 'r1' })).body
+		const path = `/api/messages/${m.id}/reactions/${encodeURIComponent('👍')}`
+		await call('PUT', path, alice.token)
+		await call('PUT', path, alice.token)
+		const both = (await call('PUT', path, bob.token)).body
+		expect(both.reactions).toEqual([{ emoji: '👍', count: 2, mine: true }])
+		const after = (await call('DELETE', path, bob.token)).body
+		expect(after.reactions).toEqual([{ emoji: '👍', count: 1, mine: false }])
+		expect((await call('PUT', `/api/messages/${m.id}/reactions/x`, bob.token)).status).toBe(422)
+	})
+})
+
+describe('agent tokens', () => {
+	test('an agent token works for chat but not account management, and stops when revoked', async () => {
+		const alice = await account()
+		const agent = await pair(alice.token)
+		expect((await call('GET', '/api/me', agent)).body.session.kind).toBe('agent')
+		expect((await call('POST', '/api/channels', agent, { name: 'agentmade' })).status).toBe(201)
+		for (const [method, path, body] of [
+			['GET', '/api/sessions'],
+			['DELETE', '/api/sessions'],
+			['PUT', '/api/me/password', { current: 'password1', password: 'password2' }],
+			['DELETE', '/api/me', { password: 'password1' }],
+			['POST', '/api/pairing-codes', {}],
+		] as const) {
+			const res = await call(method, path, agent, body)
+			expect(res.status).toBe(403)
+			expect(res.body.error).toBe('agent_forbidden')
+		}
+		const listed = (await call('GET', '/api/sessions', alice.token)).body.sessions
+		const id = listed.find((s: { kind: string }) => s.kind === 'agent').id
+		expect((await call('DELETE', `/api/sessions/${id}`, alice.token)).status).toBe(204)
+		expect((await call('GET', '/api/channels', agent)).status).toBe(401)
+		expect((await call('GET', '/api/channels', alice.token)).status).toBe(200)
+	})
+
+	test('a pairing code works once', async () => {
+		const alice = await account()
+		const { body } = await call('POST', '/api/pairing-codes', alice.token, {})
+		expect(body.code).toMatch(/^[0-9a-z]{4}$/)
+		expect((await call('POST', '/api/agent-tokens', undefined, { code: body.code, label: 'a' })).status).toBe(201)
+		expect((await call('POST', '/api/agent-tokens', undefined, { code: body.code, label: 'a' })).status).toBe(401)
+	})
+
+	test('a read-only token cannot write', async () => {
+		const alice = await account()
+		const agent = await pair(alice.token, { readOnly: true })
+		expect((await call('GET', '/api/channels', agent)).status).toBe(200)
+		expect((await call('POST', '/api/channels', agent, { name: 'readonly' })).body.error).toBe('read_only')
+	})
+
+	test('an expired token gets 401, and its open event stream ends', async () => {
+		const alice = await account()
+		const agent = await pair(alice.token, { expiresInDays: 1 })
+		const res = await fetch(
+			new Request('http://localhost/api/events', { headers: { authorization: `Bearer ${agent}` } }),
+		)
+		const reader = res.body!.getReader()
+		await reader.read()
+		setSystemTime(new Date(Date.now() + 2 * 86_400_000))
+		try {
+			expect((await call('GET', '/api/channels', agent)).body.error).toBe('token_expired')
+			// The stream checks expiry before it sends the next change.
+			await call('POST', '/api/channels', alice.token, { name: 'afterexpiry' })
+			let done = false
+			for (let i = 0; i < 5 && !done; i++) done = (await reader.read()).done
+			expect(done).toBe(true)
+		} finally {
+			setSystemTime()
+		}
+	})
+})
+
+describe('sync', () => {
+	test('a member change reaches only its member; others see the channel change', async () => {
+		const alice = await account()
+		const bob = await account()
+		const since = (await call('GET', '/api/version')).body.seq
+		const c: Channel = (await call('POST', '/api/channels', alice.token, { name: 'visibility' })).body
+		const forAlice = (await call('GET', `/api/changes?since=${since}`, alice.token)).body
+		const forBob = (await call('GET', `/api/changes?since=${since}`, bob.token)).body
+		const types = (changes: Change[]) =>
+			changes.filter((x) => x.type !== 'channel' || x.channel.id === c.id).map((x) => x.type)
+		expect(types(forAlice.changes)).toContain('member')
+		expect(types(forBob.changes)).not.toContain('member')
+		expect(forBob.changes.find((x: Change) => x.type === 'channel' && x.channel.id === c.id).channel.joined).toBe(false)
+		expect(forBob.seq).toBe(forAlice.seq)
+		expect(forAlice.more).toBe(false)
+	})
+
+	test('an event stream resumes after Last-Event-ID and speaks ASON on request', async () => {
+		const alice = await account()
+		const c: Channel = (await call('POST', '/api/channels', alice.token, { name: 'stream' })).body
+		const since = (await call('GET', '/api/version')).body.seq
+		await call('POST', `/api/channels/${c.id}/messages`, alice.token, { text: 'missed', nonce: 's1' })
+		const res = await fetch(
+			new Request('http://localhost/api/events', {
+				headers: { authorization: `Bearer ${alice.token}`, 'last-event-id': String(since), accept: 'application/ason' },
+			}),
+		)
+		const reader = res.body!.getReader()
+		let text = ''
+		while (!text.includes('missed')) text += (await reader.read()).value
+		await reader.cancel()
+		const [hello, event] = text.split('\n\n')
+		expect(hello).toContain('event: hello')
+		const data = parse(/^data: (.*)$/m.exec(event)![1]) as Json
+		expect(data.type).toBe('message')
+		expect(data.message.text).toBe('missed')
+		expect(Number(/^id: (\d+)$/m.exec(event)![1])).toBe(data.seq)
+	})
+})
+
+describe('wire format', () => {
+	test('errors share one shape; ASON bodies are read and written', async () => {
+		const res = await call('GET', '/api/nope')
+		expect(res.status).toBe(404)
+		expect(Object.keys(res.body)).toEqual(['error', 'message'])
+		const ason = await fetch(
+			new Request('http://localhost/api/users', {
+				method: 'POST',
+				headers: { 'content-type': 'application/ason', accept: 'application/ason', ...ip() },
+				body: "{ username: 'asonuser', password: 'password1', label: 'ason' }",
+			}),
+		)
+		expect(ason.status).toBe(201)
+		expect(ason.headers.get('content-type')).toContain('application/ason')
+		expect((parse(await ason.text()) as Json).user.username).toBe('asonuser')
+	})
+
+	test('a cookie write from another site is refused', async () => {
+		const res = await fetch(
+			new Request('http://localhost/api/users', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', ...ip() },
+				body: JSON.stringify({ username: 'cookieuser', password: 'password1', label: 'web', cookie: true }),
+			}),
+		)
+		const cookie = res.headers.get('set-cookie')!.split(';')[0]
+		expect((await res.json()).token).toBeUndefined()
+		const write = (origin: string) =>
+			call('POST', '/api/channels', undefined, { name: `c${origin.length}` }, { cookie, origin })
+		expect((await write('http://evil.example.com')).status).toBe(403)
+		expect((await write('http://localhost')).status).toBe(201)
+	})
+})
