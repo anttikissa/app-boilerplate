@@ -1,11 +1,16 @@
 // Entry point of the web client: registers the service worker, then shows the app or the login screen.
+import { copy } from './copy'
 import { append, scope } from './dom'
 import { start } from './state'
 import { appView, authView } from './views'
 
 declare const BUILD_DEV: boolean
 
-if (BUILD_DEV) document.querySelector('meta[name=theme-color]')!.setAttribute('content', '#f3821d')
+if (BUILD_DEV) {
+	document.querySelector('meta[name=theme-color]')!.setAttribute('content', '#f3821d')
+	document.documentElement.classList.add('dev')
+	document.title = `${copy.dev} - ${document.title}`
+}
 navigator.serviceWorker?.register('/sw.js')
 const signedIn = await start()
 document.getElementById('loading')?.remove()

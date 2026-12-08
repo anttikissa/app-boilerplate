@@ -1,6 +1,7 @@
 // Every string the web client shows, in one place, so the prose owner can revise it without reading views.
 export const copy = {
 	appName: 'Hello',
+	dev: 'Dev',
 	logIn: 'Log in',
 	signUp: 'Create account',
 	username: 'Username',

@@ -26,6 +26,8 @@ import {
 } from './state'
 import { settingsView } from './settings'
 
+declare const BUILD_DEV: boolean
+
 // A label that tells this browser apart in Settings, such as "Home screen web app on iPhone".
 export function deviceLabel() {
 	const ua = navigator.userAgent
@@ -149,7 +151,12 @@ export function appView() {
 		},
 	)
 	sidebar.append(
-		h('div', { class: 'sidebar-head' }, h('span', { class: 'brand' }, copy.appName)),
+		h(
+			'div',
+			{ class: 'sidebar-head' },
+			h('span', { class: 'brand' }, copy.appName),
+			BUILD_DEV && h('span', { class: 'dev-pill' }, copy.dev),
+		),
 		h(
 			'div',
 			{ class: 'sidebar-body' },

@@ -12,6 +12,8 @@ obvious.
   cookie paths and the service worker scope break.
 - One flag, `--prod`, for every command; without it everything runs
   as dev.
+- Dev builds must not pass for production at a glance. They keep the
+  production theme and add orange markers; `STYLE.md` lists them.
 - Data and secrets live in the home folder, or on a mounted disk when
   large; never in `/var/lib`.
 - Configuration for every environment is in the committed

@@ -24,8 +24,11 @@ placeholder and tell the user.
 
 ## Dev environment
 
-- The dev site is marked with orange: the orange-and-black dev icon and
-  the theme color, oklch(0.72 0.17 55) (`#f3821d`).
+- The dev site is marked with orange, oklch(0.72 0.17 55) (`#f3821d`):
+  the orange-and-black dev icon, the theme color, an orange DEV pill
+  beside the app name and a 3 px orange stripe down the left edge of
+  the window. The tab title starts with "Dev - ", and the installed web
+  app is named "Hello Dev". Everything else matches production.
 
 ## Look
 

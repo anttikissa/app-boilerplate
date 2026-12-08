@@ -19,7 +19,12 @@ async function build() {
 	const tmp = `${out}.tmp`
 	rmSync(tmp, { recursive: true, force: true })
 	cpSync(`${root}public`, tmp, { recursive: true })
-	if (!prod) for (const s of [32, 180, 192, 512]) cpSync(`${root}public/icon-dev-${s}.png`, `${tmp}/icon-${s}.png`)
+	if (!prod) {
+		for (const s of [32, 180, 192, 512]) cpSync(`${root}public/icon-dev-${s}.png`, `${tmp}/icon-${s}.png`)
+		const manifest = await Bun.file(`${tmp}/manifest.webmanifest`).json()
+		manifest.name = manifest.short_name = `${manifest.name} Dev`
+		await Bun.write(`${tmp}/manifest.webmanifest`, JSON.stringify(manifest, null, '\t'))
+	}
 	const define = { BUILD_VERSION: JSON.stringify(version), BUILD_DEV: String(!prod) }
 	const page = await Bun.build({
 		entrypoints: [`${root}src/index.html`],
