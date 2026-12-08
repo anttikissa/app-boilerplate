@@ -70,8 +70,9 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
 - **Web and iOS shells:** `src/main.ts`, `src/dom.ts`, `src/api.ts`,
   `src/attach.ts` (file uploads with photo shrinking), `src/viewer.ts`
   (full-screen image viewer), `src/tooltip.ts` (hover, focus, and tap
-  tooltip), `src/form.ts`, `src/settings.ts`, `src/sw.ts`, and
-  `src/index.html`;
+  tooltip), `src/emoji-picker.ts` (popover emoji picker with
+  `public/emoji.txt`), `src/form.ts`, `src/settings.ts`, `src/sw.ts`,
+  and `src/index.html`;
   `ios/Chat/Core/ASON.swift`, `Crockford.swift`, `KeychainStore.swift`,
   and `TimeFormatting.swift`; and `ios/Chat/Views/AuthView.swift`,
   `SettingsView.swift`, and `RootView.swift`.

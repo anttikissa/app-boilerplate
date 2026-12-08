@@ -3,7 +3,6 @@
 import { type Attachment, type Message, nameOf, systemText } from '../shared/chat'
 import {
 	channelNameProblem,
-	emojiProblem,
 	messageProblem,
 	passwordProblem,
 	statusTextProblem,
@@ -16,6 +15,7 @@ import { deep, getOwner, snapshot } from 'solid-js'
 import { bind, dialog, h, list, scope, toast, typeToFocus } from './dom'
 import { field, form } from './form'
 import { mentionNodes, mentionSuggest } from './mentions'
+import { pickEmoji } from './emoji-picker'
 import { tooltip } from './tooltip'
 import {
 	buildVersion,
@@ -299,10 +299,17 @@ function clearAt(choice: string) {
 
 function openStatus() {
 	const current = shownStatus(state.me?.status)
-	const emoji = field(
-		copy.statusEmoji,
-		{ name: 'emoji', value: current?.emoji ?? '', placeholder: '💬', autocomplete: 'off', class: 'emoji-input' },
-		(v) => (v && emojiProblem(v) ? copy.oneEmoji : ''),
+	let emoji = current?.emoji ?? ''
+	const emojiButton: HTMLButtonElement = h(
+		'button',
+		{
+			type: 'button',
+			class: 'emoji-choose',
+			'aria-label': copy.chooseEmoji,
+			title: copy.chooseEmoji,
+			onclick: () => pickEmoji(emojiButton, (e) => (emojiButton.textContent = emoji = e)),
+		},
+		emoji || '💬',
 	)
 	const text = field(
 		copy.status,
@@ -330,13 +337,14 @@ function openStatus() {
 			},
 			copy.clearStatus,
 		)
+	text.el.insertBefore(h('div', { class: 'status-row' }, emojiButton, text.input), text.el.lastChild)
 	const f = form(
-		[emoji, text],
+		[text],
 		h('button', { type: 'submit', class: 'primary' }, copy.save),
 		async () => {
 			await setStatus(
 				text.value(),
-				emoji.value().trim(),
+				emoji,
 				until.value === 'keep' ? current!.expiresAt : clearAt(until.value),
 			)
 			d.close()
@@ -348,7 +356,7 @@ function openStatus() {
 		h('div', { class: 'field' }, h('label', { for: 'status-until' }, copy.clearAfter), until),
 		f.querySelector('.form-error'),
 	)
-	const d = dialog(copy.setStatus, [f], current ? text.input : emoji.input)
+	const d = dialog(copy.setStatus, [f], text.input)
 }
 
 function openRenameChannel(id: string) {

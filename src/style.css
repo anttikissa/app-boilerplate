@@ -704,8 +704,89 @@ main {
 	pointer-events: none;
 	box-shadow: var(--bar-shadow);
 }
-.emoji-input {
-	width: 4.5em;
+.status-row {
+	display: flex;
+	gap: 8px;
+}
+.status-row input {
+	flex: 1;
+	min-width: 0;
+}
+.emoji-choose {
+	flex: none;
+	width: 44px;
+	padding: 0;
+	font-size: 1.25rem;
+}
+.emoji-picker {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	width: min(344px, calc(100vw - 16px));
+	padding: 0;
+	border: 1px solid var(--divider);
+	border-radius: var(--radius-bar);
+	background-color: var(--bg);
+	color: var(--fg);
+	box-shadow: var(--bar-shadow);
+}
+.emoji-picker:popover-open {
+	display: flex;
+	flex-direction: column;
+}
+.emoji-picker input {
+	margin: 10px;
+}
+.emoji-grid {
+	position: relative;
+	height: 264px;
+	overflow-y: auto;
+	padding: 0 6px 8px;
+}
+.emoji-grid h4 {
+	position: sticky;
+	top: 0;
+	margin: 0;
+	padding: 6px 6px 4px;
+	background-color: var(--bg);
+	color: var(--muted);
+	font-size: 0.75rem;
+	font-weight: var(--fw-semibold);
+}
+.emoji-cells {
+	display: grid;
+	grid-template-columns: repeat(8, 1fr);
+}
+.emoji-cells button,
+.emoji-tabs button {
+	min-height: 0;
+	height: 38px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	font-size: 1.375rem;
+	line-height: 1;
+}
+.emoji-cells button:hover:not(:disabled),
+.emoji-tabs button:hover:not(:disabled) {
+	background-color: var(--surface);
+}
+.emoji-tabs {
+	display: flex;
+	padding: 4px;
+	border-top: 1px solid var(--divider);
+}
+.emoji-tabs button {
+	flex: 1;
+	height: 32px;
+	font-size: 1.0625rem;
+}
+.emoji-empty {
+	margin: 24px 0;
+	color: var(--muted);
+	text-align: center;
+	font-size: 0.8125rem;
 }
 .text {
 	white-space: pre-wrap;
