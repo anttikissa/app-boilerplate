@@ -7,6 +7,64 @@ const args = Bun.argv
 	.slice(2)
 	.filter((arg, i, all) => !['--prod', '--test-config', '--data'].includes(arg) && all[i - 1] !== '--data')
 
+async function readSecret(label: string): Promise<string | null> {
+	if (!process.stdin.isTTY) {
+		const rl = createInterface({ input: process.stdin })
+		try {
+			return await rl.question('')
+		} catch {
+			return null
+		} finally {
+			rl.close()
+		}
+	}
+	process.stdout.write(`${label} `)
+	const stdin = process.stdin
+	const wasRaw = stdin.isRaw
+	stdin.setRawMode(true)
+	stdin.resume()
+	return await new Promise<string | null>((resolve) => {
+		let value = ''
+		const finish = (result: string | null) => {
+			stdin.off('data', onData)
+			stdin.setRawMode(wasRaw)
+			stdin.pause()
+			process.stdout.write('\n')
+			resolve(result)
+		}
+		const onData = (chunk: Buffer | string) => {
+			const str = typeof chunk === 'string' ? chunk : chunk.toString('utf8')
+			for (let i = 0; i < str.length; i++) {
+				const ch = str[i]!
+				if (ch === '\r' || ch === '\n') return finish(value)
+				if (ch === '\x03') return finish(null)
+				if (ch === '\x04') {
+					if (!value) return finish(null)
+					continue
+				}
+				if (ch === '\x15') {
+					value = ''
+					continue
+				}
+				if (ch === '\x7f' || ch === '\x08') {
+					value = [...value].slice(0, -1).join('')
+					continue
+				}
+				if (ch === '\x1b') {
+					if (str[i + 1] === '[' || str[i + 1] === 'O') {
+						i += 2
+						while (i < str.length && str.charCodeAt(i) >= 0x20 && str.charCodeAt(i) < 0x40) i++
+					}
+					continue
+				}
+				if (ch < ' ') continue
+				value += ch
+			}
+		}
+		stdin.on('data', onData)
+	})
+}
+
 async function run(command: string, args: string[] = []) {
 	if (command === 'help') return console.log(commands.join('\n'))
 	if (command === 'logs') {
@@ -33,12 +91,11 @@ async function run(command: string, args: string[] = []) {
 		const { userByName, setPassword } = await import('./auth')
 		const user = userByName(args[0])
 		if (!user) throw new Error(`No user ${args[0]}`)
-		Bun.spawnSync(['stty', '-echo'], { stdin: 'inherit' })
-		const password = prompt('New password:')
-		Bun.spawnSync(['stty', 'echo'], { stdin: 'inherit' })
+		const password = await readSecret('New password:')
+		if (password === null) throw new Error('Cancelled.')
 		if (!password) throw new Error('No password given.')
 		await setPassword(user.id, password)
-		return console.log(`\nSet the password for ${user.username}.`)
+		return console.log(`Set the password for ${user.username}.`)
 	}
 	if (command !== 'seed') throw new Error(`Unknown command: ${command}`)
 	if (config.prod) throw new Error('Seed only a disposable development database.')
@@ -71,15 +128,24 @@ if (args.length) {
 		process.exit(1)
 	}
 } else {
-	const prompt = createInterface({
-		input: process.stdin,
-		output: process.stdout,
-		completer: (line) => [commands.filter((c) => c.startsWith(line)), line],
-	})
+	let history: string[] = []
 	console.log(commands.join(' | '))
-	prompt.setPrompt('chat> ')
-	prompt.prompt()
-	for await (const line of prompt) {
+	while (true) {
+		const rl = createInterface({
+			input: process.stdin,
+			output: process.stdout,
+			history,
+			completer: (line) => [commands.filter((c) => c.startsWith(line)), line],
+		})
+		let line: string
+		try {
+			line = await rl.question('chat> ')
+		} catch {
+			break
+		} finally {
+			history = (rl as unknown as { history: string[] }).history
+			rl.close()
+		}
 		const [command, rest] = line.trim().split(/\s(.*)/s)
 		if (command === 'exit') break
 		try {
@@ -87,7 +153,5 @@ if (args.length) {
 		} catch (error) {
 			console.error(error instanceof Error ? error.message : error)
 		}
-		prompt.prompt()
 	}
-	prompt.close()
 }

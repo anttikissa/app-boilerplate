@@ -253,6 +253,16 @@ resolves and double-apply the change; compare against the store's
 current state after `await` (inside the same store update), or use the
 authoritative value from the server.
 
+In interactive CLI loops built with `node:readline`, close the
+`readline` interface before running each command (preserving its
+`history` array) and recreate it for the next prompt, because
+`readline` holds `process.stdin` in raw mode even while paused and
+breaks child processes (`stdin: 'inherit'`) and secondary prompts. For
+hidden input such as passwords, read `process.stdin` in raw mode
+(`setRawMode(true)`) and restore `wasRaw` on exit instead of spawning
+`stty -echo` with synchronous `prompt()`, which hangs in raw mode and
+leaves terminal echo disabled on interrupt.
+
 ## Tests
 
 `./test` runs `bun check` beside `bun test --parallel`; run it for
