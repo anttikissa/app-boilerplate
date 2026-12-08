@@ -595,8 +595,7 @@ main {
 	display: block;
 	align-self: flex-start;
 	border: 0;
-	border-left: 2.5px solid var(--accent);
-	border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+	border-radius: var(--radius-sm);
 	min-height: 0;
 	padding: 3px var(--space-2);
 	font-size: 0.8125rem;

@@ -21,9 +21,6 @@ public struct MessageRowView: View {
                     onJumpToReply(reply.id)
                 } label: {
                     HStack(spacing: 6) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Theme.accent)
-                            .frame(width: 3, height: 18)
                         Text(reply.author.name)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Theme.primaryText)

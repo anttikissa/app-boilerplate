@@ -86,9 +86,11 @@ placeholder and tell the user.
 - One highlight: a list or menu fills one item at a time (pointer
   first, else keyboard). Fills that must touch merge into one shape,
   never two rounded boxes side by side.
-- Borders: a box keeps one border width on all sides. Never mark a
-  rounded box with a thicker one-sided stripe (such as a wide left
-  border); mark state with fill and border color instead.
+- No accent stripes: never put a colored bar on one side of a box,
+  neither as a thick one-sided border nor as a separate inset bar. A
+  rounded box with a colored left border is a well-known AI design
+  cliche. A box keeps one border width and color on all sides; mark
+  state with fill and border color.
 - Marks: icons are SVG paths centered in their view box. Their ink
   centers within 0.5 px on their shape, or on the middle of the
   capitals of the text beside them (above the line's middle). Measure
