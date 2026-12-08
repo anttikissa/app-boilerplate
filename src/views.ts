@@ -611,6 +611,9 @@ function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: string) =
 	}))
 	let dragIndex = -1
 	const el = h('div', { class: 'pending-files', hidden: !items.length })
+	const clearMarks = () => {
+		for (const child of el.children) child.classList.remove('drop-before', 'drop-after')
+	}
 	const clearDrag = () => {
 		dragIndex = -1
 		for (const child of el.children) child.classList.remove('dragging', 'drop-before', 'drop-after')
@@ -705,19 +708,23 @@ function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: string) =
 							e.dataTransfer.effectAllowed = 'move'
 							e.dataTransfer.setData('text/plain', String(i))
 						}
-						node.classList.add('dragging')
+						requestAnimationFrame(() => node.classList.add('dragging'))
 					})
 					node.addEventListener('dragend', clearDrag)
 					node.addEventListener('dragover', (e) => {
 						if (dragIndex === -1 || dragIndex === i) return
 						e.preventDefault()
 						e.stopPropagation()
+						clearMarks()
 						const rect = node.getBoundingClientRect()
 						const before = e.clientX < rect.left + rect.width / 2
+						if ((i === dragIndex + 1 && before) || (i === dragIndex - 1 && !before)) return
 						node.classList.toggle('drop-before', before)
 						node.classList.toggle('drop-after', !before)
 					})
-					node.addEventListener('dragleave', () => node.classList.remove('drop-before', 'drop-after'))
+					node.addEventListener('dragleave', (e) => {
+						if (!node.contains(e.relatedTarget as Node | null)) node.classList.remove('drop-before', 'drop-after')
+					})
 					node.addEventListener('drop', (e) => {
 						if (dragIndex === -1) return
 						e.preventDefault()

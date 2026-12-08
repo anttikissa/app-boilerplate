@@ -1277,6 +1277,7 @@ button.attach {
 	padding: 6px 0;
 }
 .pending-file {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
@@ -1333,17 +1334,34 @@ button.attach {
 .pending-file.reorderable {
 	cursor: grab;
 }
+.pending-image.reorderable:active,
+.pending-file.reorderable:active {
+	cursor: grabbing;
+}
 .pending-image.dragging,
 .pending-file.dragging {
-	opacity: 0.45;
+	opacity: 0.35;
 }
-.pending-image.drop-before,
-.pending-file.drop-before {
-	box-shadow: -3px 0 0 0 var(--accent);
+.pending-image.drop-before::before,
+.pending-image.drop-after::after,
+.pending-file.drop-before::before,
+.pending-file.drop-after::after {
+	content: '';
+	position: absolute;
+	top: 4px;
+	bottom: 4px;
+	width: 2.5px;
+	border-radius: 999px;
+	background: var(--accent);
+	pointer-events: none;
 }
-.pending-image.drop-after,
-.pending-file.drop-after {
-	box-shadow: 3px 0 0 0 var(--accent);
+.pending-image.drop-before::before,
+.pending-file.drop-before::before {
+	left: calc(-1 * (var(--space-3) / 2 + 1.25px));
+}
+.pending-image.drop-after::after,
+.pending-file.drop-after::after {
+	right: calc(-1 * (var(--space-3) / 2 + 1.25px));
 }
 .pending-image .pending-move {
 	position: absolute;

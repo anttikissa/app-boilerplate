@@ -216,7 +216,10 @@ For `:focus-visible`, use a single-layer wide soft translucent accent
 `outline` outside an existing border. Give any focusable link or button
 that wraps a rounded image or media element `display: block` (or
 `inline-block`) and the same `border-radius` as the media inside it so
-its `:focus-visible` halo matches the rounded corners. Keep adjacent
+its `:focus-visible` halo matches the rounded corners. Never use an
+offset `box-shadow` as a drag insertion indicator on rounded elements
+(it curves around their corners); draw a straight `::before` or
+`::after` bar centered in the gap instead. Keep adjacent
 pane headers and footers full-bleed at matching heights so horizontal
 dividers meet the vertical seam cleanly.
 
