@@ -149,8 +149,13 @@ export function appView() {
 		},
 	)
 	sidebar.append(
-		h('div', { class: 'sidebar-section' }, h('h2', {}, copy.channels), ul, newChannel),
-		h('div', { class: 'sidebar-section' }, h('h2', {}, copy.otherChannels), browse),
+		h('div', { class: 'sidebar-head' }, h('span', { class: 'brand' }, copy.appName)),
+		h(
+			'div',
+			{ class: 'sidebar-body' },
+			h('div', { class: 'sidebar-section' }, h('h2', {}, copy.channels), ul, newChannel),
+			h('div', { class: 'sidebar-section' }, h('h2', {}, copy.otherChannels), browse),
+		),
 		h('div', { class: 'sidebar-foot' }, me, settingsLink),
 	)
 
@@ -802,12 +807,13 @@ export function updatePill() {
 	const pill = h(
 		'div',
 		{ class: 'pill update', role: 'status' },
-		h('button', { type: 'button', onclick: () => location.reload() }, copy.updateApp),
+		h('button', { type: 'button', class: 'pill-primary', onclick: () => location.reload() }, copy.updateApp),
 		h('button', { type: 'button', onclick: showChangelog }, copy.whatsNew),
 		h(
 			'button',
 			{
 				type: 'button',
+				class: 'pill-close',
 				'aria-label': copy.close,
 				onclick: () => {
 					setState((s) => void (s.updateHidden = true))

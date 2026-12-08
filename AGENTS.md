@@ -118,6 +118,19 @@ when no build exists). Never compute client and server versions
 independently at process startup, or reloading after an update can leave
 the update pill permanently stuck.
 
+In web CSS, never transition the `background` shorthand between a
+`linear-gradient` and a solid color, because `background-image` drops to
+`none` immediately while `background-color` interpolates from
+`transparent`, flashing the background underneath; keep a solid
+`background-color` at rest, keep any subtle sheen as a constant
+translucent `background-image`, and transition only `background-color`.
+For `:focus-visible`, use a single-layer wide soft translucent accent
+`box-shadow` halo directly on the control's accent border (with a
+`forced-colors: active` outline fallback) rather than an offset
+`outline` outside an existing border. Keep adjacent pane headers and
+footers full-bleed at matching heights so horizontal dividers meet the
+vertical seam cleanly.
+
 In Swift, never parse Server-Sent Events (or any protocol where blank
 lines delimit frames) with `URLSession.AsyncBytes.lines`, because
 Foundation's `AsyncLineSequence` drops empty lines; iterate raw bytes

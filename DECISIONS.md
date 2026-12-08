@@ -120,10 +120,12 @@ component; later uses reuse it.
   destructive button for actions that can't be undone.
 - Focus: style only `:focus-visible`, never `:focus`, and detect no
   input method in code. The browser then shows the style on text fields
-  at every focus and on other controls only after keyboard use. Prefer
-  the browser's own ring; a custom one is one `outline` with an
-  `outline-offset`, at least 3:1 contrast against the page. Never
-  remove the ring without a replacement.
+  at every focus and on other controls only after keyboard use. Use a
+  single-layer wide soft translucent accent halo (`box-shadow`) directly
+  around the control's accent border (plus an `outline` fallback under
+  `forced-colors: active`), never an offset `outline` outside a bordered
+  field (which produces double-decker lines). Never remove focus
+  indication without a replacement.
 - Type-to-focus: in screens with a primary message input (such as a
   channel composer), typing any printable character or `Backspace`
   outside other inputs, selects, contenteditable elements, and open
@@ -175,7 +177,8 @@ component; later uses reuse it.
 
 ## Updates
 
-- Web clients detect a new server version and show a pill:
+- Web clients detect a new server version and show a floating update bar
+  using the app's slightly rounded corner family:
   `( Update app | What's new? | X )`. Update app reloads; What's new
   shows the recent changelog with a running-vs-latest version summary,
   highlighting commits newer than the running version (`New`) and

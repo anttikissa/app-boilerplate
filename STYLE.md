@@ -54,14 +54,32 @@ placeholder and tell the user.
 - Review: with a dark theme, add dark screenshots for a new component
   or a new combination of colors or backgrounds; UI built from existing
   ones needs one theme.
-- Shapes: pick one family and keep it. Pills mix with square corners,
-  never with lightly rounded boxes. A rounded box inside another takes
-  the parent's radius minus the padding between them (concentric).
+- Shapes: pick one family and keep it. This app uses slightly rounded
+  corners across buttons, inputs, nav items (`8 px`), badges (`6 px`),
+  concentric floating bars (`12 px` outer, `4 px` padding, `8 px` inner),
+  and dialogs (`14 px`); message reaction chips stay pills as the chat
+  standard. Do not mix pill controls or pill badges with lightly rounded
+  boxes. A rounded box inside another takes the parent's radius minus the
+  padding between them (concentric).
 - Pill padding: side padding at least half the pill's height; less
   only beside a trailing mark such as a chevron.
 - Focus: one focus style for the whole app, keyboard only
-  (`:focus-visible`). A ring follows the element's shape and sits
-  outside its padding, so it never touches the content.
+  (`:focus-visible`). Use a single-layer wide soft translucent accent
+  halo (`box-shadow`) emanating directly from the element's accent border
+  (with a `forced-colors` outline fallback). Never draw an offset
+  `outline` outside an already bordered control, which creates
+  double-decker lines.
+- Pane seams: side-by-side panes (such as the channel sidebar and main
+  pane) pin their top header and bottom footer full-bleed at matching
+  heights so horizontal dividers meet the vertical seam in unbroken
+  T-junctions without inset gaps or vertical steps.
+- Hover transitions: never transition the CSS `background` shorthand
+  between a gradient (`background-image`) and a solid color
+  (`background-color`), because `background-image` snaps to `none` while
+  `background-color` fades from `transparent`, causing a brief flash.
+  Keep a solid `background-color` at rest, keep any subtle top sheen as
+  a constant translucent `background-image`, and transition only
+  `background-color`.
 - One highlight: a list or menu fills one item at a time (pointer
   first, else keyboard). Fills that must touch merge into one shape,
   never two rounded boxes side by side.
