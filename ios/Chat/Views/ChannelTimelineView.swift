@@ -284,6 +284,7 @@ public struct ChannelTimelineView: View {
                                     isHighlighted: highlightedMessageId == message.id,
                                     isReadOnly: !channel.joined,
                                     isOwnMessage: message.author.id == store.currentUser?.id,
+                                    currentUserId: store.currentUser?.id,
                                     fileBase: store.baseURL,
                                     onOpenImage: { file in
                                         viewing = ViewerStart(id: "\(message.id)/\(file.file)")
@@ -373,6 +374,7 @@ public struct ChannelTimelineView: View {
                     channelName: channel.name,
                     replyingTo: store.replyingTo,
                     isSending: store.isSending,
+                    currentUserId: store.currentUser?.id,
                     onCancelReply: { store.replyingTo = nil },
                     onEditLastOwn: {
                         guard editingMessage == nil,
@@ -381,6 +383,9 @@ public struct ChannelTimelineView: View {
                         editDraft = lastOwn.text
                         editingMessage = lastOwn
                         return true
+                    },
+                    onLoadMembers: {
+                        (try? await store.members(of: channel.id)) ?? []
                     },
                     onUpload: { data, name in
                         do {

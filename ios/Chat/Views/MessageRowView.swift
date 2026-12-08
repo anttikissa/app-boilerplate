@@ -8,6 +8,7 @@ public struct MessageRowView: View {
     let isHighlighted: Bool
     var isReadOnly: Bool = false
     var isOwnMessage: Bool = false
+    var currentUserId: String? = nil
     /// The server origin that serves /files/<file>.
     var fileBase: URL? = nil
     var onOpenImage: (Attachment) -> Void = { _ in }
@@ -77,7 +78,7 @@ public struct MessageRowView: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 if !message.text.isEmpty {
-                    Text(message.text)
+                    Text(Self.mentionText(message.text, mentions: message.mentions, me: currentUserId))
                         .font(.body)
                         .foregroundStyle(Theme.primaryText)
                         .textSelection(.enabled)
@@ -212,5 +213,21 @@ public struct MessageRowView: View {
             Capsule()
                 .stroke(active ? Theme.reactionActiveBorder : Theme.reactionIdleBorder, lineWidth: 1)
         )
+    }
+    /// The text with each mentioned @username in accent color; the viewer's own mention also gets a tinted background.
+    static func mentionText(_ text: String, mentions: [Mention], me: String?) -> AttributedString {
+        var out = AttributedString(text)
+        guard !mentions.isEmpty else { return out }
+        let ids = Dictionary(mentions.map { ($0.username.lowercased(), $0.id) }, uniquingKeysWith: { a, _ in a })
+        let pattern = try! NSRegularExpression(pattern: #"(?<![\w@])@([A-Za-z0-9_]{2,20})(?!\w)"#)
+        for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let name = Range(match.range(at: 1), in: text), let id = ids[text[name].lowercased()],
+                let whole = Range(match.range, in: text), let range = Range(whole, in: out)
+            else { continue }
+            out[range].foregroundColor = Theme.accent
+            out[range].font = .body.weight(.medium)
+            if id == me { out[range].backgroundColor = Theme.accent.opacity(0.15) }
+        }
+        return out
     }
 }

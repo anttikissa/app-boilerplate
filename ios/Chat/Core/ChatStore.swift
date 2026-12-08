@@ -384,6 +384,12 @@ public final class ChatStore {
         }
     }
 
+    /// The channel's members, for @mention suggestions.
+    public func members(of channelId: String) async throws -> [User] {
+        guard let baseURL, let token else { return [] }
+        return try await api.getMembers(baseURL: baseURL, token: token, channelId: channelId)
+    }
+
     // MARK: - Status
 
     public func setStatus(text: String, emoji: String?, expiresAt: Date?) async throws {

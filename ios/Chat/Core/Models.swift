@@ -99,6 +99,17 @@ public struct Attachment: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+/// A user that a message mentions as @username.
+public struct Mention: Codable, Equatable, Sendable {
+    public let id: String
+    public let username: String
+
+    public init(id: String, username: String) {
+        self.id = id
+        self.username = username
+    }
+}
+
 public struct Message: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let channelId: String
@@ -112,6 +123,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public let deletedAt: String?
     public let replyTo: ReplyPreview?
     public var reactions: [Reaction]
+    public let mentions: [Mention]
 
     public var isDeleted: Bool { deletedAt != nil }
     public var isEdited: Bool { editedAt != nil && deletedAt == nil }
@@ -138,7 +150,8 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         editedAt: String? = nil,
         deletedAt: String? = nil,
         replyTo: ReplyPreview?,
-        reactions: [Reaction]
+        reactions: [Reaction],
+        mentions: [Mention] = []
     ) {
         self.id = id
         self.channelId = channelId
@@ -151,10 +164,11 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         self.deletedAt = deletedAt
         self.replyTo = replyTo
         self.reactions = reactions
+        self.mentions = mentions
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, channelId, author, kind, text, files, createdAt, editedAt, deletedAt, replyTo, reactions
+        case id, channelId, author, kind, text, files, createdAt, editedAt, deletedAt, replyTo, reactions, mentions
     }
 
     public init(from decoder: Decoder) throws {
@@ -170,6 +184,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         deletedAt = try c.decodeIfPresent(String.self, forKey: .deletedAt)
         replyTo = try c.decodeIfPresent(ReplyPreview.self, forKey: .replyTo)
         reactions = try c.decodeIfPresent([Reaction].self, forKey: .reactions) ?? []
+        mentions = try c.decodeIfPresent([Mention].self, forKey: .mentions) ?? []
     }
 }
 

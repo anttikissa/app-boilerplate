@@ -74,6 +74,7 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
     func leaveChannel(baseURL: URL, token: String, id: String) async throws -> Channel {
         Channel(id: id, name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 1, joined: false)
     }
+    func getMembers(baseURL: URL, token: String, channelId: String) async throws -> [User] { [] }
     func getMessages(baseURL: URL, token: String, channelId: String, before: String?, limit: Int) async throws -> HistoryResponse {
         history
     }

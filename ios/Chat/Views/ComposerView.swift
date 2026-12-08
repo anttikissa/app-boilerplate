@@ -9,8 +9,10 @@ public struct ComposerView: View {
     let channelName: String
     let replyingTo: Message?
     let isSending: Bool
+    let currentUserId: String?
     let onCancelReply: () -> Void
     let onEditLastOwn: (() -> Bool)?
+    let onLoadMembers: () async -> [User]
     let onUpload: (Data, String) async -> Attachment?
     let onSend: (String, [Attachment]) async -> Bool
 
@@ -18,16 +20,20 @@ public struct ComposerView: View {
         channelName: String,
         replyingTo: Message?,
         isSending: Bool,
+        currentUserId: String? = nil,
         onCancelReply: @escaping () -> Void,
         onEditLastOwn: (() -> Bool)? = nil,
+        onLoadMembers: @escaping () async -> [User] = { [] },
         onUpload: @escaping (Data, String) async -> Attachment?,
         onSend: @escaping (String, [Attachment]) async -> Bool
     ) {
         self.channelName = channelName
         self.replyingTo = replyingTo
         self.isSending = isSending
+        self.currentUserId = currentUserId
         self.onCancelReply = onCancelReply
         self.onEditLastOwn = onEditLastOwn
+        self.onLoadMembers = onLoadMembers
         self.onUpload = onUpload
         self.onSend = onSend
     }
@@ -45,6 +51,26 @@ public struct ComposerView: View {
     @State private var items: [Item] = []
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
+    /// Channel members for @mention suggestions, loaded when the user starts an @word.
+    @State private var members: [User]?
+
+    /// The range of the @word being typed at the end of the draft, or nil.
+    private var mentionRange: Range<String.Index>? {
+        draft.range(of: #"(?<![\w@])@\w{0,20}$"#, options: .regularExpression)
+    }
+
+    /// Members whose username or a word of their display name starts with the typed @word, without the user.
+    private var suggestions: [User] {
+        guard let range = mentionRange, let members else { return [] }
+        let q = draft[range].dropFirst().lowercased()
+        return Array(
+            members.filter { u in
+                u.id != currentUserId
+                    && (u.username.lowercased().hasPrefix(q)
+                        || (u.displayName ?? "").lowercased().split(separator: " ").contains { $0.hasPrefix(q) })
+            }
+            .prefix(5))
+    }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -98,6 +124,35 @@ public struct ComposerView: View {
                 .padding(.top, 4)
             }
 
+            if !suggestions.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(suggestions) { u in
+                        Button {
+                            if let range = mentionRange { draft.replaceSubrange(range, with: "@\(u.username) ") }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(u.name)
+                                    .fontWeight(.medium)
+                                    .foregroundStyle(Theme.primaryText)
+                                if u.displayName != nil {
+                                    Text("@\(u.username)")
+                                        .font(.subheadline)
+                                        .foregroundStyle(Theme.secondaryText)
+                                }
+                                Spacer()
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("composer.mention.\(u.username)")
+                    }
+                }
+                .background(Theme.pageBackground)
+                Divider()
+            }
+
             HStack(alignment: .bottom, spacing: 10) {
                 Menu {
                     PhotosPicker(selection: $photoItems, matching: .images) {
@@ -139,6 +194,10 @@ public struct ComposerView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .background(Theme.pageBackground)
+        }
+        .onChange(of: mentionRange != nil) { _, typing in
+            members = nil
+            if typing { Task { members = await onLoadMembers() } }
         }
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }
