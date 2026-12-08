@@ -1,6 +1,6 @@
 // The web client's screens: login, the channel list, a channel's timeline and composer, and the update pill.
 // Settings live in settings.ts.
-import { type Attachment, type Message, nameOf, systemText } from '../shared/chat'
+import { type Attachment, type Message, nameOf, summaryOf, systemText } from '../shared/chat'
 import {
 	channelNameProblem,
 	messageProblem,
@@ -26,10 +26,12 @@ import {
 	createChannel,
 	deleteMessage,
 	editMessage,
+	getPins,
 	join,
 	leave,
 	loadOlder,
 	navigate,
+	pinMessage,
 	setStatus,
 	shownStatus,
 	renameChannel,
@@ -38,6 +40,7 @@ import {
 	showOriginal,
 	state,
 	toggleReaction,
+	unpinMessage,
 } from './state'
 import { settingsView } from './settings'
 import { openViewer } from './viewer'
@@ -563,8 +566,99 @@ function openRenameChannel(id: string) {
 	cancel.addEventListener('click', () => d.close())
 }
 
+function openPins(channelId: string) {
+	const close = h('button', { type: 'button', onclick: () => d.close() }, copy.close)
+	const body = h('div', { class: 'pins-body' }, h('p', { class: 'empty' }, copy.loadingPins))
+	const d = dialog(copy.pinnedMessages, [body, h('div', { class: 'dialog-actions' }, close)], close, 'dialog-pins')
+	d.addEventListener('click', (e) => {
+		if (e.target === d) d.close()
+	})
+	const canUnpin = () => !!(state.me && state.channels[channelId]?.joined)
+	let items: Message[] = []
+	const render = () => {
+		if (!items.length) return body.replaceChildren(h('p', { class: 'empty' }, copy.noPins))
+		body.replaceChildren(
+			h(
+				'ul',
+				{ class: 'pins-list' },
+				items.map((m) => {
+					const jump = h(
+						'button',
+						{
+							type: 'button',
+							class: 'pin-jump',
+							onclick: () => {
+								d.close()
+								showOriginal(channelId, m.id)
+							},
+						},
+						h(
+							'div',
+							{ class: 'pin-meta' },
+							h('span', { class: 'nick' }, nameOf(m.author)),
+							h('time', { datetime: m.createdAt }, time(m.createdAt, state.clock)),
+							m.pinned && h('span', {}, `· ${copy.pinnedBy(nameOf(m.pinned.by))}`),
+						),
+						h('p', { class: 'pin-excerpt' }, summaryOf(m)),
+					)
+					const unpin = canUnpin()
+						? h(
+								'button',
+								{
+									type: 'button',
+									class: 'quiet pin-unpin',
+									onclick: async (e: MouseEvent) => {
+										const btn = e.currentTarget as HTMLButtonElement
+										btn.disabled = true
+										try {
+											await unpinMessage(m.id)
+											items = items.filter((x) => x.id !== m.id)
+											render()
+										} catch (err) {
+											toast((err as Error).message)
+											btn.disabled = false
+										}
+									},
+								},
+								copy.unpin,
+							)
+						: null
+					return h('li', { class: 'pin-item' }, jump, unpin)
+				}),
+			),
+		)
+	}
+	getPins(channelId).then(
+		(list) => {
+			items = list
+			render()
+		},
+		(e) => {
+			toast((e as Error).message)
+			d.close()
+		},
+	)
+}
+
 function channelView(id: string) {
 	const title = h('h1', {})
+	const pinsCount = h('span', {})
+	const pinsButton = h(
+		'button',
+		{ type: 'button', class: 'quiet pins-button', hidden: true, onclick: () => openPins(id) },
+		pinIcon(),
+		pinsCount,
+	)
+	bind(
+		() => state.channels[id]?.pinCount ?? 0,
+		(count) => {
+			pinsButton.hidden = count === 0
+			pinsCount.textContent = String(count)
+			const label = copy.pinnedCount(count)
+			pinsButton.setAttribute('aria-label', label)
+			pinsButton.title = label
+		},
+	)
 	const renameButton = h('button', { type: 'button', class: 'quiet' }, copy.renameChannel)
 	renameButton.addEventListener('click', () => openRenameChannel(id))
 	const leaveButton = h('button', { type: 'button', class: 'quiet' }, copy.leave)
@@ -670,6 +764,7 @@ function channelView(id: string) {
 				{},
 				h('a', { href: '/', class: 'back' }, copy.back),
 				title,
+				pinsButton,
 				members,
 				h('div', { class: 'header-actions' }, h('span', { class: 'meta guest-tag' }, copy.readingAsGuest)),
 			),
@@ -704,7 +799,7 @@ function channelView(id: string) {
 	return h(
 		'section',
 		{ class: 'channel' },
-		h('header', {}, h('a', { href: '/', class: 'back' }, copy.back), title, headerActions),
+		h('header', {}, h('a', { href: '/', class: 'back' }, copy.back), title, pinsButton, headerActions),
 		scroller,
 		joinBar,
 		composer,
@@ -742,6 +837,14 @@ const lockIcon = () => {
 	return svg
 }
 const replyIcon = () => menuIcon(['M6.5 4.25 2.75 8 6.5 11.75', 'M3.25 8H9.5A3.75 3.75 0 0 1 13.25 11.75'])
+const pinIcon = () =>
+	menuIcon([
+		'M9.5 2.75 13.25 6.5',
+		'M10.25 3.5 6.75 7',
+		'M12.5 5.75 9 9.25',
+		'M5.5 5.75 10.25 10.5',
+		'M7.875 8.125 2.75 13.25',
+	])
 const editIcon = () => menuIcon(['M11.2 2.8a1.5 1.5 0 0 1 2.1 2.1L6 12.2l-3.2.8.8-3.2 7.6-7Z'])
 const deleteIcon = () =>
 	menuIcon([
@@ -1157,6 +1260,7 @@ function messageView(id: string) {
 		openMessageMenu(m, el, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined)
 	})
 
+	const pinSlot = h('div', { class: 'pin-slot', hidden: true })
 	const replySlot = h('div', { class: 'reply-slot', hidden: true })
 	const avatarEl = avatar()
 	const gutterTime = h('time', { class: 'gutter-time' })
@@ -1170,6 +1274,7 @@ function messageView(id: string) {
 	const reactionsEl = h('div', { class: 'reactions', hidden: true })
 
 	el.append(
+		pinSlot,
 		replySlot,
 		h(
 			'div',
@@ -1203,12 +1308,28 @@ function messageView(id: string) {
 		() => state.highlight === id,
 		(highlighted) => {
 			el.classList.toggle('highlight', highlighted)
-			if (highlighted) el.scrollIntoView({ block: 'center' })
+			if (highlighted) requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }))
 		},
 	)
 	bind(
 		() => !!state.messages[id]?.deletedAt,
 		(deleted) => el.classList.toggle('deleted', deleted),
+	)
+	bind(
+		() => {
+			const m = state.messages[id]
+			if (!m || m.deletedAt || !m.pinned) return null
+			return nameOf(m.pinned.by)
+		},
+		(by) => {
+			if (!by) {
+				pinSlot.hidden = true
+				pinSlot.replaceChildren()
+				return
+			}
+			pinSlot.hidden = false
+			pinSlot.replaceChildren(h('div', { class: 'pinned-badge' }, pinIcon(), h('span', {}, copy.pinnedBy(by))))
+		},
 	)
 	bind(
 		() => state.messages[id]?.replyTo?.id ?? null,
@@ -1324,10 +1445,10 @@ function messageView(id: string) {
 }
 
 // Whether a message continues its author's group: the same person posted the message above it within 5
-// minutes on the same day. System messages and replies always start a group.
+// minutes on the same day. System messages, replies, and pinned messages always start a group.
 function continues(id: string) {
 	const m = state.messages[id]
-	if (!m || m.kind || m.replyTo) return false
+	if (!m || m.kind || m.replyTo || m.pinned) return false
 	const ids = state.timelines[m.channelId]?.ids ?? []
 	const p = state.messages[ids[ids.indexOf(id) - 1] ?? '']
 	if (!p || p.kind || p.author.id !== m.author.id) return false
@@ -1465,6 +1586,22 @@ function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y
 				replyIcon(),
 				h('span', {}, copy.reply),
 			)
+	const pinButton =
+		!m.kind && state.me && state.channels[m.channelId]?.joined
+			? h(
+					'button',
+					{
+						type: 'button',
+						class: 'menu-item',
+						onclick: () => {
+							d.close()
+							;(m.pinned ? unpinMessage(m.id) : pinMessage(m.id)).catch((x) => toast(x.message))
+						},
+					},
+					pinIcon(),
+					h('span', {}, m.pinned ? copy.unpin : copy.pin),
+				)
+			: null
 	const isOwn = !m.kind && m.author.id === state.me?.id
 	const editButton = isOwn
 		? h(
@@ -1502,6 +1639,7 @@ function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y
 		h('div', { class: 'menu-reactions', role: 'group', 'aria-label': copy.react }, reactionButtons),
 		replyButton && h('div', { class: 'menu-divider', role: 'separator' }),
 		replyButton,
+		pinButton,
 		editButton,
 		deleteButton,
 	)

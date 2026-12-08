@@ -334,10 +334,40 @@ export async function editMessage(id: string, text: string, files: Attachment[])
 export async function deleteMessage(id: string) {
 	const updated = await api<Message>('DELETE', `/api/messages/${id}`)
 	setState((s) => {
+		const wasPinned = !!s.messages[id]?.pinned
 		upsertMessage(s, updated)
+		const c = s.channels[updated.channelId]
+		if (c && wasPinned && !updated.pinned) c.pinCount = Math.max(0, c.pinCount - 1)
 		if (s.editing === id) s.editing = null
 		if (s.replyTo === id) s.replyTo = null
 	})
+}
+
+export async function pinMessage(id: string) {
+	const updated = await api<Message>('PUT', `/api/messages/${id}/pin`)
+	setState((s) => {
+		const wasPinned = !!s.messages[id]?.pinned
+		upsertMessage(s, updated)
+		const c = s.channels[updated.channelId]
+		if (c && !wasPinned && updated.pinned) c.pinCount++
+	})
+	return updated
+}
+
+export async function unpinMessage(id: string) {
+	const updated = await api<Message>('DELETE', `/api/messages/${id}/pin`)
+	setState((s) => {
+		const wasPinned = !!s.messages[id]?.pinned
+		upsertMessage(s, updated)
+		const c = s.channels[updated.channelId]
+		if (c && wasPinned && !updated.pinned) c.pinCount = Math.max(0, c.pinCount - 1)
+	})
+	return updated
+}
+
+export async function getPins(channelId: string) {
+	const { messages } = await api<{ messages: Message[] }>('GET', `/api/channels/${channelId}/pins`)
+	return messages
 }
 
 export async function toggleReaction(m: Message, emoji: string) {

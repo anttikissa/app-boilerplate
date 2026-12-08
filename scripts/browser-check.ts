@@ -585,6 +585,58 @@ try {
 	})()`)
 	assert.deepEqual(asImages, { text: '', filesHidden: false, imgs: ['two.png', 'one.png'], edited: true })
 
+	// Pinned messages: pin via context menu, live pin badge + timeline notice + header count on both tabs,
+	// open pins dialog, jump to a pinned message, and unpin.
+	const pinTargetId = await alice.evaluate(
+		`[...document.querySelectorAll('.timeline .message')].find((m) => m.querySelector('.text')?.textContent === 'Message 990')?.id`,
+	)
+	assert.ok(pinTargetId, 'found Message 990 to pin')
+	await alice.evaluate(
+		`document.getElementById('${pinTargetId}').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }))`,
+	)
+	await alice.until(`document.querySelector('dialog.message-menu[open]') !== null`, 'message menu opens for pin')
+	await alice.evaluate(
+		`[...document.querySelectorAll('dialog.message-menu button.menu-item')].find((b) => b.textContent === 'Pin').click()`,
+	)
+	await alice.until(`!document.querySelector('.pins-button').hidden`, 'header pin count appears on Alice')
+	assert.equal(await alice.evaluate(`document.querySelector('.pins-button').textContent.trim()`), '1')
+	await alice.until(
+		`document.querySelector('#${pinTargetId} .pinned-badge')?.textContent?.includes('Pinned by')`,
+		'pinned badge appears on message',
+	)
+	await alice.until(
+		`[...document.querySelectorAll('.timeline .message.system .text')].some((el) => el.textContent === 'pinned a message')`,
+		'pinned system message appears in timeline',
+	)
+	await bob.until(
+		`!document.querySelector('.pins-button').hidden && document.querySelector('.pins-button').textContent.trim() === '1'`,
+		'Bob receives live pin count update',
+	)
+	// Open pins list and tap the pinned message to jump and highlight it.
+	await alice.evaluate(`document.querySelector('.pins-button').click()`)
+	await alice.until(`document.querySelector('dialog.dialog-pins[open] .pin-jump') !== null`, 'pins dialog lists pin')
+	assert.equal(
+		await alice.evaluate(`document.querySelector('dialog.dialog-pins .pin-excerpt').textContent`),
+		'Message 990',
+	)
+	await alice.evaluate(`document.querySelector('dialog.dialog-pins .pin-jump').click()`)
+	await alice.until(
+		`document.getElementById('${pinTargetId}').classList.contains('highlight')`,
+		'jumped pin highlights',
+	)
+	// Unpin via the pins dialog and confirm count clears and unpinned notice appears.
+	await alice.evaluate(`document.querySelector('.pins-button').click()`)
+	await alice.until(`document.querySelector('dialog.dialog-pins[open] .pin-unpin') !== null`, 'pins dialog shows unpin')
+	await alice.evaluate(`document.querySelector('dialog.dialog-pins .pin-unpin').click()`)
+	await alice.until(`document.querySelector('dialog.dialog-pins .empty') !== null`, 'pins dialog empties after unpin')
+	await alice.evaluate(`document.querySelector('dialog.dialog-pins[open]')?.close()`)
+	await alice.until(`document.querySelector('.pins-button').hidden`, 'header pin count hides after unpin')
+	await alice.until(
+		`[...document.querySelectorAll('.timeline .message.system .text')].some((el) => el.textContent === 'unpinned a message')`,
+		'unpinned system message appears in timeline',
+	)
+	await bob.until(`document.querySelector('.pins-button').hidden`, 'Bob sees pin count clear live')
+
 	// Update pill stays hidden when up to date, and Settings -> What's new marks the current version.
 	assert.equal(
 		await alice.evaluate(`document.querySelector('.pill.update').hidden`),

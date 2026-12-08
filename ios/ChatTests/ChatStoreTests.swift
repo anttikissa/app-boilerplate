@@ -37,6 +37,7 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
     )
     var channels: [Channel] = []
     var history = HistoryResponse(messages: [], before: nil)
+    var pinsList: [Message] = []
     var changes = ChangesResponse(changes: [], seq: 4, more: false)
     var updatedReactionMessage: Message?
 
@@ -85,6 +86,7 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
     func getMessages(baseURL: URL, token: String, channelId: String, before: String?, limit: Int) async throws -> HistoryResponse {
         history
     }
+    func getPins(baseURL: URL, token: String, channelId: String) async throws -> [Message] { pinsList }
     func uploadFile(baseURL: URL, token: String, data: Data, name: String) async throws -> Attachment {
         Attachment(file: "f.pdf", name: name, size: data.count)
     }
@@ -121,6 +123,30 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
             text: "",
             createdAt: "2026-12-07T12:11:00Z",
             deletedAt: "2026-12-07T12:13:00Z",
+            replyTo: nil,
+            reactions: []
+        )
+    }
+    func pinMessage(baseURL: URL, token: String, messageId: String) async throws -> Message {
+        Message(
+            id: messageId,
+            channelId: "c1",
+            author: me.user,
+            text: "hi",
+            createdAt: "2026-12-07T12:11:00Z",
+            pinned: Pin(by: me.user, at: "2026-12-07T12:14:00Z"),
+            replyTo: nil,
+            reactions: []
+        )
+    }
+    func unpinMessage(baseURL: URL, token: String, messageId: String) async throws -> Message {
+        Message(
+            id: messageId,
+            channelId: "c1",
+            author: me.user,
+            text: "hi",
+            createdAt: "2026-12-07T12:11:00Z",
+            pinned: nil,
             replyTo: nil,
             reactions: []
         )
@@ -366,5 +392,34 @@ final class ChatStoreTests: XCTestCase {
         XCTAssertFalse(MessageRowView.isContinuation(mSys, after: mReply, calendar: utc))
         XCTAssertFalse(MessageRowView.isContinuation(mAfterSys, after: mSys, calendar: utc))
         XCTAssertFalse(MessageRowView.isContinuation(mOther, after: mAfterSys, calendar: utc))
+    }
+
+    func testPinAndUnpinUpdateMessageAndChannelPinCount() async throws {
+        let api = StubChatAPI()
+        let bob = api.me.user
+        let builds = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, pinCount: 0, joined: true)
+        let msg = Message(id: "m1", channelId: "c1", author: bob, text: "hi", createdAt: "2026-12-07T12:11:00Z", replyTo: nil, reactions: [])
+        api.channels = [builds]
+        api.history = HistoryResponse(messages: [msg], before: nil)
+
+        let tokenStore = MemoryTokenStore()
+        tokenStore.token = "tok_test"
+        let store = ChatStore(api: api, tokenStore: tokenStore, cache: MemoryCache())
+        await store.syncAndConnect()
+        store.stopEventStream()
+
+        try await store.pinMessage(msg)
+        XCTAssertEqual(store.channelsById["c1"]?.pinCount, 1)
+        let pinned = try XCTUnwrap(store.messagesByChannel["c1"]?.first)
+        XCTAssertEqual(pinned.pinned?.by.id, bob.id)
+
+        try await store.unpinMessage(pinned)
+        XCTAssertEqual(store.channelsById["c1"]?.pinCount, 0)
+        XCTAssertNil(store.messagesByChannel["c1"]?.first?.pinned)
+
+        let pinSys = Message(id: "m2", channelId: "c1", author: bob, kind: "pinned", text: "", createdAt: "2026-12-07T12:12:00Z", replyTo: nil, reactions: [])
+        let unpinSys = Message(id: "m3", channelId: "c1", author: bob, kind: "unpinned", text: "", createdAt: "2026-12-07T12:13:00Z", replyTo: nil, reactions: [])
+        XCTAssertEqual(pinSys.systemText, "pinned a message")
+        XCTAssertEqual(unpinSys.systemText, "unpinned a message")
     }
 }

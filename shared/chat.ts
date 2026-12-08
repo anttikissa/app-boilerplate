@@ -19,7 +19,7 @@ export const mentionPattern = /(?<![\w@])@([A-Za-z0-9_]{2,20})(?!\w)/g
 
 // A system message tells what the author did; text is empty except for renamed, where it is the new name,
 // and added, where it is the name of the user the author added.
-export type MessageKind = 'created' | 'joined' | 'left' | 'renamed' | 'added'
+export type MessageKind = 'created' | 'joined' | 'left' | 'renamed' | 'added' | 'pinned' | 'unpinned'
 
 // What a system message says after the author's name.
 export function systemText(kind: MessageKind, text: string) {
@@ -27,6 +27,8 @@ export function systemText(kind: MessageKind, text: string) {
 	if (kind === 'joined') return 'joined the channel'
 	if (kind === 'left') return 'left the channel'
 	if (kind === 'added') return `added ${text}`
+	if (kind === 'pinned') return 'pinned a message'
+	if (kind === 'unpinned') return 'unpinned a message'
 	return `renamed the channel to #${text}`
 }
 
@@ -37,11 +39,14 @@ export type Attachment = { file: string; name: string; size: number; w?: number;
 export const summaryOf = (m: { text: string; files: Attachment[] }) =>
 	m.text || m.files.map((f) => `📎 ${f.name}`).join(' ')
 
+export type Pin = { by: User; at: string }
+
 export type Channel = {
 	id: string
 	name: string
 	createdAt: string
 	memberCount: number
+	pinCount: number
 	joined: boolean
 	// Only members see a private channel; it is private from its creation, and members add others.
 	private: boolean
@@ -57,6 +62,7 @@ export type Message = {
 	createdAt: string
 	editedAt: string | null
 	deletedAt: string | null
+	pinned: Pin | null
 	replyTo: { id: string; author: User; excerpt: string } | null
 	reactions: { emoji: string; count: number; mine: boolean }[]
 	// The users the text mentions; clients highlight their @username.

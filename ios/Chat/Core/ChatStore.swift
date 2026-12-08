@@ -358,6 +358,7 @@ public final class ChatStore {
             if var existing = channelsById[incoming.id] {
                 existing.name = incoming.name
                 existing.memberCount = incoming.memberCount
+                existing.pinCount = incoming.pinCount
                 channelsById[incoming.id] = existing
             } else {
                 channelsById[incoming.id] = incoming
@@ -374,6 +375,7 @@ public final class ChatStore {
                 }
             } else if var existing = channelsById[incoming.id] {
                 existing.memberCount = incoming.memberCount
+                existing.pinCount = incoming.pinCount
                 channelsById[incoming.id] = existing
             } else {
                 channelsById[incoming.id] = incoming
@@ -645,11 +647,58 @@ public final class ChatStore {
     public func deleteMessage(_ messageId: String) async throws {
         guard let baseURL, let token else { throw APIError.network("Not signed in.") }
         let updated = try await api.deleteMessage(baseURL: baseURL, token: token, messageId: messageId)
+        let wasPinned = messagesByChannel[updated.channelId]?.first(where: { $0.id == messageId })?.pinned != nil
         upsert(message: updated)
+        if wasPinned, updated.pinned == nil, var ch = channelsById[updated.channelId] {
+            ch.pinCount = max(0, ch.pinCount - 1)
+            channelsById[ch.id] = ch
+        }
         if replyingTo?.id == messageId {
             replyingTo = nil
         }
         persistCache()
+    }
+
+    public func pins(in channelId: String) async throws -> [Message] {
+        guard let baseURL, let token else { return [] }
+        return try await api.getPins(baseURL: baseURL, token: token, channelId: channelId)
+    }
+
+    public func pinMessage(_ message: Message) async throws {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let updated = try await api.pinMessage(baseURL: baseURL, token: token, messageId: message.id)
+        let wasPinned = messagesByChannel[updated.channelId]?.first(where: { $0.id == message.id })?.pinned != nil
+        upsert(message: updated)
+        if !wasPinned, updated.pinned != nil, var ch = channelsById[updated.channelId] {
+            ch.pinCount += 1
+            channelsById[ch.id] = ch
+        }
+        persistCache()
+    }
+
+    public func unpinMessage(_ message: Message) async throws {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let updated = try await api.unpinMessage(baseURL: baseURL, token: token, messageId: message.id)
+        let wasPinned = messagesByChannel[updated.channelId]?.first(where: { $0.id == message.id })?.pinned != nil
+        upsert(message: updated)
+        if wasPinned, updated.pinned == nil, var ch = channelsById[updated.channelId] {
+            ch.pinCount = max(0, ch.pinCount - 1)
+            channelsById[ch.id] = ch
+        }
+        persistCache()
+    }
+
+    /// Loads older pages until a message appears in the channel's timeline, or history runs out.
+    public func loadUntilMessage(_ id: String, in channelId: String) async -> Bool {
+        while !(messagesByChannel[channelId]?.contains(where: { $0.id == id }) ?? false) {
+            guard beforeCursorByChannel[channelId] != nil else { return false }
+            do {
+                try await fetchHistory(channelId: channelId, reset: false)
+            } catch {
+                return false
+            }
+        }
+        return true
     }
 
     public func toggleReaction(on message: Message, emoji: String) async {

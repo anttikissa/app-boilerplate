@@ -14,6 +14,7 @@ public struct MessageRowView: View {
     var fileBase: URL? = nil
     var onOpenImage: (Attachment) -> Void = { _ in }
     let onReply: () -> Void
+    var onTogglePin: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     let onJumpToReply: (String) -> Void
@@ -21,6 +22,17 @@ public struct MessageRowView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let pin = message.pinned, !message.isDeleted {
+                HStack(spacing: 4) {
+                    Image(systemName: "pin.fill")
+                        .font(.caption2)
+                    Text("Pinned by \(pin.by.name)")
+                        .font(.caption)
+                }
+                .foregroundStyle(Theme.secondaryText)
+                .padding(.leading, 42)
+            }
+
             if let reply = message.replyTo {
                 Button {
                     onJumpToReply(reply.id)
@@ -158,6 +170,16 @@ public struct MessageRowView: View {
                     } label: {
                         Label("Reply", systemImage: "arrowshape.turn.up.left")
                     }
+                    if let onTogglePin {
+                        Button {
+                            onTogglePin()
+                        } label: {
+                            Label(
+                                message.pinned != nil ? "Unpin" : "Pin",
+                                systemImage: message.pinned != nil ? "pin.slash" : "pin"
+                            )
+                        }
+                    }
                 }
                 if isOwnMessage && !message.isSystem {
                     if let onEdit {
@@ -261,13 +283,13 @@ public struct MessageRowView: View {
     }
 
     /// Whether a message continues its author's group: the same person posted the message above it within 5
-    /// minutes on the same day. System messages and replies always start a group.
+    /// minutes on the same day. System messages, replies, and pinned messages always start a group.
     public static func isContinuation(
         _ message: Message,
         after previous: Message?,
         calendar: Calendar = .current
     ) -> Bool {
-        guard !message.isSystem, message.replyTo == nil,
+        guard !message.isSystem, message.replyTo == nil, message.pinned == nil,
             let previous, !previous.isSystem, previous.author.id == message.author.id,
             let a = TimeFormatting.parseISO8601(previous.createdAt),
             let b = TimeFormatting.parseISO8601(message.createdAt)

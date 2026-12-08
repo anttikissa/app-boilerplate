@@ -783,3 +783,108 @@ describe('request log', () => {
 		}
 	})
 })
+
+describe('pinned messages', () => {
+	test('members can pin and unpin messages, with timeline notices, pin counts, live changes, and delete cleanup', async () => {
+		const alice = await account()
+		const bob = await account()
+		const channel: Channel = (await call('POST', '/api/channels', alice.token, { name: 'pin-room' })).body
+		expect(channel.pinCount).toBe(0)
+		await call('PUT', `/api/channels/${channel.id}/members/me`, bob.token)
+
+		const m1: Message = (
+			await call('POST', `/api/channels/${channel.id}/messages`, alice.token, { text: 'first rule', nonce: 'p1' })
+		).body
+		const m2: Message = (
+			await call('POST', `/api/channels/${channel.id}/messages`, bob.token, { text: 'second rule', nonce: 'p2' })
+		).body
+		expect(m1.pinned).toBeNull()
+
+		const before = (await call('GET', '/api/version')).body.seq
+
+		// Bob pins Alice's message; repeating PUT is idempotent and adds one system message.
+		const pin1 = await call('PUT', `/api/messages/${m1.id}/pin`, bob.token)
+		expect(pin1.status).toBe(200)
+		expect(pin1.body.pinned?.by.id).toBe(bob.id)
+		const pin1Again = await call('PUT', `/api/messages/${m1.id}/pin`, bob.token)
+		expect(pin1Again.status).toBe(200)
+
+		// Alice pins Bob's message shortly after so newest pin first puts m2 before m1.
+		await Bun.sleep(5)
+		const pin2 = await call('PUT', `/api/messages/${m2.id}/pin`, alice.token)
+		expect(pin2.status).toBe(200)
+		expect(pin2.body.pinned?.by.id).toBe(alice.id)
+
+		// Channel pin count and pins list (newest pin first).
+		const chAfter = (await call('GET', `/api/channels/${channel.id}`, alice.token)).body as Channel
+		expect(chAfter.pinCount).toBe(2)
+		const list = await call('GET', `/api/channels/${channel.id}/pins`, alice.token)
+		expect(list.status).toBe(200)
+		expect(list.body.messages.map((m: Message) => m.id)).toEqual([m2.id, m1.id])
+
+		// Live changes include message, channel, and pinned system messages.
+		const feed = (await call('GET', `/api/changes?since=${before}`, alice.token)).body.changes as Change[]
+		const pinnedSystem = feed.filter(
+			(c): c is Extract<Change, { type: 'message' }> => c.type === 'message' && c.message.kind === 'pinned',
+		)
+		expect(pinnedSystem.map((c) => c.message.author.id)).toEqual([bob.id, alice.id])
+		expect(feed.some((c) => c.type === 'channel' && c.channel.id === channel.id && c.channel.pinCount === 2)).toBe(true)
+
+		// System messages cannot be pinned.
+		const sysId = pinnedSystem[0].message.id
+		expect((await call('PUT', `/api/messages/${sysId}/pin`, alice.token)).status).toBe(409)
+
+		// Unpinning clears pinned, decrements pinCount, records an unpinned system message, and is idempotent.
+		const beforeUnpin = (await call('GET', '/api/version')).body.seq
+		const unpin1 = await call('DELETE', `/api/messages/${m1.id}/pin`, alice.token)
+		expect(unpin1.status).toBe(200)
+		expect(unpin1.body.pinned).toBeNull()
+		expect((await call('DELETE', `/api/messages/${m1.id}/pin`, alice.token)).status).toBe(200)
+		const unpinFeed = (await call('GET', `/api/changes?since=${beforeUnpin}`, bob.token)).body.changes as Change[]
+		const unpinnedSystem = unpinFeed.filter(
+			(c): c is Extract<Change, { type: 'message' }> => c.type === 'message' && c.message.kind === 'unpinned',
+		)
+		expect(unpinnedSystem).toHaveLength(1)
+		expect(unpinnedSystem[0].message.author.id).toBe(alice.id)
+		expect((await call('GET', `/api/channels/${channel.id}`, bob.token)).body.pinCount).toBe(1)
+
+		// Deleting a pinned message removes its pin, decrements pinCount, and deleted messages cannot be pinned.
+		const del = await call('DELETE', `/api/messages/${m2.id}`, bob.token)
+		expect(del.status).toBe(200)
+		expect(del.body.pinned).toBeNull()
+		expect((await call('GET', `/api/channels/${channel.id}`, alice.token)).body.pinCount).toBe(0)
+		expect((await call('GET', `/api/channels/${channel.id}/pins`, alice.token)).body.messages).toEqual([])
+		expect((await call('PUT', `/api/messages/${m2.id}/pin`, alice.token)).status).toBe(409)
+	})
+
+	test('previewers and guests can read open channel pins, cannot pin, and private channel pins stay hidden', async () => {
+		const alice = await account()
+		const outsider = await account()
+		const open: Channel = (await call('POST', '/api/channels', alice.token, { name: 'open-pins' })).body
+		const openMsg: Message = (
+			await call('POST', `/api/channels/${open.id}/messages`, alice.token, { text: 'public pin', nonce: 'op1' })
+		).body
+		expect((await call('PUT', `/api/messages/${openMsg.id}/pin`, alice.token)).status).toBe(200)
+
+		// Previewer and guest can list pins on an open channel, but previewer cannot pin or unpin.
+		const previewPins = await call('GET', `/api/channels/${open.id}/pins`, outsider.token)
+		expect(previewPins.status).toBe(200)
+		expect(previewPins.body.messages.map((m: Message) => m.id)).toEqual([openMsg.id])
+		const guestPins = await call('GET', `/api/channels/${open.id}/pins`)
+		expect(guestPins.status).toBe(200)
+		expect(guestPins.body.messages.map((m: Message) => m.id)).toEqual([openMsg.id])
+		expect((await call('DELETE', `/api/messages/${openMsg.id}/pin`, outsider.token)).status).toBe(403)
+
+		// Private channel pins are hidden from non-members and guests.
+		const priv: Channel = (await call('POST', '/api/channels', alice.token, { name: 'secret-pins', private: true }))
+			.body
+		const privMsg: Message = (
+			await call('POST', `/api/channels/${priv.id}/messages`, alice.token, { text: 'secret pin', nonce: 'sp1' })
+		).body
+		expect((await call('PUT', `/api/messages/${privMsg.id}/pin`, alice.token)).status).toBe(200)
+		expect((await call('GET', `/api/channels/${priv.id}/pins`, outsider.token)).status).toBe(404)
+		expect((await call('GET', `/api/channels/${priv.id}/pins`)).status).toBe(404)
+		expect((await call('PUT', `/api/messages/${privMsg.id}/pin`, outsider.token)).status).toBe(404)
+		expect((await call('DELETE', `/api/messages/${privMsg.id}/pin`, outsider.token)).status).toBe(404)
+	})
+})

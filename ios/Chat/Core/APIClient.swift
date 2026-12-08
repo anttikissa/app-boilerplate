@@ -119,11 +119,14 @@ public protocol ChatAPI: Sendable {
     func joinChannel(baseURL: URL, token: String, id: String) async throws -> Channel
     func leaveChannel(baseURL: URL, token: String, id: String) async throws -> Channel
     func getMessages(baseURL: URL, token: String, channelId: String, before: String?, limit: Int) async throws -> HistoryResponse
+    func getPins(baseURL: URL, token: String, channelId: String) async throws -> [Message]
     func getMembers(baseURL: URL, token: String, channelId: String) async throws -> [User]
     func uploadFile(baseURL: URL, token: String, data: Data, name: String) async throws -> Attachment
     func postMessage(baseURL: URL, token: String, channelId: String, text: String, files: [Attachment], replyTo: String?, nonce: String) async throws -> Message
     func editMessage(baseURL: URL, token: String, messageId: String, text: String, files: [Attachment]) async throws -> Message
     func deleteMessage(baseURL: URL, token: String, messageId: String) async throws -> Message
+    func pinMessage(baseURL: URL, token: String, messageId: String) async throws -> Message
+    func unpinMessage(baseURL: URL, token: String, messageId: String) async throws -> Message
     func putReaction(baseURL: URL, token: String, messageId: String, emoji: String) async throws -> Message
     func deleteReaction(baseURL: URL, token: String, messageId: String, emoji: String) async throws -> Message
     func getChanges(baseURL: URL, token: String, since: Int) async throws -> ChangesResponse
@@ -344,6 +347,18 @@ public final class LiveChatAPI: ChatAPI {
         )
     }
 
+    public func getPins(baseURL: URL, token: String, channelId: String) async throws -> [Message] {
+        let encoded = encodePathSegment(channelId)
+        let response: PinsResponse = try await request(
+            baseURL: baseURL,
+            method: "GET",
+            path: "/api/channels/\(encoded)/pins",
+            token: token,
+            retrySafe: true
+        )
+        return response.messages
+    }
+
     public func getMembers(baseURL: URL, token: String, channelId: String) async throws -> [User] {
         struct Members: Decodable { let members: [User] }
         let encoded = encodePathSegment(channelId)
@@ -409,6 +424,28 @@ public final class LiveChatAPI: ChatAPI {
             baseURL: baseURL,
             method: "DELETE",
             path: "/api/messages/\(encoded)",
+            token: token,
+            retrySafe: true
+        )
+    }
+
+    public func pinMessage(baseURL: URL, token: String, messageId: String) async throws -> Message {
+        let encoded = encodePathSegment(messageId)
+        return try await request(
+            baseURL: baseURL,
+            method: "PUT",
+            path: "/api/messages/\(encoded)/pin",
+            token: token,
+            retrySafe: true
+        )
+    }
+
+    public func unpinMessage(baseURL: URL, token: String, messageId: String) async throws -> Message {
+        let encoded = encodePathSegment(messageId)
+        return try await request(
+            baseURL: baseURL,
+            method: "DELETE",
+            path: "/api/messages/\(encoded)/pin",
             token: token,
             retrySafe: true
         )

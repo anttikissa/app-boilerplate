@@ -14,6 +14,7 @@
 //   09:12 mikko: Huomenta!                a message; HH:MM:SS also works
 //     second line of the same message     indented lines continue the message above
 //     + 👍 sanna anna 😂 mikko             reactions to the message above: an emoji, then who reacted
+//     📌 sanna                            pins the message above (as sanna)
 //     📎 menu.pdf                         attaches files/menu.pdf from the history directory; a
 //                                         message with files may leave its text empty ("09:12 mikko:")
 //   09:13 sanna > mikko 09:12: joo        a reply to mikko's message at 09:12 in this channel
@@ -45,6 +46,7 @@ type Event = {
 	reply?: { user: string; minute: number }
 	edited?: number
 	deleted?: boolean
+	pinnedBy?: string
 	reactions: { emoji: string; user: string }[]
 	files: string[]
 }
@@ -83,6 +85,13 @@ function parseChannel(dir: string, files: string[], problems: string[]) {
 				if (!last || last.kind !== 'message') return bad('an indented line must follow a message')
 				const body = line.trim()
 				if (body.startsWith('📎 ')) return void last.files.push(body.slice(3).trim())
+				if (body === '📌' || body.startsWith('📌 ')) {
+					const who = body.slice('📌'.length).trim()
+					if (!/^\w+$/.test(who)) return bad('write a pin as "📌 username"')
+					if (last.pinnedBy !== undefined) return bad('a message can only be pinned once')
+					last.pinnedBy = who
+					return
+				}
 				if (!body.startsWith('+ ')) return void (last.text += '\n' + line.replace(/^ {1,2}/, ''))
 				let emoji = ''
 				for (const token of body.slice(2).trim().split(/\s+/)) {
@@ -223,6 +232,11 @@ export function importHistory(dir: string) {
 			}
 			if (new Set(e.reactions.map((r) => r.emoji + ' ' + r.user)).size < e.reactions.length)
 				bad('the same person reacts twice with the same emoji')
+			if (e.pinnedBy !== undefined) {
+				if (e.deleted) bad('a deleted message cannot be pinned')
+				if (!known.has(e.pinnedBy)) bad(`${e.pinnedBy} is not in users.ason`)
+				else if (!members.has(e.pinnedBy)) bad(`${e.pinnedBy} must join before pinning`)
+			}
 			messages.push({ ...e, id: tidAt('m', e.ms), replyTo, excerpt })
 		})
 		if (events.length)
@@ -271,8 +285,8 @@ export function importHistory(dir: string) {
 		const names = new Map(users.map((u) => [u.username, u.name]))
 		const member = db.query('INSERT INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)')
 		const message = db.query(
-			`INSERT INTO messages (id, channel_id, user_id, kind, text, files, reply_to, reply_excerpt, nonce, created_at, edited_at, deleted_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO messages (id, channel_id, user_id, kind, text, files, reply_to, reply_excerpt, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		)
 		const reaction = db.query('INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)')
 		for (const c of channels) {
@@ -280,6 +294,8 @@ export function importHistory(dir: string) {
 			for (const [u, at] of c.members) member.run(c.id, userIds.get(u)!, at)
 			for (const m of c.messages) {
 				const deletedAt = m.deleted ? m.ms + 30_000 + Math.floor(Math.random() * 600_000) : null
+				const pinnedAt = !m.deleted && m.pinnedBy ? m.ms + 30_000 + Math.floor(Math.random() * 180_000) : null
+				const pinnedBy = !m.deleted && m.pinnedBy ? userIds.get(m.pinnedBy)! : null
 				message.run(
 					m.id,
 					c.id,
@@ -300,8 +316,29 @@ export function importHistory(dir: string) {
 					m.ms,
 					m.edited === undefined ? null : Math.max(m.edited, m.ms + 60_000),
 					deletedAt,
+					pinnedAt,
+					pinnedBy,
 				)
 				if (m.deleted) continue
+				if (pinnedAt && pinnedBy) {
+					const pinMsgId = tidAt('m', pinnedAt)
+					message.run(
+						pinMsgId,
+						c.id,
+						pinnedBy,
+						'pinned',
+						'',
+						null,
+						null,
+						null,
+						pinMsgId,
+						pinnedAt,
+						null,
+						null,
+						null,
+						null,
+					)
+				}
 				saveMentions(m.id, m.text)
 				for (const r of m.reactions) {
 					const delay = 5_000 + Math.floor(Math.random() * Math.random() * 3_600_000)

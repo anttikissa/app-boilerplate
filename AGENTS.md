@@ -18,8 +18,10 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
 
 - **API routes:** `server/api/channels.ts`, `server/api/channels/[id].ts`,
   `server/api/channels/[id]/messages.ts`,
+  `server/api/channels/[id]/pins.ts`,
   `server/api/channels/[id]/members.ts`,
   `server/api/channels/[id]/members/me.ts`, `server/api/messages/[id].ts`,
+  `server/api/messages/[id]/pin.ts`,
   `server/api/messages/[id]/reactions/[emoji].ts`, and
   `server/api/me/status.ts`.
 - **Server domain and crawlable pages:** `server/chat.ts` (channel and
@@ -243,6 +245,13 @@ or other path parameters.
 
 Clients skip change types they do not know, so the server can add new
 ones.
+
+In web and iOS client actions that update derived counts after an HTTP
+write, never compute a delta (`++`/`--`) from state captured before
+`await`, because live SSE changes can arrive before the HTTP response
+resolves and double-apply the change; compare against the store's
+current state after `await` (inside the same store update), or use the
+authoritative value from the server.
 
 ## Tests
 

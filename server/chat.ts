@@ -22,11 +22,13 @@ type ChannelRow = {
 	private: number
 	created_at: number
 	member_count: number
+	pin_count: number
 	joined: number
 }
 
 const channelSql = `SELECT c.id, c.name, c.private, c.created_at,
 	(SELECT count(*) FROM members WHERE channel_id = c.id) AS member_count,
+	(SELECT count(*) FROM messages WHERE channel_id = c.id AND pinned_at IS NOT NULL AND deleted_at IS NULL) AS pin_count,
 	EXISTS (SELECT 1 FROM members WHERE channel_id = c.id AND user_id = ?1) AS joined
 	FROM channels c`
 
@@ -35,6 +37,7 @@ const toChannel = (c: ChannelRow): Channel => ({
 	name: c.name,
 	createdAt: iso(c.created_at),
 	memberCount: c.member_count,
+	pinCount: c.pin_count,
 	joined: !!c.joined,
 	private: !!c.private,
 })
@@ -174,6 +177,10 @@ type MessageRow = StatusRow & {
 	created_at: number
 	edited_at: number | null
 	deleted_at: number | null
+	pinned_at: number | null
+	pinned_by: string | null
+	pinned_username: string | null
+	pinned_display_name: string | null
 	reply_id: string | null
 	reply_user_id: string | null
 	reply_username: string | null
@@ -182,10 +189,12 @@ type MessageRow = StatusRow & {
 }
 
 const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, u.photo, u.status_text, u.status_emoji, u.status_expires_at, m.kind, m.text, m.files, m.created_at,
-	m.edited_at, m.deleted_at, r.id AS reply_id, r.user_id AS reply_user_id, ru.username AS reply_username,
+	m.edited_at, m.deleted_at, m.pinned_at, m.pinned_by, pu.username AS pinned_username, pu.display_name AS pinned_display_name,
+	r.id AS reply_id, r.user_id AS reply_user_id, ru.username AS reply_username,
 	ru.display_name AS reply_display_name,
 	coalesce(m.reply_excerpt, r.text) AS reply_text
 	FROM messages m JOIN users u ON u.id = m.user_id
+	LEFT JOIN users pu ON pu.id = m.pinned_by
 	LEFT JOIN messages r ON r.id = m.reply_to LEFT JOIN users ru ON ru.id = r.user_id`
 
 const excerpt = (text: string) => (text.length > 100 ? text.slice(0, 99).trimEnd() + '…' : text)
@@ -214,6 +223,13 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 		createdAt: iso(m.created_at),
 		editedAt: m.edited_at ? iso(m.edited_at) : null,
 		deletedAt: m.deleted_at ? iso(m.deleted_at) : null,
+		pinned:
+			!m.deleted_at && m.pinned_at && m.pinned_by
+				? {
+						by: { id: m.pinned_by, username: m.pinned_username!, displayName: m.pinned_display_name },
+						at: iso(m.pinned_at),
+					}
+				: null,
 		replyTo: m.reply_id
 			? {
 					id: m.reply_id,
@@ -381,15 +397,49 @@ export function deleteMessage(messageId: string, viewer: string) {
 	if (m.kind) fail(409, 'system_message', 'System messages cannot be deleted.')
 	if (m.deletedAt) return m
 	db.transaction(() => {
-		db.query("UPDATE messages SET text = '', files = NULL, edited_at = NULL, deleted_at = ? WHERE id = ?").run(
-			Date.now(),
-			messageId,
-		)
+		db.query(
+			"UPDATE messages SET text = '', files = NULL, edited_at = NULL, deleted_at = ?, pinned_at = NULL, pinned_by = NULL WHERE id = ?",
+		).run(Date.now(), messageId)
 		db.query('DELETE FROM reactions WHERE message_id = ?').run(messageId)
 		db.query('DELETE FROM mentions WHERE message_id = ?').run(messageId)
 		record('message', messageId, m.channelId)
+		if (m.pinned) record('channel', m.channelId, m.channelId)
 	})()
 	return message(messageId, viewer)
+}
+
+export function pinMessage(messageId: string, viewer: string, on: boolean) {
+	const m = message(messageId, viewer)
+	requireMember(m.channelId, viewer)
+	if (on) {
+		if (m.kind) fail(409, 'system_message', 'System messages cannot be pinned.')
+		if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be pinned.')
+	}
+	db.transaction(() => {
+		const changed = on
+			? db
+					.query('UPDATE messages SET pinned_at = ?, pinned_by = ? WHERE id = ? AND pinned_at IS NULL')
+					.run(Date.now(), viewer, messageId)
+			: db
+					.query('UPDATE messages SET pinned_at = NULL, pinned_by = NULL WHERE id = ? AND pinned_at IS NOT NULL')
+					.run(messageId)
+		if (!changed.changes) return
+		record('message', messageId, m.channelId)
+		record('channel', m.channelId, m.channelId)
+		system(m.channelId, viewer, on ? 'pinned' : 'unpinned')
+	})()
+	return message(messageId, viewer)
+}
+
+// A channel's pinned messages, newest pin first.
+export function pins(channelId: string, viewer: string) {
+	channel(channelId, viewer)
+	const rows = db
+		.query<MessageRow, [string]>(
+			`${messageSql} WHERE m.channel_id = ? AND m.pinned_at IS NOT NULL AND m.deleted_at IS NULL ORDER BY m.pinned_at DESC, m.id DESC`,
+		)
+		.all(channelId)
+	return toMessages(rows, viewer)
 }
 
 export function react(messageId: string, viewer: string, emoji: string, on: boolean) {

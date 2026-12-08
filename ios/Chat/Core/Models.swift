@@ -42,11 +42,22 @@ public struct Status: Codable, Equatable, Sendable {
     public func isShown(at now: Date) -> Bool { expiryDate.map { $0 > now } ?? true }
 }
 
+public struct Pin: Codable, Equatable, Sendable {
+    public let by: User
+    public let at: String
+
+    public init(by: User, at: String) {
+        self.by = by
+        self.at = at
+    }
+}
+
 public struct Channel: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public var name: String
     public let createdAt: String
     public var memberCount: Int
+    public var pinCount: Int
     public var joined: Bool
     /// Only members see a private channel; it is private from its creation.
     public var isPrivate: Bool
@@ -55,15 +66,16 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     public var title: String { isPrivate ? name : "#\(name)" }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, createdAt, memberCount, joined
+        case id, name, createdAt, memberCount, pinCount, joined
         case isPrivate = "private"
     }
 
-    public init(id: String, name: String, createdAt: String, memberCount: Int, joined: Bool, isPrivate: Bool = false) {
+    public init(id: String, name: String, createdAt: String, memberCount: Int, pinCount: Int = 0, joined: Bool, isPrivate: Bool = false) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
         self.memberCount = memberCount
+        self.pinCount = pinCount
         self.joined = joined
         self.isPrivate = isPrivate
     }
@@ -74,6 +86,7 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
         name = try c.decode(String.self, forKey: .name)
         createdAt = try c.decode(String.self, forKey: .createdAt)
         memberCount = try c.decode(Int.self, forKey: .memberCount)
+        pinCount = try c.decodeIfPresent(Int.self, forKey: .pinCount) ?? 0
         joined = try c.decode(Bool.self, forKey: .joined)
         // An offline cache saved before private channels has no flag.
         isPrivate = try c.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? false
@@ -139,13 +152,14 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let channelId: String
     public var author: User
-    /// created, joined, left, added or renamed for a system message; nil for a normal message.
+    /// created, joined, left, added, renamed, pinned or unpinned for a system message; nil for a normal message.
     public let kind: String?
     public let text: String
     public let files: [Attachment]
     public let createdAt: String
     public let editedAt: String?
     public let deletedAt: String?
+    public let pinned: Pin?
     public let replyTo: ReplyPreview?
     public var reactions: [Reaction]
     public let mentions: [Mention]
@@ -154,6 +168,12 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public var isEdited: Bool { editedAt != nil && deletedAt == nil }
     public var isSystem: Bool { kind != nil }
 
+    /// The text a message stands for where only text fits (pins list, replies): its text, else its file names.
+    public var summary: String {
+        if !text.isEmpty { return text }
+        return files.map { "📎 \($0.name)" }.joined(separator: " ")
+    }
+
     /// What a system message says after the author's name, as in shared/chat.ts.
     public var systemText: String {
         switch kind {
@@ -161,6 +181,8 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         case "joined": return "joined the channel"
         case "left": return "left the channel"
         case "added": return "added \(text)"
+        case "pinned": return "pinned a message"
+        case "unpinned": return "unpinned a message"
         default: return "renamed the channel to #\(text)"
         }
     }
@@ -175,6 +197,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         createdAt: String,
         editedAt: String? = nil,
         deletedAt: String? = nil,
+        pinned: Pin? = nil,
         replyTo: ReplyPreview?,
         reactions: [Reaction],
         mentions: [Mention] = []
@@ -188,13 +211,14 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         self.createdAt = createdAt
         self.editedAt = editedAt
         self.deletedAt = deletedAt
+        self.pinned = pinned
         self.replyTo = replyTo
         self.reactions = reactions
         self.mentions = mentions
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, channelId, author, kind, text, files, createdAt, editedAt, deletedAt, replyTo, reactions, mentions
+        case id, channelId, author, kind, text, files, createdAt, editedAt, deletedAt, pinned, replyTo, reactions, mentions
     }
 
     public init(from decoder: Decoder) throws {
@@ -208,6 +232,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         createdAt = try c.decode(String.self, forKey: .createdAt)
         editedAt = try c.decodeIfPresent(String.self, forKey: .editedAt)
         deletedAt = try c.decodeIfPresent(String.self, forKey: .deletedAt)
+        pinned = try c.decodeIfPresent(Pin.self, forKey: .pinned)
         replyTo = try c.decodeIfPresent(ReplyPreview.self, forKey: .replyTo)
         reactions = try c.decodeIfPresent([Reaction].self, forKey: .reactions) ?? []
         mentions = try c.decodeIfPresent([Mention].self, forKey: .mentions) ?? []
@@ -330,6 +355,10 @@ public struct ChannelsResponse: Codable, Equatable, Sendable {
 public struct HistoryResponse: Codable, Equatable, Sendable {
     public let messages: [Message]
     public let before: String?
+}
+
+public struct PinsResponse: Codable, Equatable, Sendable {
+    public let messages: [Message]
 }
 
 public struct VersionResponse: Codable, Equatable, Sendable {

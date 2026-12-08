@@ -21,6 +21,8 @@ public struct ChannelTimelineView: View {
     @State private var renameDraft: String = ""
     @State private var showingAddAlert: Bool = false
     @State private var addDraft: String = ""
+    @State private var showingPinsSheet: Bool = false
+    @State private var pendingJumpId: String?
     @State private var viewing: ViewerStart?
 
     public init(channel: Channel) {
@@ -87,6 +89,20 @@ public struct ChannelTimelineView: View {
             if channel.isPrivate {
                 ToolbarItem(placement: .principal) {
                     channelTitle(channel).font(.headline)
+                }
+            }
+            if channel.pinCount > 0 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showingPinsSheet = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "pin")
+                            Text("\(channel.pinCount)")
+                                .monospacedDigit()
+                        }
+                    }
+                    .accessibilityLabel("\(channel.pinCount) pinned \(channel.pinCount == 1 ? "message" : "messages")")
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -176,6 +192,16 @@ public struct ChannelTimelineView: View {
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showingPinsSheet) {
+            PinnedMessagesSheet(
+                channel: channel,
+                onSelect: { targetId in
+                    showingPinsSheet = false
+                    pendingJumpId = targetId
+                }
+            )
+            .presentationDetents([.medium, .large])
         }
         .sheet(item: $editingMessage) { msg in
             EditMessageSheet(
@@ -323,6 +349,19 @@ public struct ChannelTimelineView: View {
                                     onReply: {
                                         store.replyingTo = message
                                     },
+                                    onTogglePin: {
+                                        Task {
+                                            do {
+                                                if message.pinned != nil {
+                                                    try await store.unpinMessage(message)
+                                                } else {
+                                                    try await store.pinMessage(message)
+                                                }
+                                            } catch {
+                                                actionError = error.localizedDescription
+                                            }
+                                        }
+                                    },
                                     onEdit: {
                                         editingMessage = message
                                     },
@@ -374,6 +413,11 @@ public struct ChannelTimelineView: View {
                     if !messages.isEmpty {
                         proxy.scrollTo("timeline-bottom", anchor: .bottom)
                     }
+                }
+                .onChange(of: pendingJumpId) { _, targetId in
+                    guard let targetId else { return }
+                    pendingJumpId = nil
+                    jumpToMessage(targetId, proxy: proxy)
                 }
 
                 if unreadBelowCount > 0 {
@@ -441,19 +485,20 @@ public struct ChannelTimelineView: View {
     }
 
     private func jumpToMessage(_ id: String, proxy: ScrollViewProxy) {
-        if messages.contains(where: { $0.id == id }) {
+        Task {
+            let found = await store.loadUntilMessage(id, in: channel.id)
+            guard found else {
+                actionError = "Message could not be found in history."
+                return
+            }
             withAnimation(.easeInOut(duration: 0.3)) {
                 proxy.scrollTo(id, anchor: .center)
             }
             highlightedMessageId = id
-            Task {
-                try? await Task.sleep(nanoseconds: 1_600_000_000)
-                if highlightedMessageId == id {
-                    highlightedMessageId = nil
-                }
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            if highlightedMessageId == id {
+                highlightedMessageId = nil
             }
-        } else {
-            actionError = "Original message is earlier in history. Load earlier messages to view it."
         }
     }
 
@@ -465,6 +510,90 @@ public struct ChannelTimelineView: View {
             try await store.joinChannel(channel.id)
         } catch {
             actionError = error.localizedDescription
+        }
+    }
+}
+
+private struct PinnedMessagesSheet: View {
+    @Environment(ChatStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let channel: Channel
+    let onSelect: (String) -> Void
+
+    @State private var pins: [Message] = []
+    @State private var isLoading: Bool = true
+    @State private var loadError: String?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading {
+                    ProgressView("Loading pinned messages...")
+                } else if let loadError {
+                    ContentUnavailableView("Could not load pins", systemImage: "exclamationmark.triangle", description: Text(loadError))
+                } else if pins.isEmpty {
+                    ContentUnavailableView("No pinned messages", systemImage: "pin.slash", description: Text("Pin important messages from the message menu."))
+                } else {
+                    List(pins) { msg in
+                        Button {
+                            onSelect(msg.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Text(msg.author.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Theme.primaryText)
+                                    Text(TimeFormatting.messageTime(msg.createdAt, use24Hour: store.use24HourClock))
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.secondaryText)
+                                    if let pin = msg.pinned {
+                                        Text("· Pinned by \(pin.by.name)")
+                                            .font(.caption)
+                                            .foregroundStyle(Theme.secondaryText)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Text(msg.summary)
+                                    .font(.body)
+                                    .foregroundStyle(Theme.primaryText)
+                                    .lineLimit(2)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            if channel.joined {
+                                Button("Unpin", role: .destructive) {
+                                    Task {
+                                        do {
+                                            try await store.unpinMessage(msg)
+                                            pins.removeAll { $0.id == msg.id }
+                                        } catch {
+                                            loadError = error.localizedDescription
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .navigationTitle("Pinned messages")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .task {
+                isLoading = true
+                defer { isLoading = false }
+                do {
+                    pins = try await store.pins(in: channel.id)
+                } catch {
+                    loadError = error.localizedDescription
+                }
+            }
         }
     }
 }
