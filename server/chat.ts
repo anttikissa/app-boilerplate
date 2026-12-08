@@ -118,6 +118,7 @@ type MessageRow = StatusRow & {
 	username: string
 	display_name: string | null
 	kind: MessageKind | null
+	photo: string | null
 	text: string
 	files: string | null
 	created_at: number
@@ -130,7 +131,7 @@ type MessageRow = StatusRow & {
 	reply_text: string | null
 }
 
-const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, u.status_text, u.status_emoji, u.status_expires_at, m.kind, m.text, m.files, m.created_at,
+const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, u.photo, u.status_text, u.status_emoji, u.status_expires_at, m.kind, m.text, m.files, m.created_at,
 	m.edited_at, m.deleted_at, r.id AS reply_id, r.user_id AS reply_user_id, ru.username AS reply_username,
 	ru.display_name AS reply_display_name,
 	coalesce(m.reply_excerpt, r.text) AS reply_text
@@ -150,7 +151,13 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 	return rows.map((m) => ({
 		id: m.id,
 		channelId: m.channel_id,
-		author: { id: m.user_id, username: m.username, displayName: m.display_name, status: statusOf(m) },
+		author: {
+			id: m.user_id,
+			username: m.username,
+			displayName: m.display_name,
+			photo: m.photo,
+			status: statusOf(m),
+		},
 		kind: m.kind,
 		text: m.deleted_at ? '' : m.text,
 		files: m.deleted_at || !m.files ? [] : (parse(m.files) as Attachment[]),
@@ -191,12 +198,18 @@ export function saveMentions(messageId: string, text: string) {
 export function members(channelId: string, viewer: string) {
 	channel(channelId, viewer)
 	return db
-		.query<StatusRow & { id: string; username: string; display_name: string | null }, [string]>(
-			`SELECT u.id, u.username, u.display_name, u.status_text, u.status_emoji, u.status_expires_at
+		.query<StatusRow & { id: string; username: string; display_name: string | null; photo: string | null }, [string]>(
+			`SELECT u.id, u.username, u.display_name, u.photo, u.status_text, u.status_emoji, u.status_expires_at
 			FROM members m JOIN users u ON u.id = m.user_id WHERE m.channel_id = ? ORDER BY lower(u.username)`,
 		)
 		.all(channelId)
-		.map((u) => ({ id: u.id, username: u.username, displayName: u.display_name, status: statusOf(u) }))
+		.map((u) => ({
+			id: u.id,
+			username: u.username,
+			displayName: u.display_name,
+			photo: u.photo,
+			status: statusOf(u),
+		}))
 }
 
 // A page of history, oldest first, before the message `before` (or the newest). `before` in the answer

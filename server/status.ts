@@ -19,11 +19,11 @@ export const statusOf = (r: StatusRow): Status | null =>
 
 export function user(id: string): User {
 	const u = db
-		.query<StatusRow & { username: string; display_name: string | null }, [string]>(
-			'SELECT username, display_name, status_text, status_emoji, status_expires_at FROM users WHERE id = ?',
+		.query<StatusRow & { username: string; display_name: string | null; photo: string | null }, [string]>(
+			'SELECT username, display_name, photo, status_text, status_emoji, status_expires_at FROM users WHERE id = ?',
 		)
 		.get(id)!
-	return { id, username: u.username, displayName: u.display_name, status: statusOf(u) }
+	return { id, username: u.username, displayName: u.display_name, photo: u.photo, status: statusOf(u) }
 }
 
 // Sets the status, or clears it with null.

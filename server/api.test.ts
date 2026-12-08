@@ -500,6 +500,41 @@ describe('attachments', () => {
 		const deleted = await call('DELETE', `/api/messages/${sent.body.id}`, alice.token)
 		expect(deleted.body.files).toEqual([])
 	})
+
+	test('a profile photo shows on its author and reaches others as a user change', async () => {
+		const alice = await account()
+		const bob = await account()
+		const c: Channel = (await call('POST', '/api/channels', alice.token, { name: 'photos' })).body
+		await call('POST', `/api/channels/${c.id}/messages`, alice.token, { text: 'hi', nonce: 'ph1' })
+		const upload = (data: Uint8Array<ArrayBuffer>) =>
+			fetch(
+				new Request('http://localhost/api/files?name=me.png', {
+					method: 'POST',
+					headers: { authorization: `Bearer ${alice.token}` },
+					body: data,
+				}),
+			).then(async (r) => JSON.parse(await r.text()) as { file: string })
+		const png = new Uint8Array(40)
+		png.set([
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 2, 0, 0, 0, 2,
+		])
+		const photo = (await upload(png)).file
+		const text = (await upload(new TextEncoder().encode('not an image, just some text here'))).file
+		expect((await call('PUT', '/api/me/photo', alice.token, { file: text })).status).toBe(422)
+		expect((await call('PUT', '/api/me/photo', alice.token, { file: 'aaaaaaaaaaaaaaaa.png' })).status).toBe(422)
+
+		const since = (await call('GET', '/api/version')).body.seq
+		const set = await call('PUT', '/api/me/photo', alice.token, { file: photo })
+		expect(set.body.user).toMatchObject({ id: alice.id, photo })
+		const forBob = (await call('GET', `/api/changes?since=${since}`, bob.token)).body.changes as Change[]
+		expect(forBob.find((x) => x.type === 'user')).toMatchObject({ user: { id: alice.id, photo } })
+		const author = async () =>
+			((await call('GET', `/api/channels/${c.id}/messages`, bob.token)).body.messages as Message[]).at(-1)!.author
+		expect((await author()).photo).toBe(photo)
+		expect((await call('GET', '/api/me', alice.token)).body.user.photo).toBe(photo)
+		expect((await call('DELETE', '/api/me/photo', alice.token)).status).toBe(204)
+		expect((await author()).photo).toBeNull()
+	})
 })
 
 describe('client address', () => {

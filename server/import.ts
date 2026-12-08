@@ -21,7 +21,8 @@
 // Blank lines are skipped. Messages in the same minute get ascending random seconds.
 //
 // A user's optional status is their status at import: { emoji: '📍', text: 'At booth B12', until: '2026-11-20 18:00' },
-// where emoji and until are optional; a status whose until has passed is gone.
+// where emoji and until are optional; a status whose until has passed is gone. A user's optional photo is
+// the path of an image in the history directory, such as photo: 'photos/anna.png'; it is saved as is.
 import { parse, stringify } from '../shared/ason'
 import { tidAt } from '../shared/tid'
 import { emojiProblem, statusTextProblem } from '../shared/rules'
@@ -29,7 +30,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { saveMentions } from './chat'
 import { db } from './db'
-import { saveFile } from './files'
+import { imageInfo, saveFile } from './files'
 
 type Event = {
 	where: string
@@ -137,13 +138,16 @@ export function importHistory(dir: string) {
 	const users = parse(readFileSync(join(dir, 'users.ason'), 'utf8')) as {
 		username: string
 		name: string
+		photo?: string
 		status?: { text: string; emoji?: string; until?: string }
 	}[]
 	const known = new Set(users.map((u) => u.username))
 	const statusUntil = new Map<string, number>()
-	for (const { username, status } of users) {
-		if (!status) continue
+	for (const { username, status, photo } of users) {
 		const bad = (why: string) => problems.push(`users.ason: ${username}: ${why}`)
+		if (photo !== undefined && !(existsSync(join(dir, photo)) && imageInfo(readFileSync(join(dir, photo)))))
+			bad(`${photo} is not a PNG, GIF, JPEG or WebP image`)
+		if (!status) continue
 		const problem = statusTextProblem(status.text ?? '')
 		if (problem) bad(problem)
 		if (status.emoji !== undefined && emojiProblem(status.emoji)) bad('a status emoji must be one emoji')
@@ -221,8 +225,8 @@ export function importHistory(dir: string) {
 		if (db.query('SELECT 1 FROM users LIMIT 1').get())
 			throw new Error('This database already has users. Choose an empty directory with --data.')
 		const user = db.query(
-			`INSERT INTO users (id, username, display_name, password_hash, created_at, status_text, status_emoji, status_expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO users (id, username, display_name, password_hash, created_at, status_text, status_emoji, status_expires_at, photo)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		)
 		for (const u of users) {
 			const at = firstSeen.get(u.username)
@@ -239,6 +243,7 @@ export function importHistory(dir: string) {
 				s?.text.trim() ?? null,
 				s?.emoji ?? null,
 				statusUntil.get(u.username) ?? null,
+				u.photo === undefined ? null : saveFile(readFileSync(join(dir, u.photo)), basename(u.photo)).file,
 			)
 		}
 		const channel = db.query('INSERT INTO channels (id, name, created_at) VALUES (?, ?, ?)')

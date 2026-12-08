@@ -1,5 +1,12 @@
 // Keep the chat payloads consistent across HTTP responses and live events.
-export type User = { id: string; username: string; displayName: string | null; status?: Status | null }
+// photo is a file name at /files/<photo>; clients show initials without one.
+export type User = {
+	id: string
+	username: string
+	displayName: string | null
+	photo?: string | null
+	status?: Status | null
+}
 
 // A short note beside a user's name, such as "📍 At booth B12". Clients hide it after expiresAt.
 export type Status = { text: string; emoji: string | null; expiresAt: string | null }
