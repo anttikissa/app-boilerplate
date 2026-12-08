@@ -150,7 +150,7 @@ function homePage(): PublicPage {
 	const body = [
 		`<h1>${appTitle}</h1>`,
 		`<p>${esc(appSummary)}</p>`,
-		`<p>Every channel on Hello is public and open: anyone can read recent conversations on the web, create a free account to post messages and reactions in real time on web or iOS, or pair an external AI agent using plain HTTP and JSON.</p>`,
+		`<p>These public pages list open channels on Hello: anyone can read recent conversations on the web, create a free account to post messages and reactions in real time on web or iOS, or pair an external AI agent using plain HTTP and JSON.</p>`,
 		pageNav('/'),
 		`<h2>Public channels</h2>`,
 		channelItems,
@@ -168,7 +168,7 @@ function aboutPage(): PublicPage {
 		'About Hello, a free real-time channel chat app for web, iOS, and AI agents built on open HTTP and Markdown guides.'
 	const ld = { '@context': 'https://schema.org', ...organizationLd() }
 	const visibility = config.crawlable
-		? 'Every channel on Hello is public and free for anyone to join. Visitors can read public channel pages on the web, and anyone with an account can create channels, join discussions, edit or delete their own messages, and add emoji reactions.'
+		? 'Open channels on Hello are public and free for anyone to join. Visitors can read open channel pages on the web, while members can also create private channels visible only to invited members. Anyone with an account can create channels, join open discussions, edit or delete their own messages, and add emoji reactions.'
 		: 'Channels on this Hello server are private to signed-in users. Public indexing is disabled and access requires an account on this server.'
 	const body = [
 		pageNav('/about'),
@@ -215,7 +215,7 @@ function privacyPage(): PublicPage {
 	const email = config.operator.email
 	const operator = config.operator.name
 	const visibility = config.crawlable
-		? 'Every channel and message on Hello is public by default. Anyone on the internet, including search engines and AI agents, can read channel names, usernames, messages, replies, and emoji reactions. Do not post private or sensitive personal information in channels.'
+		? 'Open channels on Hello are public by default. Anyone on the internet, including search engines and AI agents, can read open channel names, usernames, messages, replies, and emoji reactions, while private channels and their files are visible only to their members and are excluded from public pages and sitemaps. Do not post private or sensitive personal information in open channels.'
 		: 'Channels and messages on this server are private to signed-in users and are not published to search engines.'
 	const body = [
 		pageNav('/privacy'),

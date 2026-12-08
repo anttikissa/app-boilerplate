@@ -2,13 +2,13 @@
 
 A starting point for apps with a Bun + SQLite server, a web client, a native iOS client, external agent guides (`/llms.txt` and `/api.md`), and shared coding guidance (`AGENTS.md`, `DECISIONS.md`, `STYLE.md`, `design/`).
 
-The repository ships with **Hello**, a real-time chat app like Slack that is public and free for anyone to join. Hello covers signup, sign-in, public channels, membership, inline replies, edits and deletes, emoji reactions, image and file attachments, live SSE updates with catch-up, device sessions, push notification hooks, and external agent pairing.
+The repository ships with **Hello**, a real-time chat app like Slack that is public and free for anyone to join. Hello covers signup, sign-in, open and private channels, membership, inline replies, `@mentions`, edits and deletes, emoji reactions, image and file attachments, user status, profile photos, live SSE updates with catch-up, device sessions, push notification hooks, and external agent pairing.
 
 ## Public crawlability vs. private apps
 
 The boilerplate supports both public crawlable apps (such as a public SaaS or chat directory) and private apps, without forcing either policy:
 
-- **Hello is public and crawlable by default (`crawlable: true` in `server/config.ts`).** Because anyone can create a free account and join any channel in Hello, channel content is freely available. Hello publishes `/robots.txt`, `/sitemap.xml` (omitting empty or near-empty channels), standalone `/about`, `/contact`, and `/privacy` pages (HTML and Markdown, configured via `--operator`, `--contact-email`, and `--operator-country`), and server-rendered HTML and Markdown fallbacks for `/` and every public channel (`/c/<id>`) via `server/public.ts` so search engines and non-JavaScript agents can read them directly.
+- **Hello is public and crawlable by default (`crawlable: true` in `server/config.ts`).** Because anyone can create a free account and join open channels in Hello, open channel content is freely available while private channels and their files stay hidden from public pages and sitemaps. Hello publishes `/robots.txt`, `/sitemap.xml` (omitting private channels and empty or near-empty open channels), standalone `/about`, `/contact`, and `/privacy` pages (HTML and Markdown, configured via `--operator`, `--contact-email`, and `--operator-country`), and server-rendered HTML and Markdown fallbacks for `/` and every open channel (`/c/<id>`) via `server/public.ts` so search engines and non-JavaScript agents can read them directly.
 - **Making a private app is a conscious choice.** If you copy this boilerplate for a private team chat or closed product, set `crawlable: false` in `server/config.ts` (which switches `/robots.txt` to disallow indexing, adds `X-Robots-Tag: noindex`, and disables `/sitemap.xml`), remove or restrict `server/public.ts`, and require authentication on every route that returns private data.
 
 ## First-time setup

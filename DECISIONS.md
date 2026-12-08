@@ -37,23 +37,26 @@ obvious.
   repeating those bugs, while a project that is not a chat removes the
   chat layer (see `NEW-PROJECT.md`) and keeps the shared foundation.
 - Ship **Hello**, a usable real-time chat app like Slack that is public
-  and free for anyone to join. People can create and join channels,
-  preview messages in unjoined channels in read-only mode above a bottom
-  join bar, and join to post, react, and receive live updates. Keep the
-  chat separate from reusable parts such as accounts and sync.
+  and free for anyone to join. People can create and join open channels,
+  preview messages in unjoined open channels in read-only mode above a
+  bottom join bar, join to post, react, and receive live updates, and
+  create private channels visible only to invited members. Keep the chat
+  separate from reusable parts such as accounts, file uploads, avatars,
+  and sync.
 - The boilerplate does not force a public or private indexing policy.
   `config.crawlable` in `server/config.ts` selects between a public
   crawlable app (`/robots.txt` allowing crawlers, `/sitemap.xml`
-  omitting empty or near-empty channels, standalone `/about`,
-  `/contact`, and `/privacy` HTML/Markdown pages fed by `config.operator`,
-  and server-rendered HTML/Markdown fallbacks injected into `#loading`
-  via `server/public.ts` with no SSR framework) and a private app
-  (`Disallow: /` in `/robots.txt`, `X-Robots-Tag: noindex`, and no
-  sitemap, while keeping `/privacy`, `/about`, and `/contact` reachable
-  with `noindex` for App Store requirements). Hello sets
-  `crawlable: true` and exposes its public channels because anyone can
-  register and read them; private apps built from the boilerplate must
-  flip `crawlable` to `false` and restrict `server/public.ts`.
+  omitting private channels and empty or near-empty open channels,
+  standalone `/about`, `/contact`, and `/privacy` HTML/Markdown pages
+  fed by `config.operator`, and server-rendered HTML/Markdown fallbacks
+  injected into `#loading` via `server/public.ts` with no SSR framework)
+  and a private app (`Disallow: /` in `/robots.txt`, `X-Robots-Tag:
+  noindex`, and no sitemap, while keeping `/privacy`, `/about`, and
+  `/contact` reachable with `noindex` for App Store requirements). Hello
+  sets `crawlable: true` and exposes its open channels while keeping
+  private channels and their files hidden from public pages, sitemaps,
+  and non-members; private apps built from the boilerplate must flip
+  `crawlable` to `false` and restrict `server/public.ts`.
 - Replies stay in the channel timeline. Show the original author's
   nick and a short excerpt snapshotted when the reply was posted (so
   later edits or deletes do not alter the quoted context) that opens
@@ -63,11 +66,36 @@ obvious.
   messages stay in place as a `Message deleted` tombstone with cleared
   text, files, and reactions so history and change-log catch-up stay
   intact.
-- Creating, joining, leaving, and renaming a channel each record a
-  system message (`created`, `joined`, `left`, or `renamed`) authored by
-  the acting user and rendered with muted body text. Members can react
-  to system messages, but cannot reply to, edit, or delete them, and
-  system messages do not send push notifications.
+- Creating, joining, leaving, renaming a channel, or adding a member
+  each record a system message (`created`, `joined`, `left`, `renamed`,
+  or `added`) authored by the acting user and rendered with muted body
+  text (`added` stores the added user's display name or username at that
+  moment). Members can react to system messages, but cannot reply to,
+  edit, or delete them, and system messages do not send push
+  notifications.
+- Private channels (`db/migrations/0007_private.sql`): a channel is
+  private only from its creation (`POST /api/channels` with `private:
+  true`), with no conversion between open and private afterward. Making
+  an existing open channel's history secret would surprise its readers;
+  to get privacy, create a new private channel. Only members see a
+  private channel in API responses, change streams, public pages, and
+  the sitemap (non-members get `404`). There is no self-join for private
+  channels; members add others via `POST /api/channels/:id/members`, and
+  leaving removes the channel from the leaver's list. Creating a channel
+  whose name matches a hidden private channel still returns `taken`
+  (accepted leak). Direct messages will not be built: a private channel
+  with two people does that job.
+- `@mentions` (`db/migrations/0009_mentions.sql`, `src/mentions.ts`):
+  typing `@` in the composer suggests up to 5 channel members (from
+  `GET /api/channels/:id/members`, excluding the current user) by
+  username prefix or display-name word prefix. Mentions are saved at
+  write time on post, edit (replaced), and import, and cleared on
+  delete. Real `@username` tokens (any case) highlight in the accent
+  color (with a soft accent background when mentioning the reader), and
+  posting notifies mentioned users with `<name> mentioned you in
+  #<channel>` (including non-members in open channels, never the author,
+  never non-members of a private channel, and never on edits). No
+  `@channel` or `@everyone`, and no separate "my mentions" list.
 - Show a count for each emoji reaction inside rounded pills (matching
   Slack and iOS). Selecting the same pill again removes the user's own
   reaction.
@@ -83,7 +111,6 @@ obvious.
   2048 px at quality 0.85, WebP with JPEG fallback on web and JPEG on
   iOS). Replies to file-only messages and push notifications summarize
   files as `📎 <name>`.
-- Direct messages are outside the example's scope.
 
 ## Accounts
 
@@ -91,7 +118,15 @@ obvious.
 - Sign in with a username and password. Users have an optional display
   name; clients show the display name when set and fall back to the
   username. Signup does not set a display name yet (only the history
-  importer sets it for now). Profile photos are still out.
+  importer sets it for now).
+- Profile photos (`db/migrations/0008_photos.sql`, `PUT /api/me/photo`,
+  `DELETE /api/me/photo`) reverse the earlier decision excluding them.
+  Clients crop images to a 256 px square (WebP with JPEG fallback on
+  web, JPEG on iOS) and reuse `POST /api/files` with no new
+  dependencies; users without a photo show deterministic initials on one
+  of 8 per-username colors. Profile photos remain readable by anyone at
+  `/files/<photo>`, and updating or removing one broadcasts a `user`
+  change event so every client refreshes immediately.
 - Users can set a short status (text of 1 to 100 characters, optional
   emoji, and optional end time in `db/migrations/0010_status.sql`).
   Crumb asks for it in `#hello` and uses it for live notes such as "At
@@ -258,17 +293,23 @@ component; later uses reuse it.
   rate-limited, and return `404` for unknown paths instead of serving
   the web app's HTML shell with `200` (while keeping valid client routes
   returning `200`).
-- Reusable file uploads (`server/files.ts`, `server/api/files.ts`,
-  `config.files`, `/files/`, and `src/attach.ts`) accept a raw request
-  body at `POST /api/files?name=<name>` (max 10 MB), save it under
-  `<data>/files/<16-char secret id>.<ext>`, and serve it at
-  `/files/<file>` with no membership check. Capability URLs are chosen
-  over member-checked downloads so plain `<img>` tags and iOS
-  `AsyncImage` work without auth headers (following Ping). PNG, GIF,
-  JPEG, WebP, and PDF serve inline; every other type downloads with
-  `Content-Disposition: attachment`, `Content-Security-Policy: sandbox`,
-  and `X-Content-Type-Options: nosniff` so uploaded HTML or SVG never
-  runs on the site. Responses are cached as immutable.
+- Reusable file uploads (`server/files.ts`, `server/api/files.ts`, the
+  `uploads` table, `config.files`, `/files/`, and `src/attach.ts`)
+  accept a raw request body at `POST /api/files?name=<name>` (max 10
+  MB), save it under `<data>/files/<16-char secret id>.<ext>`, and serve
+  it at `/files/<file>` through the app's access check (`mayOpen` in
+  `server/chat.ts`, using the cookie or bearer token when present).
+  Profile photos, files sent in open channels, and legacy files uploaded
+  before `uploads` tracking open for anyone so plain `<img>` tags and
+  iOS `AsyncImage` work directly; files sent in a private channel open
+  only for signed-in members (others get `404` even with the link);
+  unsent uploads open only for their uploader. A file belongs to the
+  first channel it is sent in. PNG, GIF, JPEG, WebP, and PDF serve
+  inline; every other type downloads with `Content-Disposition:
+  attachment`, `Content-Security-Policy: sandbox`, and
+  `X-Content-Type-Options: nosniff` so uploaded HTML or SVG never runs
+  on the site. Responses are cached with `Cache-Control: private,
+  max-age=31536000, immutable`.
 
 ## Live updates
 
@@ -279,12 +320,15 @@ component; later uses reuse it.
   itself and sends `Last-Event-ID`, which is the catch-up cursor.
 - One change log table with a sequence number; every write adds to it.
   Live events tail it; `GET /api/changes?since=<seq>` serves catch-up.
-  Both paths enforce normal access checks, callers save the new cursor
-  only after applying the changes so a crash does not skip events, and
+  Both paths enforce normal access checks (`user` changes reach all
+  signed-in users, `channel` changes reach viewers who may see the
+  channel, `member` changes reach only the affected user, and `message`
+  changes reach only channel members), callers save the new cursor only
+  after applying the changes so a crash does not skip events, and
   clients skip unknown change types so the server can add new ones (such
-  as `user` for status updates) without breaking older clients. Long
-  polling, webhooks, and change-log pruning (`410`) are deferred until
-  an app needs them.
+  as `user` for status and profile photo updates) without breaking older
+  clients. Long polling, webhooks, and change-log pruning (`410`) are
+  deferred until an app needs them.
 - Client state: one store keyed by id; each event replaces the item.
   Web: Solid 2 store. iOS: `@Observable`. Android: Compose state.
 
@@ -379,12 +423,15 @@ component; later uses reuse it.
 - `./cli` runs one command (`./cli seed`, `./cli import <dir>`,
   `./cli password <username>`) or, alone, opens a REPL with help and
   tab completion. `./cli import` validates a written company history
-  directory (including `📎 <name>` file attachments from `files/` and
-  optional active `status` entries in `users.ason`) and loads it into an
-  empty database with its original timestamps; imported users have no
-  password and cannot sign in until one is set with
-  `./cli password <username>` (which prompts without echo). `sqlite`
-  opens `sqlite3` on the configured database.
+  directory (including `📎 <name>` file attachments from `files/`,
+  private channel lines `HH:MM user created private` and `HH:MM user
+  added <username>` while rejecting `joined` in a private channel,
+  `@username` mention recording, and optional active `status` and
+  `photo` paths in `users.ason`) and loads it into an empty database
+  with its original timestamps; imported users have no password and
+  cannot sign in until one is set with `./cli password <username>`
+  (which prompts without echo). `sqlite` opens `sqlite3` on the
+  configured database.
 - Coding agents can run and verify the app alone locally: start the
   server, seed test data, sign in to disposable accounts without
   production secrets, inspect database state and logs, and capture

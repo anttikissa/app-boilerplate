@@ -45,7 +45,7 @@ Common status codes:
 - `403 agent_forbidden` — agent token attempted an owner-only account-management route.
 - `403 read_only` — read-only token attempted a write.
 - `403 forbidden` — cross-site cookie write rejected.
-- `404 not_found` / `channel_not_found` / `message_not_found` — resource or route does not exist.
+- `404 not_found` / `channel_not_found` / `message_not_found` / `user_not_found` — resource or route does not exist (also returned for private channels the caller does not belong to).
 - `405 method_not_allowed` — wrong HTTP method for a known path.
 - `409 taken` — username or channel name is already in use.
 - `409 deleted` — message was deleted and cannot be edited, replied to, or reacted to.
@@ -96,10 +96,10 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 ### User
 
 ```json
-{ "id": "u1j1x80300", "username": "alice", "displayName": null }
+{ "id": "u1j1x80300", "username": "alice", "displayName": null, "photo": null }
 ```
 
-`displayName` is an optional display name (`string | null`). Clients show `displayName` when it is non-null and fall back to `username`. On message authors and `user` change events, `User` also includes `status` (`Status | null`, `null` when unset or expired).
+`displayName` is an optional display name (`string | null`). Clients show `displayName` when it is non-null and fall back to `username`. `photo` is an optional uploaded image filename (`string | null`, served at `/files/<photo>`), returned in `/api/me`, auth responses, channel members, message authors, and `user` change events. On channel members, message authors, and `user` change events, `User` also includes `status` (`Status | null`, `null` when unset or expired).
 
 ### Channel
 
@@ -109,9 +109,12 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
   "name": "builds",
   "createdAt": "2026-12-07T12:00:00.000Z",
   "memberCount": 3,
-  "joined": true
+  "joined": true,
+  "private": false
 }
 ```
+
+When `private` is `true`, only channel members can see or read the channel; private channels are chosen at creation time and cannot be converted between open and private afterward.
 
 ### Attachment
 
@@ -133,25 +136,28 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 {
   "id": "m1j1x80302",
   "channelId": "c1j1x80301",
-  "author": { "id": "u1j1x80301", "username": "bob", "displayName": null, "status": null },
+  "author": { "id": "u1j1x80301", "username": "bob", "displayName": null, "photo": null, "status": null },
   "kind": null,
-  "text": "We are clear to ship.",
+  "text": "We are clear to ship, @alice.",
   "files": [],
   "createdAt": "2026-12-07T12:07:00.000Z",
   "editedAt": null,
   "deletedAt": null,
   "replyTo": {
     "id": "m1j1x80300",
-    "author": { "id": "u1j1x80300", "username": "alice", "displayName": null },
+    "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "photo": null },
     "excerpt": "Build 418 passed the smoke tests on staging..."
   },
   "reactions": [
     { "emoji": "👍", "count": 1, "mine": true }
+  ],
+  "mentions": [
+    { "id": "u1j1x80300", "username": "alice" }
   ]
 }
 ```
 
-`kind` is `null` for regular messages, or `"created"`, `"joined"`, `"left"`, or `"renamed"` for system messages recorded when `author` creates, joins, leaves, or renames the channel. For system messages, `text` is empty except for `"renamed"`, where it holds the new channel name. Members can react to system messages, while replying, editing, or deleting one returns `409 system_message`. System messages do not trigger push notifications. `files` is an array of `Attachment` objects (always empty on deleted messages). When replying to a file-only message, `replyTo.excerpt` (and push notifications) summarize attachments as `📎 <name>` per file.
+`kind` is `null` for regular messages, or `"created"`, `"joined"`, `"left"`, `"renamed"`, or `"added"` for system messages recorded when `author` creates, joins, leaves, or renames the channel or adds another user. For system messages, `text` is empty except for `"renamed"`, where it holds the new channel name, and `"added"`, where it holds the added user's display name (or username) at that moment. Members can react to system messages, while replying, editing, or deleting one returns `409 system_message`. System messages do not trigger push notifications. `files` is an array of `Attachment` objects (always empty on deleted messages). `mentions` lists the real users mentioned as `@username` in the message text (`{ id, username }[]`, always empty on deleted messages). When replying to a file-only message, `replyTo.excerpt` (and push notifications) summarize attachments as `📎 <name>` per file.
 
 ### Session
 
@@ -390,6 +396,53 @@ Errors: `401 unauthenticated`, `403 read_only`, `429 rate_limited`.
 
 ---
 
+### `PUT /api/me/photo`
+
+Set or replace the signed-in user's profile photo from an image uploaded via `POST /api/files`, and broadcast a `user` change event to all signed-in clients.
+
+- **Auth:** User.
+- **Content-Type:** `application/json`
+- **Fields:**
+  - `file` (string, required): filename returned by `POST /api/files`; must be a PNG, GIF, JPEG, or WebP image (otherwise returns `422 invalid` with `field: "file"`).
+- **Retry behavior:** Idempotent; retrying with the same uploaded image leaves the same profile photo.
+
+Sample request:
+
+```json
+{ "file": "k7m2p4q8r3t5v6w1.webp" }
+```
+
+Sample response (`200 OK`):
+
+```json
+{
+  "user": {
+    "id": "u1j1x80301",
+    "username": "bob",
+    "displayName": null,
+    "photo": "k7m2p4q8r3t5v6w1.webp",
+    "status": null
+  }
+}
+```
+
+Errors: `400 invalid_body`, `401 unauthenticated`, `403 read_only`, `422 invalid`, `429 rate_limited`.
+
+---
+
+### `DELETE /api/me/photo`
+
+Clear the signed-in user's profile photo and broadcast a `user` change event to all signed-in clients.
+
+- **Auth:** User.
+- **Retry behavior:** Idempotent; clearing an already-unset photo returns `204 No Content`.
+
+Sample response: `204 No Content`.
+
+Errors: `401 unauthenticated`, `403 read_only`, `429 rate_limited`.
+
+---
+
 ### `DELETE /api/sessions/current`
 
 Revoke the current device session or agent token (sign out).
@@ -538,7 +591,7 @@ Errors: `401 unauthenticated`, `403 agent_forbidden`, `403 wrong_password`, `429
 
 ### `GET /api/channels`
 
-List all channels, sorted alphabetically by `name` (case-sensitive SQLite order). All matching channels are returned in one response (no pagination).
+List all channels visible to the signed-in user (all open channels plus private channels the caller belongs to), sorted alphabetically by `name` (case-sensitive SQLite order). All matching channels are returned in one response (no pagination).
 
 - **Auth:** User.
 - **Query parameters:**
@@ -554,7 +607,8 @@ Sample response (`200 OK`):
       "name": "builds",
       "createdAt": "2026-12-07T12:00:00.000Z",
       "memberCount": 3,
-      "joined": true
+      "joined": true,
+      "private": false
     }
   ]
 }
@@ -572,12 +626,13 @@ Create a new channel and join it automatically.
 - **Content-Type:** `application/json`
 - **Fields:**
   - `name` (string, required): 1 to 40 letters, digits, dashes, or underscores.
-- **Retry behavior:** Retrying with the same name after a dropped response returns `409 taken`; look up the channel via `GET /api/channels?q=<name>`.
+  - `private` (boolean, optional, default `false`): if `true`, creates a private channel visible only to its members. Privacy is fixed at creation and cannot be changed later.
+- **Retry behavior:** Retrying with the same name after a dropped response returns `409 taken`; look up the channel via `GET /api/channels?q=<name>`. Creating a channel with a name already used by a hidden private channel also returns `409 taken`.
 
 Sample request:
 
 ```json
-{ "name": "builds" }
+{ "name": "builds", "private": false }
 ```
 
 Sample response (`201 Created`):
@@ -588,7 +643,8 @@ Sample response (`201 Created`):
   "name": "builds",
   "createdAt": "2026-12-07T12:00:00.000Z",
   "memberCount": 1,
-  "joined": true
+  "joined": true,
+  "private": false
 }
 ```
 
@@ -598,7 +654,7 @@ Errors: `401 unauthenticated`, `403 read_only`, `409 taken`, `422 invalid`, `429
 
 ### `GET /api/channels/:id`
 
-Fetch metadata for one channel.
+Fetch metadata for one visible channel. Returns `404 channel_not_found` for private channels the caller does not belong to.
 
 - **Auth:** User.
 
@@ -610,7 +666,8 @@ Sample response (`200 OK`):
   "name": "builds",
   "createdAt": "2026-12-07T12:00:00.000Z",
   "memberCount": 3,
-  "joined": true
+  "joined": true,
+  "private": false
 }
 ```
 
@@ -640,9 +697,57 @@ Errors: `400 invalid_body`, `401 unauthenticated`, `403 not_member`, `403 read_o
 
 ---
 
+### `GET /api/channels/:id/members`
+
+List the members of a visible channel, ordered alphabetically by username (case-insensitive). Used by clients for `@mention` suggestions.
+
+- **Auth:** User (returns `404 channel_not_found` for private channels the caller does not belong to).
+
+Sample response (`200 OK`):
+
+```json
+{
+  "members": [
+    {
+      "id": "u1j1x80300",
+      "username": "alice",
+      "displayName": null,
+      "photo": null,
+      "status": null
+    }
+  ]
+}
+```
+
+Errors: `401 unauthenticated`, `404 channel_not_found`.
+
+---
+
+### `POST /api/channels/:id/members`
+
+Add another user to a channel you have joined. This is the only way to add members to a private channel (the endpoint also works on open channels). Records an `"added"` system message with the added user's display name or username.
+
+- **Auth:** User (must be a member of the channel).
+- **Content-Type:** `application/json`
+- **Fields:**
+  - `username` (string, required): username of an existing user.
+- **Retry behavior:** Idempotent. Adding a user who is already a member is a no-op and returns `200 OK` with the channel.
+
+Sample request:
+
+```json
+{ "username": "alice" }
+```
+
+Sample response (`200 OK`): returns the updated `Channel` object.
+
+Errors: `400 invalid_body`, `401 unauthenticated`, `403 not_member`, `403 read_only`, `404 channel_not_found`, `404 user_not_found` (`field: "username"`), `422 invalid`, `429 rate_limited`.
+
+---
+
 ### `PUT /api/channels/:id/members/me`
 
-Join a channel.
+Join an open channel. Non-members cannot self-join a private channel (`404 channel_not_found`).
 
 - **Auth:** User.
 - **Retry behavior:** Idempotent. Joining a channel you are already in returns `200 OK` with the channel and makes no duplicate membership change.
@@ -655,7 +760,8 @@ Sample response (`200 OK`):
   "name": "builds",
   "createdAt": "2026-12-07T12:00:00.000Z",
   "memberCount": 3,
-  "joined": true
+  "joined": true,
+  "private": false
 }
 ```
 
@@ -665,10 +771,10 @@ Errors: `401 unauthenticated`, `403 read_only`, `404 channel_not_found`, `429 ra
 
 ### `DELETE /api/channels/:id/members/me`
 
-Leave a channel.
+Leave a channel. Leaving a private channel removes it from the caller's visible channels afterward.
 
 - **Auth:** User.
-- **Retry behavior:** Idempotent. Leaving a channel you are not in returns `200 OK` with `joined: false`.
+- **Retry behavior:** Idempotent. Leaving an open channel you are not in returns `200 OK` with `joined: false` (for a private channel you already left, a retry returns `404 channel_not_found`).
 
 Sample response (`200 OK`):
 
@@ -678,7 +784,8 @@ Sample response (`200 OK`):
   "name": "builds",
   "createdAt": "2026-12-07T12:00:00.000Z",
   "memberCount": 2,
-  "joined": false
+  "joined": false,
+  "private": false
 }
 ```
 
@@ -688,7 +795,7 @@ Errors: `401 unauthenticated`, `403 read_only`, `404 channel_not_found`, `429 ra
 
 ### `GET /api/channels/:id/messages`
 
-Read a page of messages in any channel (including unjoined channels for preview).
+Read a page of messages in any visible channel (including unjoined open channels for preview; non-members of a private channel get `404 channel_not_found`).
 
 - **Auth:** User.
 - **Query parameters:**
@@ -704,7 +811,7 @@ Sample response (`200 OK`):
     {
       "id": "m1j1x80300",
       "channelId": "c1j1x80301",
-      "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "status": null },
+      "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "photo": null, "status": null },
       "kind": null,
       "text": "Build 418 passed the smoke tests on staging.",
       "files": [],
@@ -712,7 +819,8 @@ Sample response (`200 OK`):
       "replyTo": null,
       "reactions": [
         { "emoji": "👍", "count": 1, "mine": false }
-      ]
+      ],
+      "mentions": []
     }
   ],
   "before": null
@@ -725,13 +833,13 @@ Errors: `401 unauthenticated`, `404 channel_not_found`, `422 invalid`.
 
 ### `POST /api/channels/:id/messages`
 
-Post a message or inline reply to a channel you have joined.
+Post a message or inline reply to a channel you have joined. Any `@username` tokens matching real users (case-insensitively) are saved in `mentions`; mentioned users receive a `"<name> mentioned you in #<channel>"` push notification (including non-members in open channels, never the author, and never non-members of a private channel).
 
 - **Auth:** User (must be a member of the channel).
 - **Content-Type:** `application/json`
 - **Fields:**
   - `text` (string, optional, default `""`): 1 to 4000 characters after trimming, or empty when `files` is non-empty.
-  - `files` (array, optional, default `[]`): up to 10 `{ file, name }` entries uploaded first with `POST /api/files` (missing or invalid files return `422 invalid` with `field: "files"`). The server rebuilds `size`, `w`, and `h` from disk.
+  - `files` (array, optional, default `[]`): up to 10 `{ file, name }` entries uploaded first with `POST /api/files` (missing or invalid files return `422 invalid` with `field: "files"`). The server rebuilds `size`, `w`, and `h` from disk, and ties each newly sent file to this channel for file-access checks.
   - `nonce` (string, required): 1 to 32 characters (`[A-Za-z0-9_-]`), unique per author.
   - `replyTo` (string, optional): ID of an existing message in the same channel.
 - **Retry behavior:** Idempotent by `(author, nonce)`. Retrying with the exact same `nonce` after a dropped connection returns `200 OK` with the previously created message instead of inserting a duplicate.
@@ -752,7 +860,7 @@ Sample response (`201 Created`, or `200 OK` on nonce retry):
 {
   "id": "m1j1x80302",
   "channelId": "c1j1x80301",
-  "author": { "id": "u1j1x80301", "username": "bob", "displayName": null, "status": null },
+  "author": { "id": "u1j1x80301", "username": "bob", "displayName": null, "photo": null, "status": null },
   "kind": null,
   "text": "We are clear to ship.",
   "files": [],
@@ -761,10 +869,11 @@ Sample response (`201 Created`, or `200 OK` on nonce retry):
   "deletedAt": null,
   "replyTo": {
     "id": "m1j1x80300",
-    "author": { "id": "u1j1x80300", "username": "alice", "displayName": null },
+    "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "photo": null },
     "excerpt": "Build 418 passed the smoke tests on staging."
   },
-  "reactions": []
+  "reactions": [],
+  "mentions": []
 }
 ```
 
@@ -774,7 +883,7 @@ Errors: `400 invalid_body`, `401 unauthenticated`, `403 not_member`, `403 read_o
 
 ### `GET /api/messages/:id`
 
-Fetch a single message by ID.
+Fetch a single message by ID in a visible channel (returns `404 message_not_found` for private channels the caller does not belong to).
 
 - **Auth:** User.
 
@@ -786,7 +895,7 @@ Errors: `401 unauthenticated`, `404 message_not_found`.
 
 ### `PATCH /api/messages/:id`
 
-Edit the text and attachments of a message you authored.
+Edit the text and attachments of a message you authored. Replacing `text` updates saved `mentions` accordingly without sending new mention push notifications.
 
 - **Auth:** User (must be a member of the message's channel and the message's author).
 - **Content-Type:** `application/json`
@@ -809,7 +918,7 @@ Errors: `400 invalid_body`, `401 unauthenticated`, `403 forbidden`, `403 not_mem
 
 ### `DELETE /api/messages/:id`
 
-Delete a message you authored, leaving a tombstone (`deletedAt` set, `text` empty, `files` empty, `reactions` cleared).
+Delete a message you authored, leaving a tombstone (`deletedAt` set, `text` empty, `files` empty, `mentions` empty, `reactions` cleared).
 
 - **Auth:** User (must be a member of the message's channel and the message's author).
 - **Retry behavior:** Idempotent. Deleting an already-deleted message returns `200 OK` with the tombstone `Message`.
@@ -887,10 +996,10 @@ Errors: `401 unauthenticated`, `403 read_only`, `413 too_large`, `422 invalid` (
 
 ### `GET /files/:file`
 
-Fetch an uploaded file by its capability URL.
+Fetch an uploaded file.
 
-- **Auth:** Public (no membership check; the unguessable 16-character secret filename is the capability).
-- **Headers:** Served with `Cache-Control: public, max-age=31536000, immutable` and `X-Content-Type-Options: nosniff`. PNG, GIF, JPEG, WebP, and PDF render inline; every other type downloads with `Content-Disposition: attachment` and `Content-Security-Policy: sandbox` so uploaded HTML or SVG never runs on the site.
+- **Auth:** Optional (session cookie or bearer token). Profile photos, files sent in open channels, and legacy files uploaded before upload tracking open for anyone; files sent in a private channel open only for signed-in members of that channel (others receive `404` even with the URL); unsent uploads open only for their uploader. A file belongs to the first channel it is sent in.
+- **Headers:** Served with `Cache-Control: private, max-age=31536000, immutable` and `X-Content-Type-Options: nosniff`. PNG, GIF, JPEG, WebP, and PDF render inline; every other type downloads with `Content-Disposition: attachment` and `Content-Security-Policy: sandbox` so uploaded HTML or SVG never runs on the site.
 
 Errors: `404`.
 
@@ -956,7 +1065,7 @@ Catch up on changes visible to the authenticated user after a sequence number.
   - `since` (integer >= 0, optional, default `0`): sequence number from an earlier response or `GET /api/version`.
 - **Sort order and pagination:** Changes are returned in ascending `seq` order, up to **500 changes per page**. If `more` is `true`, call again with `since=<seq>` using the returned `seq`. When `more` is `false`, you are caught up.
 - **Cursor durability:** Save `seq` locally only *after* processing the returned changes so a crash never skips events.
-- **Access control:** `channel` and `user` events (emitted when a user sets or clears a status, with shape `{ "seq": <n>, "type": "user", "user": User }`) are visible to all signed-in users; `member` events are delivered only to the affected user; `message` events are delivered only to members of the message's channel. Clients should skip change types they do not recognize.
+- **Access control:** `user` events (emitted when a user sets or clears a status or profile photo, with shape `{ "seq": <n>, "type": "user", "user": User }`) are visible to all signed-in users; `channel` events are visible to viewers who may see the channel (all signed-in users for open channels, members only for private channels); `member` events are delivered only to the affected user; `message` events are delivered only to members of the message's channel. Clients should skip change types they do not recognize.
 
 Sample response (`200 OK`):
 
@@ -969,13 +1078,14 @@ Sample response (`200 OK`):
       "message": {
         "id": "m1j1x80303",
         "channelId": "c1j1x80301",
-        "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "status": null },
+        "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "photo": null, "status": null },
         "kind": null,
         "text": "Starting the release now.",
         "files": [],
         "createdAt": "2026-12-07T12:09:00.000Z",
         "replyTo": null,
-        "reactions": []
+        "reactions": [],
+        "mentions": []
       }
     }
   ],

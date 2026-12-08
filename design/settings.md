@@ -1,6 +1,6 @@
 # Settings, devices, and agent pairing
 
-Code: src/settings.ts, src/copy.ts, ios/Chat/Views/SettingsView.swift
+Code: src/settings.ts, src/avatar.ts, src/crop.ts, src/copy.ts, ios/Chat/Views/SettingsView.swift, ios/Chat/Views/AvatarView.swift, ios/Chat/Views/PhotoCropView.swift
 
 This spec describes account settings, device management, push notifications, and external agent pairing across the web and iOS clients.
 
@@ -11,7 +11,8 @@ This spec describes account settings, device management, push notifications, and
 
 ## Preferences
 
-- **User status (iOS):** A `Status` section at the top of Settings opens the status sheet (`Emoji`, `Status`, `Clear after`, plus `Keep until <time>` when an end time is set, and `Clear status`, `Cancel`, and `Save`). On web, the same dialog opens from the user's name in the sidebar footer (see `design/chat.md`).
+- **Profile photo:** A `Profile photo` section at the top of Settings on both web and iOS displays the user's current round photo (or deterministic initials), a `Change photo` button, and a `Remove photo` button (hidden when no photo is set). Picking an image opens a `Move and zoom` circular crop dialog (`src/crop.ts`) or sheet (`PhotoCropView.swift`) supporting drag, wheel, arrow keys, or a zoom slider on web and drag, pinch, or a zoom slider on iOS (1x to 4x zoom, clamped to cover the circle). Confirming exports a 256 px square (WebP with JPEG fallback on web, JPEG on iOS), uploads it via `POST /api/files`, and sets it with `PUT /api/me/photo`; removing calls `DELETE /api/me/photo`.
+- **User status (iOS):** A `Status` section in Settings (below `Profile photo`) opens the status sheet (`Emoji`, `Status`, `Clear after`, plus `Keep until <time>` when an end time is set, and `Clear status`, `Cancel`, and `Save`). On web, the same dialog opens from the user's name in the sidebar footer (see `design/chat.md`).
 - **Clock format:** Users can choose between a 12-hour and 24-hour clock (defaulting to the device setting). Changing the setting updates message and session timestamps immediately.
 
 ## Push notifications
