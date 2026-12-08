@@ -22,12 +22,12 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   `server/api/channels/[id]/members.ts`,
   `server/api/channels/[id]/members/me.ts`, `server/api/messages/[id].ts`,
   `server/api/messages/[id]/pin.ts`,
-  `server/api/messages/[id]/reactions/[emoji].ts`, and
-  `server/api/me/status.ts`.
+  `server/api/messages/[id]/reactions/[emoji].ts`, `server/api/search.ts`,
+  and `server/api/me/status.ts`.
 - **Server domain and crawlable pages:** `server/chat.ts` (channel and
   message logic, including visibility and file-access rules),
-  `server/status.ts` (user status), `server/import.ts`
-  (history import), `server/public.ts`
+  `server/search.ts` (message search), `server/status.ts` (user status),
+  `server/import.ts` (history import), `server/public.ts`
   (public HTML and Markdown pages for Hello), the chat visibility and
   serialization logic in `server/sync.ts`, the chat message notification
   in `server/push.ts`, the chat tables and columns in `db/migrations/`,
@@ -36,8 +36,8 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   `shared/fixtures/conversation.json`, and the chat field rules in
   `shared/rules.ts` (channel name, message, emoji, status, and nonce).
 - **Web client:** `src/views.ts` (everything except sign-in and the app
-  shell), `src/mentions.ts`, plus the chat parts of `src/state.ts`,
-  `src/copy.ts`, and `src/style.css`.
+  shell), `src/mentions.ts`, `src/search.ts`, plus the chat parts of
+  `src/state.ts`, `src/copy.ts`, and `src/style.css`.
 - **iOS client:** `ios/Chat/Views/` (channel list, timeline, composer,
   message row, image viewer, status sheet, edit-message sheet, and new-channel sheet), the chat parts of
   `ios/Chat/Core/` (`Models.swift`, `APIClient.swift`, `ChatStore.swift`,
