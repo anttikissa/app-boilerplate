@@ -26,6 +26,8 @@ public final class ChatStore {
     public private(set) var channelsById: [String: Channel] = [:]
     public private(set) var messagesByChannel: [String: [Message]] = [:]
     public private(set) var beforeCursorByChannel: [String: String] = [:]
+    /// Set while a channel shows an older window (after a jump), so live messages wait until it reaches the newest.
+    public private(set) var afterCursorByChannel: [String: String] = [:]
     public private(set) var sessions: [SessionInfo] = []
     public private(set) var lastSeq: Int = 0
     public private(set) var serverVersion: String?
@@ -39,6 +41,9 @@ public final class ChatStore {
     public private(set) var connectionState: ConnectionState = .offline
     public private(set) var isLoadingHistory: Bool = false
     public private(set) var isLoadingOlder: Bool = false
+    public private(set) var isLoadingNewer: Bool = false
+    /// A message to show once its channel opens, such as a search result.
+    public var jumpTarget: JumpTarget?
     public private(set) var isSending: Bool = false
     public private(set) var unreadNewCountByChannel: [String: Int] = [:]
     public var bannerError: String?
@@ -178,6 +183,7 @@ public final class ChatStore {
         channelsById = [:]
         messagesByChannel = [:]
         beforeCursorByChannel = [:]
+        afterCursorByChannel = [:]
         sessions = []
         lastSeq = 0
         selectedChannelId = nil
@@ -203,6 +209,7 @@ public final class ChatStore {
         channelsById = [:]
         messagesByChannel = [:]
         beforeCursorByChannel = [:]
+        afterCursorByChannel = [:]
         sessions = []
         lastSeq = 0
         selectedChannelId = nil
@@ -381,6 +388,10 @@ public final class ChatStore {
                 channelsById[incoming.id] = incoming
             }
         case .message(let message):
+            if let after = afterCursorByChannel[message.channelId], message.id > after,
+               !(messagesByChannel[message.channelId]?.contains(where: { $0.id == message.id }) ?? false) {
+                return
+            }
             let insertedNew = upsert(message: message)
             if insertedNew, message.channelId != selectedChannelId {
                 unreadNewCountByChannel[message.channelId, default: 0] += 1
@@ -488,23 +499,28 @@ public final class ChatStore {
     public func applyHistory(_ response: HistoryResponse, channelId: String, reset: Bool) {
         if reset {
             messagesByChannel[channelId] = response.messages
+            afterCursorByChannel[channelId] = response.after
         } else {
-            let existing = messagesByChannel[channelId] ?? []
-            var byId = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
-            for msg in response.messages {
-                byId[msg.id] = msg
-            }
-            messagesByChannel[channelId] = byId.values.sorted { lhs, rhs in
-                if lhs.createdAt != rhs.createdAt {
-                    return lhs.createdAt < rhs.createdAt
-                }
-                return lhs.id < rhs.id
-            }
+            merge(response.messages, into: channelId)
         }
         if let before = response.before {
             beforeCursorByChannel[channelId] = before
         } else {
             beforeCursorByChannel.removeValue(forKey: channelId)
+        }
+    }
+
+    private func merge(_ messages: [Message], into channelId: String) {
+        let existing = messagesByChannel[channelId] ?? []
+        var byId = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
+        for msg in messages {
+            byId[msg.id] = msg
+        }
+        messagesByChannel[channelId] = byId.values.sorted { lhs, rhs in
+            if lhs.createdAt != rhs.createdAt {
+                return lhs.createdAt < rhs.createdAt
+            }
+            return lhs.id < rhs.id
         }
     }
 
@@ -516,13 +532,13 @@ public final class ChatStore {
         unreadNewCountByChannel[id] = 0
         persistCache()
 
-        guard let channel = channelsById[id] else { return }
+        guard let channel = channelsById[id], jumpTarget?.channelId != id else { return }
         if !channel.joined || messagesByChannel[id] == nil {
             try? await fetchHistory(channelId: id, reset: true)
         }
     }
 
-    public func fetchHistory(channelId: String, reset: Bool) async throws {
+    public func fetchHistory(channelId: String, reset: Bool, around: String? = nil) async throws {
         guard let baseURL, let token else { return }
         if reset { isLoadingHistory = true } else { isLoadingOlder = true }
         defer {
@@ -534,6 +550,8 @@ public final class ChatStore {
             token: token,
             channelId: channelId,
             before: before,
+            after: nil,
+            around: around,
             limit: 50
         )
         applyHistory(response, channelId: channelId, reset: reset)
@@ -546,6 +564,37 @@ public final class ChatStore {
               !isLoadingOlder
         else { return }
         try? await fetchHistory(channelId: channelId, reset: false)
+    }
+
+    public func loadNewerMessages() async {
+        guard let baseURL, let token, let channelId = selectedChannelId,
+              let after = afterCursorByChannel[channelId],
+              !isLoadingNewer
+        else { return }
+        isLoadingNewer = true
+        defer { isLoadingNewer = false }
+        guard let response = try? await api.getMessages(
+            baseURL: baseURL, token: token, channelId: channelId, before: nil, after: after, around: nil, limit: 50
+        ) else { return }
+        merge(response.messages, into: channelId)
+        afterCursorByChannel[channelId] = response.after
+        persistCache()
+    }
+
+    public func jumpToNewest() async {
+        guard let channelId = selectedChannelId else { return }
+        try? await fetchHistory(channelId: channelId, reset: true)
+    }
+
+    /// Opens a channel at a message, for a search result.
+    public func openMessage(_ messageId: String, in channelId: String) {
+        jumpTarget = JumpTarget(channelId: channelId, messageId: messageId)
+        selectedChannelId = channelId
+    }
+
+    public func search(_ query: String, offset: Int = 0) async throws -> SearchResponse {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        return try await api.search(baseURL: baseURL, token: token, query: query, offset: offset)
     }
 
     public func createChannel(name: String, isPrivate: Bool = false) async throws -> Channel {
@@ -599,6 +648,7 @@ public final class ChatStore {
         channelsById.removeValue(forKey: channelId)
         messagesByChannel.removeValue(forKey: channelId)
         beforeCursorByChannel.removeValue(forKey: channelId)
+        afterCursorByChannel.removeValue(forKey: channelId)
         unreadNewCountByChannel.removeValue(forKey: channelId)
         if replyingTo?.channelId == channelId { replyingTo = nil }
         if selectedChannelId == channelId { selectedChannelId = nil }
@@ -632,6 +682,9 @@ public final class ChatStore {
         )
         upsert(message: message)
         replyingTo = nil
+        if afterCursorByChannel[channelId] != nil {
+            try? await fetchHistory(channelId: channelId, reset: true)
+        }
         persistCache()
     }
 
@@ -688,17 +741,12 @@ public final class ChatStore {
         persistCache()
     }
 
-    /// Loads older pages until a message appears in the channel's timeline, or history runs out.
-    public func loadUntilMessage(_ id: String, in channelId: String) async -> Bool {
-        while !(messagesByChannel[channelId]?.contains(where: { $0.id == id }) ?? false) {
-            guard beforeCursorByChannel[channelId] != nil else { return false }
-            do {
-                try await fetchHistory(channelId: channelId, reset: false)
-            } catch {
-                return false
-            }
-        }
-        return true
+    /// Makes a message part of the channel's timeline, loading a window around it when it is not loaded yet.
+    public func loadAround(_ id: String, in channelId: String) async -> Bool {
+        let has = { self.messagesByChannel[channelId]?.contains(where: { $0.id == id }) ?? false }
+        if has() { return true }
+        try? await fetchHistory(channelId: channelId, reset: true, around: id)
+        return has()
     }
 
     public func toggleReaction(on message: Message, emoji: String) async {
@@ -770,12 +818,18 @@ public final class ChatStore {
             serverURL: serverURLString,
             currentUser: currentUser,
             channels: Array(channelsById.values),
-            messagesByChannel: messagesByChannel,
-            beforeCursorByChannel: beforeCursorByChannel,
+            // An older window would hide the gap to the newest messages after a restart.
+            messagesByChannel: messagesByChannel.filter { afterCursorByChannel[$0.key] == nil },
+            beforeCursorByChannel: beforeCursorByChannel.filter { afterCursorByChannel[$0.key] == nil },
             lastSeq: lastSeq,
             selectedChannelId: selectedChannelId,
             use24HourClock: use24HourClock
         )
         cache.save(state)
     }
+}
+
+public struct JumpTarget: Equatable, Sendable {
+    public let channelId: String
+    public let messageId: String
 }

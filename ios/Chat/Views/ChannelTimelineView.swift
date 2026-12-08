@@ -55,6 +55,11 @@ public struct ChannelTimelineView: View {
         store.beforeCursorByChannel[channel.id] != nil
     }
 
+    /// The timeline shows an older window, such as after a jump, and the newest messages are not loaded.
+    private var hasNewer: Bool {
+        store.afterCursorByChannel[channel.id] != nil
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             if store.connectionState == .offline {
@@ -381,6 +386,13 @@ public struct ChannelTimelineView: View {
                             }
                         }
 
+                        if hasNewer {
+                            ProgressView()
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .onAppear { Task { await store.loadNewerMessages() } }
+                        }
+
                         Color.clear
                             .frame(height: 1)
                             .id("timeline-bottom")
@@ -398,6 +410,7 @@ public struct ChannelTimelineView: View {
                 }
                 .onChange(of: messages.last?.id) { oldLastId, newLastId in
                     guard let newLastId, newLastId != oldLastId else { return }
+                    guard !hasNewer else { return }
                     let isMine = messages.last?.author.id == store.currentUser?.id
                     if isAtBottom || isMine || oldLastId == nil {
                         withAnimation(.easeOut(duration: 0.2)) {
@@ -419,8 +432,33 @@ public struct ChannelTimelineView: View {
                     pendingJumpId = nil
                     jumpToMessage(targetId, proxy: proxy)
                 }
+                .task(id: store.jumpTarget) {
+                    guard let target = store.jumpTarget, target.channelId == channel.id else { return }
+                    _ = await store.loadAround(target.messageId, in: channel.id)
+                    if store.jumpTarget == target { store.jumpTarget = nil }
+                    jumpToMessage(target.messageId, proxy: proxy)
+                }
 
-                if unreadBelowCount > 0 {
+                if hasNewer {
+                    Button {
+                        Task {
+                            isAtBottom = true
+                            await store.jumpToNewest()
+                            unreadBelowCount = 0
+                            proxy.scrollTo("timeline-bottom", anchor: .bottom)
+                        }
+                    } label: {
+                        Label("Jump to newest", systemImage: "arrow.down")
+                            .font(.footnote.weight(.semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Theme.accent)
+                            .foregroundStyle(.white)
+                            .clipShape(Capsule())
+                            .shadow(radius: 3)
+                    }
+                    .padding(.bottom, 12)
+                } else if unreadBelowCount > 0 {
                     Button {
                         unreadBelowCount = 0
                         withAnimation(.easeOut(duration: 0.25)) {
@@ -485,20 +523,21 @@ public struct ChannelTimelineView: View {
     }
 
     private func jumpToMessage(_ id: String, proxy: ScrollViewProxy) {
-        Task {
-            let found = await store.loadUntilMessage(id, in: channel.id)
-            guard found else {
-                actionError = "Message could not be found in history."
-                return
-            }
-            withAnimation(.easeInOut(duration: 0.3)) {
-                proxy.scrollTo(id, anchor: .center)
-            }
-            highlightedMessageId = id
-            try? await Task.sleep(nanoseconds: 1_600_000_000)
-            if highlightedMessageId == id {
-                highlightedMessageId = nil
-            }
+        Task { await jump(to: id, proxy: proxy) }
+    }
+
+    private func jump(to id: String, proxy: ScrollViewProxy) async {
+        guard await store.loadAround(id, in: channel.id) else {
+            actionError = "Message could not be found in history."
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.3)) {
+            proxy.scrollTo(id, anchor: .center)
+        }
+        highlightedMessageId = id
+        try? await Task.sleep(nanoseconds: 1_600_000_000)
+        if highlightedMessageId == id {
+            highlightedMessageId = nil
         }
     }
 

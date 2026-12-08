@@ -83,8 +83,11 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
         Channel(id: id, name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 1, joined: false)
     }
     func getMembers(baseURL: URL, token: String, channelId: String) async throws -> [User] { [] }
-    func getMessages(baseURL: URL, token: String, channelId: String, before: String?, limit: Int) async throws -> HistoryResponse {
+    func getMessages(baseURL: URL, token: String, channelId: String, before: String?, after: String?, around: String?, limit: Int) async throws -> HistoryResponse {
         history
+    }
+    func search(baseURL: URL, token: String, query: String, offset: Int) async throws -> SearchResponse {
+        SearchResponse(results: [], total: 0, next: nil)
     }
     func getPins(baseURL: URL, token: String, channelId: String) async throws -> [Message] { pinsList }
     func uploadFile(baseURL: URL, token: String, data: Data, name: String) async throws -> Attachment {
@@ -259,6 +262,32 @@ final class ChatStoreTests: XCTestCase {
         await store.toggleReaction(on: msg1, emoji: "👍")
         XCTAssertEqual(store.activeMessages.first?.reactions.first?.count, 1)
         XCTAssertEqual(store.activeMessages.first?.reactions.first?.mine, true)
+    }
+
+    func testOlderWindowHoldsLiveMessagesAndIsNotCached() async throws {
+        let api = StubChatAPI()
+        let alice = User(id: "u1", username: "alice")
+        let builds = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
+        let old = Message(id: "m1", channelId: "c1", author: alice, text: "old", createdAt: "2026-12-07T12:02:00Z", replyTo: nil, reactions: [])
+        let live = Message(id: "m9", channelId: "c1", author: alice, text: "live", createdAt: "2026-12-07T12:09:00Z", replyTo: nil, reactions: [])
+        let tokenStore = MemoryTokenStore()
+        tokenStore.token = "tok_test"
+        let cache = MemoryCache()
+        let store = ChatStore(api: api, tokenStore: tokenStore, cache: cache)
+        store.replaceChannels([builds])
+        store.selectedChannelId = "c1"
+
+        api.history = HistoryResponse(messages: [old], before: nil, after: "m1")
+        let found = await store.loadAround("m1", in: "c1")
+        XCTAssertTrue(found)
+        XCTAssertNil(cache.saved?.messagesByChannel["c1"])
+        store.apply(change: ChangeEvent(seq: 4, payload: .message(live)))
+        XCTAssertEqual(store.activeMessages.map(\.id), ["m1"])
+
+        api.history = HistoryResponse(messages: [old, live], before: nil)
+        await store.jumpToNewest()
+        XCTAssertNil(store.afterCursorByChannel["c1"])
+        XCTAssertEqual(cache.saved?.messagesByChannel["c1"]?.map(\.id), ["m1", "m9"])
     }
 
     func testCatchUpAppliesMessageEditDeleteAndChannelRename() async throws {

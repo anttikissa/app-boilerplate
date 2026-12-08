@@ -118,7 +118,8 @@ public protocol ChatAPI: Sendable {
     func renameChannel(baseURL: URL, token: String, id: String, name: String) async throws -> Channel
     func joinChannel(baseURL: URL, token: String, id: String) async throws -> Channel
     func leaveChannel(baseURL: URL, token: String, id: String) async throws -> Channel
-    func getMessages(baseURL: URL, token: String, channelId: String, before: String?, limit: Int) async throws -> HistoryResponse
+    func getMessages(baseURL: URL, token: String, channelId: String, before: String?, after: String?, around: String?, limit: Int) async throws -> HistoryResponse
+    func search(baseURL: URL, token: String, query: String, offset: Int) async throws -> SearchResponse
     func getPins(baseURL: URL, token: String, channelId: String) async throws -> [Message]
     func getMembers(baseURL: URL, token: String, channelId: String) async throws -> [User]
     func uploadFile(baseURL: URL, token: String, data: Data, name: String) async throws -> Attachment
@@ -330,18 +331,31 @@ public final class LiveChatAPI: ChatAPI {
         token: String,
         channelId: String,
         before: String?,
+        after: String? = nil,
+        around: String? = nil,
         limit: Int = 50
     ) async throws -> HistoryResponse {
         let encoded = encodePathSegment(channelId)
         var items = [URLQueryItem(name: "limit", value: String(limit))]
-        if let before {
-            items.append(URLQueryItem(name: "before", value: before))
+        for (name, value) in [("before", before), ("after", after), ("around", around)] {
+            if let value { items.append(URLQueryItem(name: name, value: value)) }
         }
         return try await request(
             baseURL: baseURL,
             method: "GET",
             path: "/api/channels/\(encoded)/messages",
             queryItems: items,
+            token: token,
+            retrySafe: true
+        )
+    }
+
+    public func search(baseURL: URL, token: String, query: String, offset: Int) async throws -> SearchResponse {
+        try await request(
+            baseURL: baseURL,
+            method: "GET",
+            path: "/api/search",
+            queryItems: [URLQueryItem(name: "q", value: query), URLQueryItem(name: "offset", value: String(offset))],
             token: token,
             retrySafe: true
         )

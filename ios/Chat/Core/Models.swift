@@ -355,6 +355,21 @@ public struct ChannelsResponse: Codable, Equatable, Sendable {
 public struct HistoryResponse: Codable, Equatable, Sendable {
     public let messages: [Message]
     public let before: String?
+    /// The newest message of the page while newer messages exist, so a timeline opened far back can load forward.
+    public var after: String? = nil
+}
+
+/// One search hit: the message and its excerpt, where odd entries are the matched words.
+public struct SearchResult: Codable, Equatable, Identifiable, Sendable {
+    public let message: Message
+    public let excerpt: [String]
+    public var id: String { message.id }
+}
+
+public struct SearchResponse: Codable, Equatable, Sendable {
+    public let results: [SearchResult]
+    public let total: Int
+    public let next: Int?
 }
 
 public struct PinsResponse: Codable, Equatable, Sendable {
