@@ -38,6 +38,8 @@ public struct ChannelTimelineView: View {
                 ViewerImage(
                     id: "\(m.id)/\(f.file)",
                     url: base.appendingPathComponent("files/\(f.file)"),
+                    w: f.w ?? 1,
+                    h: f.h ?? 1,
                     name: f.name,
                     author: m.author.name,
                     time: TimeFormatting.messageTime(m.createdAt, use24Hour: store.use24HourClock)

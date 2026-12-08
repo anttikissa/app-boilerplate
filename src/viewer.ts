@@ -79,7 +79,25 @@ export function openViewer(
 		prev.hidden = index === 0
 		next.hidden = index === items.length - 1
 	}
-	const turn = (step: number) => strip.scrollBy({ left: step * strip.clientWidth, behavior: 'smooth' })
+	// Turns in 150 ms, faster than the browser's smooth scroll; snapping stays off while it moves.
+	let target = -1
+	let frame = 0
+	const turn = (step: number) => {
+		const to = Math.min(Math.max((frame ? target : index) + step, 0), items.length - 1)
+		if (to === (frame ? target : index)) return
+		target = to
+		cancelAnimationFrame(frame)
+		const from = strip.scrollLeft
+		const t0 = performance.now()
+		strip.style.scrollSnapType = 'none'
+		const tick = (now: number) => {
+			const p = Math.min((now - t0) / 150, 1)
+			strip.scrollLeft = from + (to * strip.clientWidth - from) * (1 - (1 - p) ** 3)
+			if (p < 1) frame = requestAnimationFrame(tick)
+			else ((frame = 0), (strip.style.scrollSnapType = ''))
+		}
+		frame = requestAnimationFrame(tick)
+	}
 	const leave = () => {
 		el.classList.add('leaving')
 		setTimeout(() => el.close(), 150)
