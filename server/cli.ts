@@ -64,7 +64,12 @@ async function run(command: string, args: string[] = []) {
 }
 
 if (args.length) {
-	await run(args[0], args.slice(1))
+	try {
+		await run(args[0], args.slice(1))
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : error)
+		process.exit(1)
+	}
 } else {
 	const prompt = createInterface({
 		input: process.stdin,
