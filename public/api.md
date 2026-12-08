@@ -854,9 +854,11 @@ Read a page of messages in any visible channel (including unjoined open channels
 
 - **Auth:** Optional on public servers (`crawlable: true`, open channels only); required (`User`) on private servers.
 - **Query parameters:**
-  - `before` (string, optional): message ID cursor; returns messages strictly older than this ID. Omit to fetch the newest page.
+  - `before` (string, optional): message ID cursor; returns messages strictly older than this ID. Omit `before`, `after`, and `around` to fetch the newest page.
+  - `after` (string, optional): message ID cursor; returns messages strictly newer than this ID.
+  - `around` (string, optional): message ID; returns a window of roughly half older and half newer messages centered on this ID.
   - `limit` (integer, optional, default `50`, bounds `1..100`): maximum number of messages to return.
-- **Sort order and pagination:** Messages are returned **oldest first** within each page. If older messages exist, `before` contains the ID of the first message in the page; pass it to the next request. When `before` is `null`, no earlier messages remain.
+- **Sort order and pagination:** Messages are returned **oldest first** within each page. `before` contains the ID of the first message while older messages exist (`null` at the oldest end), and `after` contains the ID of the last message while newer messages exist (`null` at the newest end).
 
 Sample response (`200 OK`):
 
@@ -879,7 +881,8 @@ Sample response (`200 OK`):
       "pinned": null
     }
   ],
-  "before": null
+  "before": null,
+  "after": null
 }
 ```
 
@@ -1037,6 +1040,49 @@ Remove your emoji reaction from a message.
 Sample response (`200 OK`): returns the updated `Message` object.
 
 Errors: `401 unauthenticated`, `403 not_member`, `403 read_only`, `404 message_not_found`, `422 invalid`, `429 rate_limited`.
+
+---
+
+### `GET /api/search`
+
+Search messages across every channel the caller may see (open channels, plus private channels the caller belongs to). Skips system messages, deleted messages, and messages with empty text.
+
+- **Auth:** Optional on public servers (`crawlable: true`, open channels only); required (`User`) on private servers.
+- **Query parameters:**
+  - `q` (string, required): 1 to 200 characters after trimming (`422 invalid` with `field: "q"` otherwise). Each word is a diacritic-insensitive prefix match (for example, `ove` matches `oven`), and all words must match.
+  - `offset` (integer >= 0, optional, default `0`): zero-based result offset (`422 invalid` with `field: "offset"` otherwise); pass `next` from the previous page.
+- **Ordering and pagination:** Returns up to 20 results per page. Messages containing the query words side by side in the typed order appear first, then newest first. `total` is the total match count and `next` is the next offset (`null` when no more results remain). In each result's `excerpt` array (`string[]`), odd-indexed entries (`1`, `3`, ...) are the matched words. Request logs record only `q=<N chars>`, never the query text.
+
+Sample response (`200 OK`):
+
+```json
+{
+  "results": [
+    {
+      "message": {
+        "id": "m1j1x80300",
+        "channelId": "c1j1x80301",
+        "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "photo": null, "status": null },
+        "kind": null,
+        "text": "Build 418 passed the smoke tests on staging.",
+        "files": [],
+        "createdAt": "2026-12-07T12:02:00.000Z",
+        "editedAt": null,
+        "deletedAt": null,
+        "replyTo": null,
+        "reactions": [],
+        "mentions": [],
+        "pinned": null
+      },
+      "excerpt": ["Build 418 passed the ", "smoke", " tests on staging."]
+    }
+  ],
+  "total": 1,
+  "next": null
+}
+```
+
+Errors: `401 unauthenticated`, `422 invalid`.
 
 ---
 
