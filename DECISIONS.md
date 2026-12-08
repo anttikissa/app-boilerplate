@@ -262,6 +262,9 @@ component; later uses reuse it.
 
 ## Tooling
 
+- For a web app, `./dev` and `./run` print the address to open when
+  the server starts, such as `http://localhost:4711/`, so the user can
+  open it directly from the output.
 - `./cli` runs one command (`./cli seed`) or, alone, opens a REPL with
   help and tab completion. `sqlite` opens `sqlite3` on the configured
   database.
