@@ -292,33 +292,51 @@ component; later uses reuse it.
 
 - `package.json` holds the app name (for Hello: `hello`), separate from
   the repository name (`app-boilerplate`). Both `server/config.ts` and
-  `./deploy` read it automatically: production lives at `~/<name>-prod`
-  (holding `app/`, `next/`, `attic/`, `data/`, and `.env.prod`), an
-  optional dev instance lives at `~/<name>-dev`, production logs live
-  in `/var/log/<name>`, and the systemd user unit lives at
-  `~/.config/systemd/user/<name>.service` (configured with
-  `MemoryMax=1G`, `Restart=always`, `RestartSec=1`, `PATH` for
+  `./deploy` read it automatically with a flat layout (no `app/`
+  subfolder): `~/<name>-prod/` IS the running production checkout itself
+  (`WorkingDirectory=%h/<name>-prod`), and an optional dev instance
+  lives directly at `~/<name>-dev/` (`WorkingDirectory=%h/<name>-dev`).
+  Inside `~/<name>-<env>/`, `./data` (a regular directory or a symlink
+  to an external volume; `server/config.ts` defaults `data` to `./data`
+  for both dev and prod) holds the SQLite database, pre-migration
+  backups, and uploaded files, and `.env.<env>` (mode 600) lives
+  directly beside it. Production logs live in `/var/log/<name>`, and the
+  systemd user unit lives at `~/.config/systemd/user/<name>.service`
+  (with `MemoryMax=1G`, `Restart=always`, `RestartSec=1`, `PATH` for
   `~/.bun/bin`, and user lingering enabled via
   `loginctl enable-linger <user>`). The `-prod` suffix avoids colliding
   with a working checkout at `~/<name>`.
+- One shared `~/attic/` directory holds staging, locks, and release
+  archives across all apps on the host: temporary staging at
+  `~/attic/<name>-<env>-next`, `flock` lock files at
+  `~/attic/.<name>-<env>.lock`, archived releases at
+  `~/attic/<name>-<env>-YYYYMMDDTHHMMSSZ-<shortsha>` (keeping the 5
+  newest per `<name>-<env>`), and failed candidates at
+  `~/attic/<name>-<env>-failed-YYYYMMDDTHHMMSSZ-<shortsha>`.
 - One process, zero downtime without two servers: Caddy retries the
   closed port (`lb_try_duration 30s`) while the app restarts, then
   shows a bundled 503 page. On SIGTERM the app closes its port, lets
   open requests finish, and exits; systemd kills it after 10 s.
 - `./deploy` runs either from a development machine (when local
   `git config deploy.host` is set, pushing `main` and running over SSH)
-  or directly on the server. It queues overlapping runs with `flock`
-  (`~/<name>-<env>/.deploy.lock`), warns if `app/` has uncommitted or
-  unpushed changes, clones locally from `app/` and fetches `origin/main`
-  into `next/` (or clones `origin` on first deploy), installs with
-  `bun install --frozen-lockfile`, runs `./test` and `./build --prod` in
-  parallel, verifies schema compatibility on a snapshot copy against
-  both new and old releases (stopping before `-- breaking` migrations),
-  links `.env.<env>`, migrates, moves `app/` to `attic/` and `next/` to
-  `app/`, restarts the unit, verifies `/api/version`, keeps the 5 newest
-  releases in `attic/`, and rolls back on failure by moving the failed
-  candidate to `attic/failed-...` so `next/` never blocks future
-  deploys.
+  or directly on the server. It queues overlapping runs on
+  `~/attic/.<name>-<env>.lock`, warns if `~/<name>-<env>/` has
+  uncommitted or unpushed changes, clones locally from `~/<name>-<env>`
+  and fetches `origin/main` into `~/attic/<name>-<env>-next` (or clones
+  `origin` on first deploy), installs with `bun install
+  --frozen-lockfile`, runs `./test` and `./build --prod` in parallel,
+  and smoke-tests a snapshot of `~/<name>-<env>/data/app.sqlite` against
+  both the new release and the current release (unless a new migration
+  starts with `-- breaking`). It then stops the unit briefly, moves
+  `data` (preserving a directory or symlink) and `.env.<env>` into the
+  new release, runs migrations (`server/db.ts --prod` for prod, writing
+  a pre-migration backup in `data/backups/`), moves the old
+  `~/<name>-<env>` into `~/attic/`, moves the new release into
+  `~/<name>-<env>`, starts the unit, and verifies `/api/version`. On
+  migration or startup failure, it moves `data` and `.env.<env>` back to
+  the previous release, restores it to `~/<name>-<env>`, saves any
+  failed candidate in `~/attic/`, and restarts the previous release
+  (leaving it stopped if a `-- breaking` migration had started).
 - The 503 page reloads every 0.5 s. API requests get JSON with status
   503 and `Retry-After`; every client obeys it.
 

@@ -12,11 +12,13 @@ tell the Hello chat layer apart from the reusable foundation.
    settings, and build outputs must not carry over.
 2. Rename `"name"` in `package.json` to your app name (separate from the
    repository name; `server/config.ts` and `./deploy` read it
-   automatically to set `~/<name>-prod`, `/var/log/<name>`, and the
-   `<name>.service` unit). Also rename `ops/hello.service` and
-   `ops/hello-dev.service` (updating their paths and description),
-   update `ops/Caddyfile` with your domain, and replace the iOS bundle
-   identifier `com.example.chat`.
+   automatically to set the flat checkout `~/<name>-prod/` with `./data`
+   as a directory or symlink, shared staging and archives under
+   `~/attic/`, `/var/log/<name>`, and the `<name>.service` unit). Also
+   rename `ops/hello.service` and `ops/hello-dev.service` (updating
+   `WorkingDirectory=%h/<name>-prod`, `%h/<name>-dev`, and their
+   descriptions), update `ops/Caddyfile` with your domain, and replace
+   the iOS bundle identifier `com.example.chat`.
 3. Run `git init`, run `./install`, and create the new GitHub repository.
 4. Replace the opening paragraph of `AGENTS.md` with a short description
    of what the new app is.
