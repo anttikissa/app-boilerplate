@@ -2,8 +2,80 @@
 
 A starting point for apps with a server, a web client, an iOS client
 and later an Android client. A new project copies it and replaces this
-paragraph with what the app is. Read DECISIONS.md before changing
-behavior. Record each new decision there, by topic.
+paragraph with what the app is. Read `DECISIONS.md` before changing
+behavior, and record each new decision there by topic. To turn this
+boilerplate into a real project, follow `NEW-PROJECT.md`.
+
+## Where the app-specific parts are
+
+This repository ships with **Hello**, a complete channel chat app, on
+top of a reusable app foundation (see `DECISIONS.md` under *Example app:
+Hello* for why). A new chat project keeps and adapts the chat files; a
+project that is not a chat removes them and builds its own domain on the
+reusable parts below. See `NEW-PROJECT.md` for the full procedure.
+
+**App-specific parts (Hello chat):**
+
+- **API routes:** `server/api/channels.ts`, `server/api/channels/[id].ts`,
+  `server/api/channels/[id]/messages.ts`,
+  `server/api/channels/[id]/members/me.ts`, `server/api/messages/[id].ts`,
+  and `server/api/messages/[id]/reactions/[emoji].ts`.
+- **Server domain and crawlable pages:** `server/chat.ts` (channel and
+  message logic), `server/import.ts` (history import), `server/public.ts`
+  (public HTML and Markdown pages for Hello), the chat visibility and
+  serialization logic in `server/sync.ts`, the chat message notification
+  in `server/push.ts`, the chat tables and columns in `db/migrations/`,
+  and the chat `seed` and `import` commands in `server/cli.ts`.
+- **Shared types and rules:** `shared/chat.ts`,
+  `shared/fixtures/conversation.json`, and the chat field rules in
+  `shared/rules.ts` (channel name, message, emoji, and nonce).
+- **Web client:** `src/views.ts` (everything except sign-in and the app
+  shell) plus the chat parts of `src/state.ts`, `src/copy.ts`, and
+  `src/style.css`.
+- **iOS client:** `ios/Chat/Views/` (channel list, timeline, composer,
+  message row, and new-channel sheet), the chat parts of
+  `ios/Chat/Core/` (`Models.swift`, `APIClient.swift`, `ChatStore.swift`,
+  `OfflineCache.swift`, and `Validation.swift`), and the chat tests in
+  `ios/ChatTests/` and `ios/ChatUITests/`.
+- **Specs, guides, tests, and seed data:** `design/chat.md`, the chat
+  walkthrough in `public/llms.txt`, the channel and message sections of
+  `public/api.md`, the chat checks in `server/api.test.ts`,
+  `server/public.test.ts`, `server/smoke.ts`, and
+  `scripts/browser-check.ts`, the `seed/` directory, and the
+  `Example app: Hello` section of `DECISIONS.md`.
+
+**Reusable foundation (keep in every project):**
+
+- **API routes:** `server/api/users.ts`, `server/api/usernames/[name].ts`,
+  `server/api/sessions.ts`, `server/api/sessions/[id].ts`,
+  `server/api/sessions/[id]/test-push.ts`,
+  `server/api/sessions/current.ts`,
+  `server/api/sessions/current/push.ts`, `server/api/me.ts`,
+  `server/api/me/password.ts`, `server/api/pairing-codes.ts`,
+  `server/api/agent-tokens.ts`, `server/api/version.ts`,
+  `server/api/changelog.ts`, `server/api/changes.ts`,
+  `server/api/events.ts`, and `server/api/push/key.ts`.
+- **Server core:** `server/app.ts` (route dispatch, access checks,
+  request log), `server/route.ts`, `server/http.ts`, `server/validate.ts`,
+  `server/auth.ts`, `server/limits.ts`, `server/log.ts`, `server/push.ts`,
+  `server/db.ts`, `server/config.ts`, `server/static.ts`,
+  `server/version.ts`, `server/index.ts`, and the stream and cursor
+  machinery in `server/sync.ts`.
+- **Shared utilities:** `shared/ason.ts`, `shared/tid.ts`, and the
+  account and label rules in `shared/rules.ts`.
+- **Web and iOS shells:** `src/main.ts`, `src/dom.ts`, `src/api.ts`,
+  `src/form.ts`, `src/settings.ts`, `src/sw.ts`, and `src/index.html`;
+  `ios/Chat/Core/ASON.swift`, `Crockford.swift`, `KeychainStore.swift`,
+  and `TimeFormatting.swift`; and `ios/Chat/Views/AuthView.swift`,
+  `SettingsView.swift`, and `RootView.swift`.
+- **Tooling, ops, and shared specs:** `scripts/`, `build`, `dev`, `run`,
+  `test`, `deploy`, `install`, `cli`, `ops/`, `design/auth.md`, and
+  `design/settings.md`.
+
+**Design and styles (replace with your app's own look):**
+
+- `STYLE.md`, `src/style.css`, the icons (`public/icon*.svg` and their
+  generated PNGs), `design/*.md`, and `ios/Chat/Theme/Theme.swift`.
 
 ## General coding guidance
 

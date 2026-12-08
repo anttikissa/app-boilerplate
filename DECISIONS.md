@@ -26,6 +26,14 @@ obvious.
 
 ## Example app: Hello (channel chat)
 
+- The boilerplate keeps a full chat app on purpose instead of starting
+  from a blank shell. Most projects built from this boilerplate are chat
+  apps (such as Ghost, Ping, and Hal), and chat apps have repeatedly
+  been hard to get right because live sync, catch-up after sleep,
+  keyboard focus, offline caching, and message timelines all fail in
+  subtle ways. A new chat project keeps and adapts Hello instead of
+  repeating those bugs, while a project that is not a chat removes the
+  chat layer (see `NEW-PROJECT.md`) and keeps the shared foundation.
 - Ship **Hello**, a usable real-time chat app like Slack that is public
   and free for anyone to join. People can create and join channels,
   preview messages in unjoined channels in read-only mode above a bottom
