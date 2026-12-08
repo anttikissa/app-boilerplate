@@ -1,7 +1,7 @@
 // Settings for the selected environment (dev, or prod with --prod) and its secrets from .env.dev or
 // .env.prod. Secrets never enter process.env.
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { parseEnv } from 'node:util'
 
 function flag(name: string, fallback: string) {
@@ -40,8 +40,8 @@ export function secret(key: (typeof keys)[number]) {
 }
 
 const name = (JSON.parse(readFileSync(path('package.json'), 'utf8')) as { name: string }).name
-// Prod keeps data beside the deploy's app/ folder, which each deploy replaces; dev keeps it in the checkout.
-const data = flag('data', prod ? `${homedir()}/${name}-prod/data` : 'data')
+// Both dev and prod keep data at ./data (a folder or symlink); deploy moves it across releases.
+const data = flag('data', 'data')
 
 export const config = {
 	prod,

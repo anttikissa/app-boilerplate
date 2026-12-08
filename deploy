@@ -39,20 +39,20 @@ else
   unit="$name-dev"
   db_args=()
 fi
-root="$HOME/$name-$envname"
-app="$root/app"
-next="$root/next"
-data="$root/data"
-attic="$root/attic"
+slug="$name-$envname"
+app="$HOME/$slug"
+attic="$HOME/attic"
+next="$attic/$slug-next"
+envfile=".env.$envname"
 
-[[ -f "$root/.env.$envname" ]] || {
-  echo "Missing $root/.env.$envname (on a dev machine, run: git config deploy.host <ssh-host>)" >&2
+[[ -f "$app/$envfile" ]] || {
+  echo "Missing $app/$envfile (on a dev machine, run: git config deploy.host <ssh-host>)" >&2
   exit 1
 }
 systemctl --user cat "$unit.service" >/dev/null
-mkdir -p "$attic" "$data"
+mkdir -p "$attic"
 
-exec 9>"$root/.deploy.lock"
+exec 9>"$attic/.$slug.lock"
 flock 9
 
 scratch=$(mktemp -d)
@@ -64,7 +64,7 @@ trap cleanup EXIT
 if [[ -d "$app/.git" ]]; then
   lost=$(git -C "$app" status --short; git -C "$app" log --oneline origin/main..HEAD 2>/dev/null || true)
   if [[ -n "$lost" ]]; then
-    printf '\nWARNING: %s has uncommitted or unpushed changes (kept in attic/):\n%s\n\n' "$app" "$lost" >&2
+    printf '\nWARNING: %s has uncommitted or unpushed changes (kept in %s/):\n%s\n\n' "$app" "$attic" "$lost" >&2
   fi
 fi
 
@@ -87,7 +87,7 @@ fi
   wait "$test_pid" || { cat "$scratch/test.log" >&2; exit 1; }
 )
 
-db="$data/app.sqlite"
+db="$app/data/app.sqlite"
 breaking=false
 if [[ -f "$db" ]]; then
   sqlite3 -readonly "$db" -cmd '.timeout 5000' ".backup '$scratch/probe.sqlite'"
@@ -96,7 +96,7 @@ if [[ -f "$db" ]]; then
     if ! grep -Fxq "${file##*/}" "$scratch/applied" && [[ $(head -n 1 "$file") == '-- breaking' ]]; then breaking=true; fi
   done
   (cd "$next"; bun --no-env-file server/db.ts --test-config --smoke-copy "$scratch/probe.sqlite"; ./test --smoke "$scratch/probe.sqlite")
-  if [[ -d "$app" && $breaking == false ]]; then
+  if [[ -d "$app/.git" && $breaking == false ]]; then
     (cd "$app"; ./test --smoke "$scratch/probe.sqlite") || { echo 'The old release fails on the new schema. Add an expand step, or mark the migration -- breaking.' >&2; exit 1; }
   fi
 else
@@ -104,15 +104,29 @@ else
 fi
 
 [[ $envname == prod ]] || (cd "$next"; ./build >/dev/null)
-ln -s "$root/.env.$envname" "$next/.env.$envname"
+[[ -d "$app/data" ]] || mkdir -p "$app/data"
 
-old=''
-if [[ -d "$app" ]]; then old="$attic/app-$(date -u +%Y%m%dT%H%M%SZ)-$(git -C "$app" rev-parse --short HEAD)"; fi
-[[ -z $old || ! -e $old ]]
+old="$attic/$slug-$(date -u +%Y%m%dT%H%M%SZ)-$(git -C "$app" rev-parse --short HEAD 2>/dev/null || echo init)"
+[[ ! -e "$old" ]]
 
-if [[ $breaking == true ]]; then systemctl --user stop "$unit.service"; fi
-(cd "$next"; bun --no-env-file server/db.ts ${db_args[@]+"${db_args[@]}"} --data "$data")
-if [[ -n $old ]]; then mv "$app" "$old"; fi
+restore_before_start() {
+  [[ (-L "$next/data" || -e "$next/data") && ! (-L "$app/data" || -e "$app/data") ]] && mv "$next/data" "$app/data"
+  [[ (-L "$next/$envfile" || -e "$next/$envfile") && ! (-L "$app/$envfile" || -e "$app/$envfile") ]] && mv "$next/$envfile" "$app/$envfile"
+  if [[ $breaking == false ]]; then systemctl --user start "$unit.service" || true; fi
+}
+
+systemctl --user stop "$unit.service"
+if ! (
+  mv "$app/data" "$next/data"
+  mv "$app/$envfile" "$next/$envfile"
+  (cd "$next"; bun --no-env-file server/db.ts ${db_args[@]+"${db_args[@]}"})
+); then
+  restore_before_start
+  echo 'Migration failed. Restored previous release.' >&2
+  exit 1
+fi
+
+mv "$app" "$old"
 mv "$next" "$app"
 
 expected=$(git -C "$app" rev-parse --short HEAD)
@@ -124,21 +138,21 @@ healthy() {
   return 1
 }
 
-if ! systemctl --user restart "$unit.service" || ! healthy; then
-  systemctl --user stop "$unit.service"
-  failed="$attic/failed-$(date -u +%Y%m%dT%H%M%SZ)-$expected"
+if ! systemctl --user start "$unit.service" || ! healthy; then
+  systemctl --user stop "$unit.service" || true
+  failed="$attic/$slug-failed-$(date -u +%Y%m%dT%H%M%SZ)-$expected"
+  mv "$app/data" "$old/data"
+  mv "$app/$envfile" "$old/$envfile"
   mv "$app" "$failed"
-  if [[ -n $old ]]; then
-    mv "$old" "$app"
-    if [[ $breaking == false ]]; then systemctl --user start "$unit.service"; fi
-  fi
+  mv "$old" "$app"
+  if [[ $breaking == false ]]; then systemctl --user start "$unit.service"; fi
   echo "Release failed. The candidate is in $failed. After a breaking migration, review the database backup before restarting." >&2
   exit 1
 fi
 
-# Retire only folders named by this script; never prune the data or backups.
+# Retire only folders named by this script for this app/env; never prune data or backups.
 shopt -s nullglob
-old_releases=("$attic"/app-????????T??????Z-*)
+old_releases=("$attic/$slug"-????????T??????Z-*)
 for ((i=0;i<${#old_releases[@]}-5;i++)); do rm -rf -- "${old_releases[i]}"; done
 printf 'deployed %s %s\n' "$unit" "$expected"
 EOF

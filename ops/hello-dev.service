@@ -3,9 +3,9 @@ Description=Hello (development)
 After=network.target
 
 [Service]
-WorkingDirectory=%h/hello-dev/app
+WorkingDirectory=%h/hello-dev
 Environment="PATH=%h/.bun/bin:/usr/local/bin:/usr/bin:/bin"
-ExecStart=%h/.bun/bin/bun --no-env-file server/index.ts --data %h/hello-dev/data
+ExecStart=%h/.bun/bin/bun --no-env-file server/index.ts
 Restart=always
 RestartSec=1
 TimeoutStopSec=10
