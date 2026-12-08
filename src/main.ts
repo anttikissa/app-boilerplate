@@ -12,6 +12,12 @@ if (BUILD_DEV) {
 	document.title = `${copy.dev} - ${document.title}`
 }
 navigator.serviceWorker?.register('/sw.js')
+if (BUILD_DEV && location.pathname === '/components') {
+	const { galleryView } = await import('./components')
+	document.getElementById('loading')?.remove()
+	document.body.append(galleryView())
+	await new Promise(() => {})
+}
 const mode = await start()
 document.getElementById('loading')?.remove()
 if (matchMedia('(display-mode: standalone)').matches)
