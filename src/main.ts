@@ -12,8 +12,8 @@ if (BUILD_DEV) {
 	document.title = `${copy.dev} - ${document.title}`
 }
 navigator.serviceWorker?.register('/sw.js')
-const signedIn = await start()
+const mode = await start()
 document.getElementById('loading')?.remove()
 if (matchMedia('(display-mode: standalone)').matches)
 	append(document.body, [Object.assign(document.createElement('div'), { className: 'status-strip' })])
-scope(() => append(document.body, [signedIn ? appView() : authView()]))
+scope(() => append(document.body, [mode === 'auth' ? authView() : appView()]))

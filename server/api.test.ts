@@ -2,7 +2,9 @@
 import { describe, expect, setSystemTime, test } from 'bun:test'
 import { parse } from '../shared/ason'
 import type { Attachment, Change, Channel, Message } from '../shared/chat'
+import { tid } from '../shared/tid'
 import { fetch } from './app'
+import { config } from './config'
 import { out } from './log'
 type Json = any
 
@@ -181,9 +183,50 @@ describe('membership boundary', () => {
 		await hidden()
 	})
 
-	test('requests without a valid login get 401', async () => {
-		expect((await call('GET', '/api/channels')).status).toBe(401)
+	test('requests without a valid login get 401 on protected routes and invalid tokens', async () => {
+		expect((await call('GET', '/api/me')).status).toBe(401)
+		expect((await call('POST', '/api/channels', undefined, { name: 'unauth' })).status).toBe(401)
 		expect((await call('GET', '/api/channels', 'nope')).body.error).toBe('invalid_token')
+	})
+
+	test('guests read open channels when crawlable, never private channels, and get 401 when private', async () => {
+		const alice = await account()
+		const open: Channel = (await call('POST', '/api/channels', alice.token, { name: `open-${tid('c').slice(-6)}` }))
+			.body
+		const secret: Channel = (
+			await call('POST', '/api/channels', alice.token, { name: `priv-${tid('c').slice(-6)}`, private: true })
+		).body
+		const msg: Message = (
+			await call('POST', `/api/channels/${open.id}/messages`, alice.token, {
+				text: 'Guest visible',
+				nonce: tid('n', 4),
+			})
+		).body
+		const secretMsg: Message = (
+			await call('POST', `/api/channels/${secret.id}/messages`, alice.token, { text: 'Top secret', nonce: tid('n', 4) })
+		).body
+
+		const list = await call('GET', '/api/channels')
+		expect(list.status).toBe(200)
+		expect(list.body.channels.some((c: Channel) => c.id === open.id && !c.joined)).toBe(true)
+		expect(list.body.channels.some((c: Channel) => c.id === secret.id)).toBe(false)
+		expect((await call('GET', `/api/channels/${open.id}`)).status).toBe(200)
+		expect((await call('GET', `/api/channels/${secret.id}`)).status).toBe(404)
+		expect(
+			(await call('GET', `/api/channels/${open.id}/messages`)).body.messages.some((m: Message) => m.id === msg.id),
+		).toBe(true)
+		expect((await call('GET', `/api/channels/${secret.id}/messages`)).status).toBe(404)
+		expect((await call('GET', `/api/messages/${msg.id}`)).status).toBe(200)
+		expect((await call('GET', `/api/messages/${secretMsg.id}`)).status).toBe(404)
+
+		const prev = config.crawlable
+		config.crawlable = false
+		try {
+			expect((await call('GET', '/api/channels')).status).toBe(401)
+			expect((await call('GET', `/api/channels/${open.id}/messages`)).status).toBe(401)
+		} finally {
+			config.crawlable = prev
+		}
 	})
 })
 

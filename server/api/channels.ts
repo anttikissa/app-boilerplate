@@ -9,8 +9,8 @@ const name = pub(rule(channelNameProblem))
 export const ChannelName = body({ name })
 const NewChannel = body({ name, private: pub(v.boolean('private must be true or false.').default(false)) })
 
-export const GET = route('user', (c) =>
-	ok({ channels: chat.channels(c.auth.user.id, c.url.searchParams.get('q') ?? '') }),
+export const GET = route('guest', (c) =>
+	ok({ channels: chat.channels(c.auth?.user.id ?? '', c.url.searchParams.get('q') ?? '') }),
 )
 
 export const POST = route('user', NewChannel, (c) =>

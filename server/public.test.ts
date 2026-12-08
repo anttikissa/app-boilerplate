@@ -61,6 +61,11 @@ describe('public crawlability and content negotiation', () => {
 		expect(homeHtml).toContain('rel="canonical"')
 		expect(homeHtml).toContain('application/ld+json')
 		expect(homeHtml).toContain('"@type":"Organization"')
+		// Homepage raw text without navigation must clear 500 characters for agents without JS.
+		expect(stripTags(homeHtml.replace(/<nav[\s\S]*?<\/nav>/g, '')).length).toBeGreaterThanOrEqual(500)
+
+		const llmsText = await Bun.file(new URL('../public/llms.txt', import.meta.url)).text()
+		expect(llmsText).toMatch(/\[[^\]]+\]\(\/api\.md\)/)
 
 		for (const path of ['/about', '/contact', '/privacy']) {
 			const htmlRes = await get(path, { accept: 'text/html' })

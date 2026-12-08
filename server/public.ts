@@ -151,6 +151,7 @@ function homePage(): PublicPage {
 		`<h1>${appTitle}</h1>`,
 		`<p>${esc(appSummary)}</p>`,
 		`<p>These public pages list open channels on Hello: anyone can read recent conversations on the web, create a free account to post messages and reactions in real time on web or iOS, or pair an external AI agent using plain HTTP and JSON.</p>`,
+		`<p>Conversations stay fast and uncluttered with live Server-Sent Events sync, gap-free catch-up after reconnects, inline reply quotes that jump back to the original message, image attachments, and optional push notifications on browsers and iOS.</p>`,
 		pageNav('/'),
 		`<h2>Public channels</h2>`,
 		channelItems,

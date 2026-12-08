@@ -6,12 +6,12 @@ import { take } from './limits'
 import { Schema, v } from './validate'
 import { labelProblem } from '../shared/rules'
 
-export type Ctx<B> = {
+export type Ctx<B, A = Auth> = {
 	req: Request
 	url: URL
 	// The path's [name] parts, decoded.
 	params: Record<string, string>
-	auth: Auth
+	auth: A
 	ip: string
 	// The request body, checked by the route's schema.
 	body: B
@@ -19,15 +19,16 @@ export type Ctx<B> = {
 	ended(): void
 }
 export type Result = Response | { status?: number; body?: unknown; headers?: Record<string, string> }
-type Handler<B> = (c: Ctx<B>) => Result | Promise<Result>
-// public: no login; user: any login; owner: a device login, never an agent token.
-export type Access = 'public' | 'user' | 'owner'
-export type Route = { access: Access; schema?: BodySchema<any>; handle: Handler<any> }
+type Handler<B, A = Auth> = (c: Ctx<B, A>) => Result | Promise<Result>
+// public: no login; guest: public read when crawlable, else login; user: any login; owner: device login only.
+export type Access = 'public' | 'guest' | 'user' | 'owner'
+export type Route = { access: Access; schema?: BodySchema<any>; handle: Handler<any, any> }
 
 // A file under server/api/ answers its URL path; each method it handles is an export, such as
 // `export const GET = route('user', (c) => ...)`.
-export function route(access: Access, handle: Handler<{}>): Route
-export function route<B>(access: Access, schema: BodySchema<B>, handle: Handler<B>): Route
+export function route(access: 'guest', handle: Handler<{}, Auth | null>): Route
+export function route(access: 'public' | 'user' | 'owner', handle: Handler<{}>): Route
+export function route<B>(access: 'public' | 'user' | 'owner', schema: BodySchema<B>, handle: Handler<B>): Route
 export function route(access: Access, a: any, b?: any): Route {
 	return { access, schema: b && a, handle: b ?? a }
 }

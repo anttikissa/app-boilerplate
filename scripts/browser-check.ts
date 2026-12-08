@@ -151,17 +151,19 @@ type Page = Awaited<ReturnType<typeof page>>
 
 async function signup(p: Page, username: string) {
 	await p.go('/')
-	await p.until(`document.querySelector('main.auth button.link')`, 'the login form')
+	await p.until(`document.querySelector('.sidebar-foot.guest-foot button.primary')`, 'the guest signup button')
+	await p.evaluate(`document.querySelector('.sidebar-foot.guest-foot button.primary').click()`)
+	await p.until(`document.querySelector('dialog.auth-dialog[open] form')`, 'the signup dialog')
 	await p.evaluate(`(() => {
-		document.querySelector('main.auth button.link').click()
+		const dlg = document.querySelector('dialog.auth-dialog[open]')
 		const set = (name, value) => {
-			const input = document.querySelector('[name=' + name + ']')
+			const input = dlg.querySelector('[name=' + name + ']')
 			input.value = value
 			input.dispatchEvent(new Event('input', { bubbles: true }))
 		}
 		set('username', ${JSON.stringify(username)})
 		set('password', 'browser-check-password')
-		document.querySelector('main.auth form').requestSubmit()
+		dlg.querySelector('form').requestSubmit()
 	})()`)
 	await p.until(`document.querySelector('.sidebar .me')?.textContent === ${JSON.stringify(username)}`, 'signup')
 }
@@ -240,6 +242,17 @@ try {
 	await bob.evaluate(`document.querySelector('dialog.message-menu[open] button[aria-label="👍"]').click()`)
 	await shows(bob, ['alice: Live', 'alice: Missed [👍 1 mine]'], 'bob reacting')
 	await shows(alice, ['alice: Live', 'alice: Missed [👍 1]'], 'bob reacting, seen by alice')
+
+	// A signed-out guest can read the public channel and clicking a reaction opens the Create account modal.
+	const guest = await page('guest')
+	await guest.go(`/c/${channel}`)
+	await shows(guest, ['alice: Live', 'alice: Missed [👍 1]'], 'guest reading public channel')
+	await clickReaction(guest, 'Missed')
+	await guest.until(
+		`document.querySelector('dialog.auth-dialog[open] h2')?.textContent === 'Create account'`,
+		'guest reaction CTA',
+	)
+	errors.length = 0
 	await clickReaction(alice, 'Missed')
 	await shows(alice, ['alice: Live', 'alice: Missed [👍 2 mine]'], 'alice reacting')
 	await shows(bob, ['alice: Live', 'alice: Missed [👍 2 mine]'], 'alice reacting, seen by bob')

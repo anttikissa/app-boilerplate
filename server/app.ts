@@ -2,6 +2,7 @@
 // and the write limit, checks the body, logs the request, and sends other paths to the static files.
 import type { Server } from 'bun'
 import { type Auth, authenticate } from './auth'
+import { config } from './config'
 import { brief, errorResponse, fail, HttpError, invalid, readBody, respond } from './http'
 import { log } from './log'
 import { limited, type Route } from './route'
@@ -68,21 +69,24 @@ export async function fetch(req: Request, server?: Server<unknown>): Promise<Res
 			fail(405, 'method_not_allowed', `Use ${methods.filter((m) => file[m]).join(' or ')} on this path.`)
 		auth = r.access === 'public' ? null : authenticate(req)
 		if (r.access !== 'public') {
-			if (!auth) fail(401, 'unauthenticated', 'Log in, or send Authorization: Bearer <token>.')
-			if (r.access === 'owner' && auth.session.kind === 'agent')
-				fail(
-					403,
-					'agent_forbidden',
-					'Agent tokens cannot manage the account. Ask the account owner to do this in Settings.',
-				)
-			const write = req.method !== 'GET'
-			if (write && auth.session.readOnly && !url.pathname.startsWith('/api/sessions/current'))
-				fail(403, 'read_only', 'This token is read-only.')
-			// A cookie write must come from this site's own pages.
-			const origin = req.headers.get('origin')
-			if (write && auth.session.cookie && origin && new URL(origin).host !== url.host)
-				fail(403, 'forbidden', 'This request came from another site.')
-			if (write) limited(`writes:${auth.user.id}`, 60, 60_000, 'Too many changes.')
+			if (!auth && !(r.access === 'guest' && config.crawlable && req.method === 'GET'))
+				fail(401, 'unauthenticated', 'Log in, or send Authorization: Bearer <token>.')
+			if (auth) {
+				if (r.access === 'owner' && auth.session.kind === 'agent')
+					fail(
+						403,
+						'agent_forbidden',
+						'Agent tokens cannot manage the account. Ask the account owner to do this in Settings.',
+					)
+				const write = req.method !== 'GET'
+				if (write && auth.session.readOnly && !url.pathname.startsWith('/api/sessions/current'))
+					fail(403, 'read_only', 'This token is read-only.')
+				// A cookie write must come from this site's own pages.
+				const origin = req.headers.get('origin')
+				if (write && auth.session.cookie && origin && new URL(origin).host !== url.host)
+					fail(403, 'forbidden', 'This request came from another site.')
+				if (write) limited(`writes:${auth.user.id}`, 60, 60_000, 'Too many changes.')
+			}
 		}
 		let input: unknown = {}
 		if (r.schema) {

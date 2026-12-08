@@ -58,8 +58,9 @@ addEventListener('popstate', () => {
 // --- Startup and sync ---
 
 // Signs in from the session cookie and loads the first state without a gap: the change cursor first, then
-// the lists, then the live stream from that cursor.
-export async function start() {
+// the lists, then the live stream from that cursor. When signed out on a public server, loads public
+// channels for read-only guest browsing instead of blocking behind a login wall.
+export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 	try {
 		const me = await api<{ user: User; session: Session }>('GET', '/api/me')
 		setState((s) => {
@@ -67,7 +68,25 @@ export async function start() {
 			s.session = me.session
 		})
 	} catch {
-		return false
+		const info = await api<{ seq: number; version: string; crawlable?: boolean }>('GET', '/api/version').catch(
+			() => null,
+		)
+		if (!info?.crawlable) return 'auth'
+		const { channels } = await api<{ channels: Channel[] }>('GET', '/api/channels').catch(() => ({
+			channels: [] as Channel[],
+		}))
+		setState((s) => {
+			s.serverVersion = info.version
+			for (const c of channels) upsertChannel(s, c)
+		})
+		if (state.path === '/' && channels.length && !matchMedia('(max-width: 40em)').matches) {
+			const first = `/c/${channels[0].id}`
+			history.replaceState(null, '', first)
+			setState((s) => void (s.path = first))
+		}
+		const id = channelOf(state.path)
+		if (id) await openChannel(id)
+		return 'guest'
 	}
 	const [{ seq, version }, { status }] = await Promise.all([
 		api<{ seq: number; version: string }>('GET', '/api/version'),
@@ -82,7 +101,7 @@ export async function start() {
 	listen(seq)
 	const id = channelOf(state.path)
 	if (id) await openChannel(id)
-	return true
+	return 'signedIn'
 }
 
 let lastSeq = 0

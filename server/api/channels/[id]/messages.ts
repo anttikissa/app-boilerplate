@@ -8,12 +8,12 @@ import { ok, route, rule } from '../../../route'
 import { v } from '../../../validate'
 import { messageProblem, nonceProblem } from '../../../../shared/rules'
 
-export const GET = route('user', (c) => {
+export const GET = route('guest', (c) => {
 	const q = c.url.searchParams
 	const limit = q.has('limit') ? Number(q.get('limit')) : 50
 	if (!Number.isInteger(limit) || limit < 1 || limit > 100)
 		fail(422, 'invalid', 'limit must be a whole number from 1 to 100.', { field: 'limit' })
-	return ok(chat.history(c.params.id, c.auth.user.id, q.get('before'), limit))
+	return ok(chat.history(c.params.id, c.auth?.user.id ?? '', q.get('before'), limit))
 })
 
 const NewMessage = body({

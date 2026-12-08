@@ -22,7 +22,7 @@ const EditMessage = body({
 	files: pub(EditFiles.optional()),
 })
 
-export const GET = route('user', (c) => ok(chat.message(c.params.id, c.auth.user.id)))
+export const GET = route('guest', (c) => ok(chat.message(c.params.id, c.auth?.user.id ?? '')))
 
 export const PATCH = route('user', EditMessage, (c) => {
 	const { text, files } = c.body

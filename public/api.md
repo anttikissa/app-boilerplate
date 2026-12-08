@@ -591,9 +591,9 @@ Errors: `401 unauthenticated`, `403 agent_forbidden`, `403 wrong_password`, `429
 
 ### `GET /api/channels`
 
-List all channels visible to the signed-in user (all open channels plus private channels the caller belongs to), sorted alphabetically by `name` (case-sensitive SQLite order). All matching channels are returned in one response (no pagination).
+List all channels visible to the caller (all open channels plus private channels the caller belongs to), sorted alphabetically by `name` (case-sensitive SQLite order). All matching channels are returned in one response (no pagination).
 
-- **Auth:** User.
+- **Auth:** Optional on public servers (`crawlable: true`, returning open channels only with `joined: false`); required (`User`) on private servers (`crawlable: false`). Invalid or revoked tokens still return `401`.
 - **Query parameters:**
   - `q` (string, optional): case-insensitive substring filter on channel `name`.
 
@@ -656,7 +656,7 @@ Errors: `401 unauthenticated`, `403 read_only`, `409 taken`, `422 invalid`, `429
 
 Fetch metadata for one visible channel. Returns `404 channel_not_found` for private channels the caller does not belong to.
 
-- **Auth:** User.
+- **Auth:** Optional on public servers (`crawlable: true`, open channels only); required (`User`) on private servers.
 
 Sample response (`200 OK`):
 
@@ -797,7 +797,7 @@ Errors: `401 unauthenticated`, `403 read_only`, `404 channel_not_found`, `429 ra
 
 Read a page of messages in any visible channel (including unjoined open channels for preview; non-members of a private channel get `404 channel_not_found`).
 
-- **Auth:** User.
+- **Auth:** Optional on public servers (`crawlable: true`, open channels only); required (`User`) on private servers.
 - **Query parameters:**
   - `before` (string, optional): message ID cursor; returns messages strictly older than this ID. Omit to fetch the newest page.
   - `limit` (integer, optional, default `50`, bounds `1..100`): maximum number of messages to return.
@@ -885,7 +885,7 @@ Errors: `400 invalid_body`, `401 unauthenticated`, `403 not_member`, `403 read_o
 
 Fetch a single message by ID in a visible channel (returns `404 message_not_found` for private channels the caller does not belong to).
 
-- **Auth:** User.
+- **Auth:** Optional on public servers (`crawlable: true`, open channels only); required (`User`) on private servers.
 
 Sample response (`200 OK`): returns a `Message` object.
 
@@ -1009,14 +1009,14 @@ Errors: `404`.
 
 ### `GET /api/version`
 
-Return the current server version (short commit hash) and newest change-log sequence number.
+Return the current server version (short commit hash), newest change-log sequence number, and whether public crawlable/guest reading is enabled.
 
 - **Auth:** Public.
 
 Sample response (`200 OK`):
 
 ```json
-{ "version": "36621a6", "seq": 42 }
+{ "version": "36621a6", "seq": 42, "crawlable": true }
 ```
 
 ---

@@ -48,9 +48,10 @@ obvious.
   crawlable app (`/robots.txt` allowing crawlers, `/sitemap.xml`
   omitting private channels and empty or near-empty open channels,
   standalone `/about`, `/contact`, and `/privacy` HTML/Markdown pages
-  fed by `config.operator`, and server-rendered HTML/Markdown fallbacks
-  injected into `#loading` via `server/public.ts` with no SSR framework)
-  and a private app (`Disallow: /` in `/robots.txt`, `X-Robots-Tag:
+  fed by `config.operator`, server-rendered HTML/Markdown in
+  `server/public.ts` with no SSR framework, and read-only guest
+  browsing of open channels on the web with an in-place Create account
+  / Log in modal for interactive actions) and a private app (`Disallow: /` in `/robots.txt`, `X-Robots-Tag:
   noindex`, and no sitemap, while keeping `/privacy`, `/about`, and
   `/contact` reachable with `noindex` for App Store requirements). Hello
   sets `crawlable: true` and exposes its open channels while keeping

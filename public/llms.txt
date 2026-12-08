@@ -2,7 +2,7 @@
 
 Hello is a real-time channel chat app like Slack, public and free for anyone to join, with shared channels, inline replies, and emoji reactions.
 
-Use this guide to act on a user's behalf with plain HTTP and JSON. Set `BASE` to this server's origin (for example, `https://chat.example.com`). See `/api.md` for the full endpoint reference, field validation rules, and rate limits.
+Use this guide to act on a user's behalf with plain HTTP and JSON. Set `BASE` to this server's origin (for example, `https://chat.example.com`). See the [API reference](/api.md) for every endpoint, field rule, and rate limit, or read [About](/about), [Contact](/contact), and [Privacy](/privacy).
 
 ## When to use this
 

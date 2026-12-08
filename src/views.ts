@@ -69,9 +69,8 @@ export function deviceLabel() {
 	return `${browser} on ${os}`
 }
 
-export function authView() {
-	let signup = false
-	const title = h('h1', {}, copy.logIn)
+function buildAuthForm(initialSignup: boolean, onToggle: (signup: boolean) => void, cancel?: HTMLButtonElement) {
+	let signup = initialSignup
 	const username = field(
 		copy.username,
 		{ name: 'username', autocomplete: 'username', autocapitalize: 'none' },
@@ -81,120 +80,276 @@ export function authView() {
 				? copy.usernameTaken
 				: '',
 	)
-	const password = field(copy.password, { name: 'password', type: 'password', autocomplete: 'current-password' }, (v) =>
-		signup ? passwordProblem(v) : v ? '' : 'Enter your password.',
+	const password = field(
+		copy.password,
+		{ name: 'password', type: 'password', autocomplete: signup ? 'new-password' : 'current-password' },
+		(v) => (signup ? passwordProblem(v) : v ? '' : 'Enter your password.'),
 	)
-	const submit = h('button', { type: 'submit', class: 'primary' }, copy.logIn)
-	const toggle = h('button', { type: 'button', class: 'link' }, copy.needAccount)
+	const submit = h('button', { type: 'submit', class: 'primary' }, signup ? copy.signUp : copy.logIn)
+	const toggle = h('button', { type: 'button', class: 'link' }, signup ? copy.haveAccount : copy.needAccount)
 	toggle.addEventListener('click', () => {
 		signup = !signup
-		title.textContent = submit.textContent = signup ? copy.signUp : copy.logIn
+		submit.textContent = signup ? copy.signUp : copy.logIn
 		toggle.textContent = signup ? copy.haveAccount : copy.needAccount
 		password.input.autocomplete = signup ? 'new-password' : 'current-password'
 		username.show('')
 		password.show('')
+		onToggle(signup)
 	})
-	const f = form([username, password], submit, async () => {
-		await api('POST', signup ? '/api/users' : '/api/sessions', {
-			username: username.value(),
-			password: password.value(),
-			label: deviceLabel(),
-			cookie: true,
-		})
-		location.reload()
+	const f = form(
+		[username, password],
+		submit,
+		async () => {
+			await api('POST', signup ? '/api/users' : '/api/sessions', {
+				username: username.value(),
+				password: password.value(),
+				label: deviceLabel(),
+				cookie: true,
+			})
+			location.reload()
+		},
+		...(cancel ? [cancel] : []),
+	)
+	return { form: f, toggle, username }
+}
+
+function brandMark() {
+	return h('img', { class: 'brand-icon', src: '/icon-32.png', alt: '', width: 24, height: 24 })
+}
+
+function openAuthModal(initialSignup: boolean, reason: string) {
+	const cancel = h('button', { type: 'button' }, copy.cancel)
+	const note = h('p', { class: 'dialog-reason' }, reason)
+	const {
+		form: f,
+		toggle,
+		username,
+	} = buildAuthForm(
+		initialSignup,
+		(signup) => {
+			const heading = d.querySelector('h2')
+			if (heading) heading.textContent = signup ? copy.signUp : copy.logIn
+		},
+		cancel,
+	)
+	const d = dialog(
+		initialSignup ? copy.signUp : copy.logIn,
+		[note, f, h('div', { class: 'auth-toggle-row' }, toggle)],
+		username.input,
+		'auth-dialog',
+	)
+	cancel.addEventListener('click', () => d.close())
+	d.addEventListener('click', (e) => {
+		if (e.target === d) d.close()
 	})
-	return h('main', { class: 'auth' }, h('div', { class: 'auth-card' }, title, f, toggle))
+}
+
+export function authView() {
+	const title = h('h1', {}, copy.logIn)
+	const { form: f, toggle } = buildAuthForm(false, (signup) => {
+		title.textContent = signup ? copy.signUp : copy.logIn
+	})
+	return h(
+		'main',
+		{ class: 'auth' },
+		h(
+			'div',
+			{ class: 'auth-card' },
+			h(
+				'div',
+				{ class: 'auth-brand' },
+				brandMark(),
+				h('span', { class: 'brand' }, copy.appName),
+				BUILD_DEV && h('span', { class: 'dev-pill' }, copy.dev),
+			),
+			title,
+			h('p', { class: 'meta' }, copy.privateWorkspaceHelp),
+			f,
+			toggle,
+			h(
+				'div',
+				{ class: 'auth-links' },
+				h('a', { href: '/privacy' }, copy.privacy),
+				' · ',
+				h('a', { href: '/llms.txt' }, copy.useApi),
+			),
+		),
+	)
 }
 
 export function appView() {
+	const guest = !state.me
 	const channelId = () => channelOf(state.path)
 	const sidebar = h('nav', { class: 'sidebar', 'aria-label': copy.channels })
-	const ul = h('ul', { class: 'channel-list' })
-	list(
-		ul,
-		() =>
-			Object.values(state.channels)
-				.filter((c) => c.joined)
-				.sort((a, b) => a.name.localeCompare(b.name))
-				.map((c) => c.id),
-		(id) => {
-			const a = h('a', { href: `/c/${id}` })
-			bind(
-				() => [state.channels[id]?.name ?? '', !!state.channels[id]?.private, channelId() === id] as const,
-				([name, isPrivate, current]) => {
-					a.replaceChildren(...channelTitle(name, isPrivate))
-					if (current) a.setAttribute('aria-current', 'page')
-					else a.removeAttribute('aria-current')
-				},
-			)
-			return h('li', {}, a)
-		},
-	)
 	const newChannel = h('button', { type: 'button' }, copy.newChannel)
-	newChannel.addEventListener('click', openNewChannel)
-	const browse = h('ul', { class: 'channel-list other' })
-	list(
-		browse,
-		() =>
-			Object.values(state.channels)
-				.filter((c) => !c.joined)
-				.sort((a, b) => a.name.localeCompare(b.name))
-				.map((c) => c.id),
-		(id) => {
-			const a = h('a', { href: `/c/${id}` })
-			bind(
-				() => [state.channels[id]?.name, state.channels[id]?.memberCount, channelId() === id] as const,
-				([name, count, current]) => {
-					a.textContent = `#${name} (${count})`
-					if (current) a.setAttribute('aria-current', 'page')
-					else a.removeAttribute('aria-current')
-				},
-			)
-			return h('li', {}, a)
-		},
+	newChannel.addEventListener('click', () =>
+		guest ? openAuthModal(true, copy.guestNewChannelReason) : openNewChannel(),
 	)
-	const me = h('button', { type: 'button', class: 'me quiet', onclick: openStatus })
-	bind(
-		() => [state.me?.username ?? '', shownStatus(state.me?.status)] as const,
-		([n, st]) => {
-			me.textContent = st ? `${n} ${st.emoji ?? '💬'}` : n
-			me.setAttribute('aria-label', `${n}, ${st ? copy.statusLabel(st.text) : copy.setStatus}`)
-		},
+	const sidebarHead = h(
+		'div',
+		{ class: 'sidebar-head' },
+		brandMark(),
+		h('span', { class: 'brand' }, copy.appName),
+		BUILD_DEV && h('span', { class: 'dev-pill' }, copy.dev),
 	)
-	const settingsLink = h('a', { href: '/settings', class: 'settings-link' }, copy.settings)
-	bind(
-		() => state.path === '/settings',
-		(current) => {
-			if (current) settingsLink.setAttribute('aria-current', 'page')
-			else settingsLink.removeAttribute('aria-current')
-		},
-	)
-	sidebar.append(
-		h(
+	if (guest) {
+		const pubList = h('ul', { class: 'channel-list' })
+		list(
+			pubList,
+			() =>
+				Object.values(state.channels)
+					.sort((a, b) => a.name.localeCompare(b.name))
+					.map((c) => c.id),
+			(id) => {
+				const a = h('a', { href: `/c/${id}` })
+				bind(
+					() => [state.channels[id]?.name ?? '', state.channels[id]?.memberCount ?? 0, channelId() === id] as const,
+					([name, count, current]) => {
+						a.replaceChildren(h('span', {}, `#${name}`), h('span', { class: 'channel-count' }, String(count)))
+						if (current) a.setAttribute('aria-current', 'page')
+						else a.removeAttribute('aria-current')
+					},
+				)
+				return h('li', {}, a)
+			},
+		)
+		const blurb = h(
 			'div',
-			{ class: 'sidebar-head' },
-			h('span', { class: 'brand' }, copy.appName),
-			BUILD_DEV && h('span', { class: 'dev-pill' }, copy.dev),
-		),
-		h(
-			'div',
-			{ class: 'sidebar-body' },
-			h('div', { class: 'sidebar-section' }, h('h2', {}, copy.channels), ul, newChannel),
-			h('div', { class: 'sidebar-section' }, h('h2', {}, copy.otherChannels), browse),
-		),
-		h('div', { class: 'sidebar-foot' }, me, settingsLink),
-	)
+			{ class: 'guest-blurb' },
+			h('p', {}, copy.guestBlurb),
+			h(
+				'div',
+				{ class: 'guest-links' },
+				h('a', { href: '/about' }, copy.about),
+				h('a', { href: '/privacy' }, copy.privacy),
+				h('a', { href: '/llms.txt' }, copy.useApi),
+			),
+		)
+		const signUpBtn = h(
+			'button',
+			{ type: 'button', class: 'primary', onclick: () => openAuthModal(true, copy.guestSignUpReason) },
+			copy.signUp,
+		)
+		const logInBtn = h(
+			'button',
+			{ type: 'button', class: 'quiet', onclick: () => openAuthModal(false, copy.guestLogInReason) },
+			copy.logIn,
+		)
+		sidebar.append(
+			sidebarHead,
+			h(
+				'div',
+				{ class: 'sidebar-body' },
+				blurb,
+				h('div', { class: 'sidebar-section' }, h('h2', {}, copy.publicChannels), pubList, newChannel),
+			),
+			h('div', { class: 'sidebar-foot guest-foot' }, signUpBtn, logInBtn),
+		)
+	} else {
+		const ul = h('ul', { class: 'channel-list' })
+		list(
+			ul,
+			() =>
+				Object.values(state.channels)
+					.filter((c) => c.joined)
+					.sort((a, b) => a.name.localeCompare(b.name))
+					.map((c) => c.id),
+			(id) => {
+				const a = h('a', { href: `/c/${id}` })
+				bind(
+					() => [state.channels[id]?.name ?? '', !!state.channels[id]?.private, channelId() === id] as const,
+					([name, isPrivate, current]) => {
+						a.replaceChildren(...channelTitle(name, isPrivate))
+						if (current) a.setAttribute('aria-current', 'page')
+						else a.removeAttribute('aria-current')
+					},
+				)
+				return h('li', {}, a)
+			},
+		)
+		const browse = h('ul', { class: 'channel-list other' })
+		list(
+			browse,
+			() =>
+				Object.values(state.channels)
+					.filter((c) => !c.joined)
+					.sort((a, b) => a.name.localeCompare(b.name))
+					.map((c) => c.id),
+			(id) => {
+				const a = h('a', { href: `/c/${id}` })
+				bind(
+					() => [state.channels[id]?.name, state.channels[id]?.memberCount, channelId() === id] as const,
+					([name, count, current]) => {
+						a.textContent = `#${name} (${count})`
+						if (current) a.setAttribute('aria-current', 'page')
+						else a.removeAttribute('aria-current')
+					},
+				)
+				return h('li', {}, a)
+			},
+		)
+		const me = h('button', { type: 'button', class: 'me quiet', onclick: openStatus })
+		bind(
+			() => [state.me?.username ?? '', shownStatus(state.me?.status)] as const,
+			([n, st]) => {
+				me.textContent = st ? `${n} ${st.emoji ?? '💬'}` : n
+				me.setAttribute('aria-label', `${n}, ${st ? copy.statusLabel(st.text) : copy.setStatus}`)
+			},
+		)
+		const settingsLink = h('a', { href: '/settings', class: 'settings-link' }, copy.settings)
+		bind(
+			() => state.path === '/settings',
+			(current) => {
+				if (current) settingsLink.setAttribute('aria-current', 'page')
+				else settingsLink.removeAttribute('aria-current')
+			},
+		)
+		sidebar.append(
+			sidebarHead,
+			h(
+				'div',
+				{ class: 'sidebar-body' },
+				h('div', { class: 'sidebar-section' }, h('h2', {}, copy.channels), ul, newChannel),
+				h('div', { class: 'sidebar-section' }, h('h2', {}, copy.otherChannels), browse),
+			),
+			h('div', { class: 'sidebar-foot' }, me, settingsLink),
+		)
+	}
 
 	const content = h('div', { class: 'content' })
 	const timelines = new Map<string, HTMLElement>()
-	const settings = settingsView()
+	const settings = guest ? null : settingsView()
 	const owner = getOwner()
 	bind(
 		() => [state.path, channelId()] as const,
 		([path, id]) => {
 			content.replaceChildren()
-			if (path === '/settings') return content.append(settings)
-			if (!id) return content.append(h('p', { class: 'empty' }, copy.pickChannel))
+			if (path === '/settings') {
+				if (settings) return content.append(settings)
+				queueMicrotask(() => openAuthModal(false, copy.guestSettingsReason))
+				return content.append(h('p', { class: 'empty' }, copy.guestSettingsReason))
+			}
+			if (!id) {
+				if (!guest) return content.append(h('p', { class: 'empty' }, copy.pickChannel))
+				const hasChannels = Object.keys(state.channels).length > 0
+				return content.append(
+					h(
+						'div',
+						{ class: 'empty guest-empty' },
+						h('p', {}, hasChannels ? copy.pickChannel : copy.guestEmpty),
+						h(
+							'div',
+							{ class: 'join-actions' },
+							h('button', { type: 'button', onclick: () => openAuthModal(false, copy.guestLogInReason) }, copy.logIn),
+							h(
+								'button',
+								{ type: 'button', class: 'primary', onclick: () => openAuthModal(true, copy.guestSignUpReason) },
+								copy.signUp,
+							),
+						),
+					),
+				)
+			}
 			if (!timelines.has(id)) scope(() => timelines.set(id, channelView(id)), owner)
 			content.append(timelines.get(id)!)
 		},
@@ -471,6 +626,58 @@ function channelView(id: string) {
 		attributeFilter: ['hidden', 'class'],
 	})
 
+	if (!state.me) {
+		const members = h('span', { class: 'meta' })
+		const guestCopy = h('p', {})
+		bind(
+			() => [state.channels[id]?.name ?? '', state.channels[id]?.memberCount ?? 0] as const,
+			([name, count]) => {
+				members.textContent = copy.members(count)
+				guestCopy.textContent = copy.guestJoinChannel(name)
+			},
+		)
+		const guestBar = h(
+			'div',
+			{ class: 'join guest-bar' },
+			guestCopy,
+			h(
+				'div',
+				{ class: 'join-actions' },
+				h(
+					'button',
+					{
+						type: 'button',
+						onclick: () => openAuthModal(false, copy.guestLogInReason),
+					},
+					copy.logIn,
+				),
+				h(
+					'button',
+					{
+						type: 'button',
+						class: 'primary',
+						onclick: () => openAuthModal(true, copy.guestJoinChannel(state.channels[id]?.name ?? '')),
+					},
+					copy.signUp,
+				),
+			),
+		)
+		return h(
+			'section',
+			{ class: 'channel' },
+			h(
+				'header',
+				{},
+				h('a', { href: '/', class: 'back' }, copy.back),
+				title,
+				members,
+				h('div', { class: 'header-actions' }, h('span', { class: 'meta guest-tag' }, copy.readingAsGuest)),
+			),
+			scroller,
+			guestBar,
+		)
+	}
+
 	const previewTitle = h('p', { class: 'join-title' })
 	bind(
 		() => state.channels[id]?.name ?? '',
@@ -551,16 +758,18 @@ function reactionPillView(messageId: string, emoji: string) {
 	bind(
 		() => {
 			const cid = state.messages[messageId]?.channelId
-			return !!(cid && state.channels[cid]?.joined)
+			return [!!(cid && state.channels[cid]?.joined), !state.me] as const
 		},
-		(joined) => {
-			if (joined) {
+		([joined, guest]) => {
+			if (joined || guest) {
 				const btn = h('button', {
 					type: 'button',
 					class: 'reaction',
 					onclick: () => {
 						const raw = state.messages[messageId]
-						if (raw) toggleReaction(snapshot(deep(raw)), emoji).catch((e) => toast(e.message))
+						if (!raw) return
+						if (guest) return openAuthModal(true, copy.guestReactReason(state.channels[raw.channelId]?.name ?? ''))
+						toggleReaction(snapshot(deep(raw)), emoji).catch((e) => toast(e.message))
 					},
 				})
 				activeNode = btn
@@ -894,7 +1103,7 @@ function messageView(id: string) {
 	const el = h('article', { class: 'message', id: `m-${id}` })
 	const currentActionable = () => {
 		const raw = state.messages[id]
-		if (!raw || raw.deletedAt || !state.channels[raw.channelId]?.joined) return null
+		if (!raw || raw.deletedAt || (state.me && !state.channels[raw.channelId]?.joined)) return null
 		return snapshot(deep(raw))
 	}
 
@@ -1221,6 +1430,7 @@ function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y
 				'aria-pressed': String(mine.has(e)),
 				onclick: () => {
 					d.close()
+					if (!state.me) return openAuthModal(true, copy.guestReactReason(state.channels[m.channelId]?.name ?? ''))
 					toggleReaction(m, e).catch((x) => toast(x.message))
 				},
 			},
@@ -1236,6 +1446,7 @@ function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y
 					class: 'menu-item',
 					onclick: () => {
 						d.close()
+						if (!state.me) return openAuthModal(true, copy.guestReplyReason(state.channels[m.channelId]?.name ?? ''))
 						setState((s) => void (s.replyTo = m.id))
 						document.querySelector<HTMLTextAreaElement>(`#composer-${m.channelId}`)?.focus()
 					},

@@ -7,7 +7,7 @@ This spec describes how users create an account and sign in across the web and i
 ## Flows
 
 - **Open signup:** Anyone can create an account with a username and password. The username is the nick displayed beside messages; the app has no separate display names or profile photos.
-- **Sign in and create account:** Both clients provide a clean switch between signing in to an existing account and creating a new one.
+- **Sign in and create account:** Both clients provide a clean switch between signing in to an existing account and creating a new one. On public servers (`crawlable: true`), the web client opens directly into read-only guest browsing of public channels and opens a modal dialog (defaulting to Create account, with a switch to Log in) whenever a visitor clicks an interactive action such as reacting, replying, starting a channel, or using the sidebar or bottom-bar buttons. On private servers (`crawlable: false`), the web client displays the full-screen sign-in card with the app icon, name, and links to Privacy and the API guide.
 - **Recognizable device labels:** When signing in or creating an account, each client sends a human-readable `label` (for example, `iOS App 0.1 on iPhone 17` or `Safari on macOS`) so the session is recognizable in Settings.
 - **Token storage:** The web client uses an `HttpOnly` session cookie. The iOS client stores its bearer token in the iOS Keychain and sends it in the `Authorization: Bearer <token>` header.
 - **Local server setting (iOS):** The sign-in screen includes a collapsible server address field defaulting to `http://127.0.0.1:4040` for local simulator testing.
