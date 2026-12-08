@@ -237,6 +237,38 @@ describe('writes', () => {
 	})
 })
 
+describe('mentions', () => {
+	test('@username in any case mentions a real user, follows edits, and pushes to a mentioned non-member', async () => {
+		const alice = await account()
+		const bob = await account()
+		const carol = await account()
+		const channel: Channel = (await call('POST', '/api/channels', alice.token, { name: 'mentions' })).body
+		await call('PUT', `/api/channels/${channel.id}/members/me`, bob.token)
+		const members = await call('GET', `/api/channels/${channel.id}/members`, carol.token)
+		expect(members.body.members.map((u: Json) => u.username)).toEqual([alice.username, bob.username])
+
+		await call('PUT', '/api/sessions/current/push', carol.token, { apns: { token: 'a'.repeat(64) } })
+		const sessions = (await call('GET', '/api/sessions', carol.token)).body.sessions as Json[]
+		const carolSession = sessions.find((s) => s.current).id
+		const lines: string[] = []
+		const write = out.write
+		out.write = (line) => void lines.push(line)
+		const text = `@${carol.username.toUpperCase()} and @nobody, mail x@${bob.username}.fi`
+		const posted: Message = (
+			await call('POST', `/api/channels/${channel.id}/messages`, alice.token, { text, nonce: 'm1' })
+		).body
+		await Bun.sleep(10)
+		out.write = write
+		expect(posted.mentions).toEqual([{ id: carol.id, username: carol.username }])
+		expect(lines.some((l) => l.includes(`push ${posted.id}: `) && l.includes(carolSession))).toBe(true)
+
+		const edited = await call('PATCH', `/api/messages/${posted.id}`, alice.token, { text: `hi @${bob.username}` })
+		expect(edited.body.mentions).toEqual([{ id: bob.id, username: bob.username }])
+		const deleted = await call('DELETE', `/api/messages/${posted.id}`, alice.token)
+		expect(deleted.body.mentions).toEqual([])
+	})
+})
+
 describe('agent tokens', () => {
 	test('an agent token works for chat but not account management, and stops when revoked', async () => {
 		const alice = await account()

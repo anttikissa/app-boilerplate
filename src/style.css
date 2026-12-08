@@ -967,6 +967,50 @@ dialog.message-menu.anchored::backdrop {
 	justify-content: center;
 	gap: var(--space-2);
 	flex-shrink: 0;
+	position: relative;
+}
+.mention {
+	color: var(--accent);
+	font-weight: var(--fw-medium);
+}
+.mention.me {
+	background-color: var(--accent-tint);
+	border-radius: var(--radius-sm);
+	padding: 0 2px;
+}
+.mention-list {
+	position: absolute;
+	bottom: 100%;
+	left: var(--space-5);
+	min-width: 16rem;
+	padding: 6px;
+	border: 1px solid var(--divider);
+	border-radius: var(--radius-lg);
+	background-color: var(--bg);
+	box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+	z-index: 10;
+}
+.mention-option {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 38px;
+	padding: 0 var(--space-2);
+	border-radius: var(--radius-md);
+	cursor: pointer;
+}
+.mention-option:hover {
+	background-color: var(--surface);
+}
+.mention-option[aria-selected='true'] {
+	background-color: var(--accent-tint);
+}
+.mention-name {
+	font-weight: var(--fw-medium);
+}
+.mention-username {
+	color: var(--muted);
+	font-size: 0.875rem;
 }
 .composer-row {
 	display: flex;

@@ -27,6 +27,7 @@ import { tidAt } from '../shared/tid'
 import { emojiProblem, statusTextProblem } from '../shared/rules'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { saveMentions } from './chat'
 import { db } from './db'
 import { saveFile } from './files'
 
@@ -272,6 +273,7 @@ export function importHistory(dir: string) {
 					deletedAt,
 				)
 				if (m.deleted) continue
+				saveMentions(m.id, m.text)
 				for (const r of m.reactions) {
 					const delay = 5_000 + Math.floor(Math.random() * Math.random() * 3_600_000)
 					reaction.run(m.id, userIds.get(r.user)!, r.emoji, m.ms + delay)

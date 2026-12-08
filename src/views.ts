@@ -15,6 +15,7 @@ import { copy } from './copy'
 import { deep, getOwner, snapshot } from 'solid-js'
 import { bind, dialog, h, list, scope, toast, typeToFocus } from './dom'
 import { field, form } from './form'
+import { mentionNodes, mentionSuggest } from './mentions'
 import { tooltip } from './tooltip'
 import {
 	buildVersion,
@@ -716,9 +717,12 @@ function messageView(id: string) {
 		() => {
 			const m = state.messages[id]
 			if (!m) return ''
-			return m.kind ? systemText(m.kind, m.text) : m.deletedAt ? copy.messageDeleted : m.text
+			if (m.kind) return systemText(m.kind, m.text)
+			if (m.deletedAt) return copy.messageDeleted
+			return m.mentions.length ? ([m.text, snapshot(deep(m.mentions)), state.me?.id] as const) : m.text
 		},
-		(t) => (bodyEl.textContent = t),
+		(v) =>
+			typeof v === 'string' ? (bodyEl.textContent = v) : bodyEl.replaceChildren(...mentionNodes(v[0], v[1], v[2])),
 	)
 	bind(
 		() => state.messages[id]?.files.map((f) => f.file).join() ?? '',
@@ -1035,6 +1039,7 @@ function composerView(channelId: string) {
 		e.preventDefault()
 		addFiles(files)
 	})
+	const mentions = mentionSuggest(input, channelId, () => state.me?.id)
 	const submit = async () => {
 		const text = input.value
 		const problem = messageProblem(text)
@@ -1075,6 +1080,7 @@ function composerView(channelId: string) {
 	const composer = h(
 		'div',
 		{ class: 'composer' },
+		mentions,
 		replying,
 		chips,
 		h('div', { class: 'composer-row' }, attach, picker, input, button),

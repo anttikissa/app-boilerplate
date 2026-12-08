@@ -7,6 +7,9 @@ export type Status = { text: string; emoji: string | null; expiresAt: string | n
 // The name shown for a user: the display name, else the username.
 export const nameOf = (u: User) => u.displayName ?? u.username
 
+// An @username in message text: not inside a word or an email address. Group 1 is the username.
+export const mentionPattern = /(?<![\w@])@([A-Za-z0-9_]{2,20})(?!\w)/g
+
 // A system message tells what the author did; text is empty except for renamed, where it is the new name.
 export type MessageKind = 'created' | 'joined' | 'left' | 'renamed'
 
@@ -45,6 +48,8 @@ export type Message = {
 	deletedAt: string | null
 	replyTo: { id: string; author: User; excerpt: string } | null
 	reactions: { emoji: string; count: number; mine: boolean }[]
+	// The users the text mentions; clients highlight their @username.
+	mentions: { id: string; username: string }[]
 }
 
 export type Session = {

@@ -9,6 +9,7 @@ import { log } from './log'
 type Subscription = { endpoint: string; keys: { p256dh: string; auth: string } }
 type Target = {
 	id: string
+	user_id: string
 	endpoint: string | null
 	p256dh: string | null
 	auth: string | null
@@ -64,7 +65,7 @@ export function unsubscribe(session: string) {
 }
 
 const targetSql =
-	'SELECT id, push_endpoint AS endpoint, push_p256dh AS p256dh, push_auth AS auth, apns_token, apns_sandbox FROM sessions'
+	'SELECT id, user_id, push_endpoint AS endpoint, push_p256dh AS p256dh, push_auth AS auth, apns_token, apns_sandbox FROM sessions'
 
 // Sends one notification to one session. Returns what happened, for the log and the test button.
 async function send(t: Target, n: { title: string; body: string; url: string; tag: string }) {
@@ -88,15 +89,17 @@ async function send(t: Target, n: { title: string; body: string; url: string; ta
 	return 'no push address'
 }
 
-// Notifies every other member's devices of a new message, after the response went out.
+// Notifies the devices of every other member and of every mentioned user, after the response went out.
 export async function notify(m: Message) {
 	const channel = db.query<{ name: string }, [string]>('SELECT name FROM channels WHERE id = ?').get(m.channelId)!
 	const targets = db
-		.query<Target, [string, string]>(
-			`${targetSql} WHERE user_id IN (SELECT user_id FROM members WHERE channel_id = ? AND user_id != ?)
-			AND (push_endpoint IS NOT NULL OR apns_token IS NOT NULL)`,
+		.query<Target, [string, string, string]>(
+			`${targetSql} WHERE user_id != ? AND (push_endpoint IS NOT NULL OR apns_token IS NOT NULL)
+			AND (user_id IN (SELECT user_id FROM members WHERE channel_id = ?)
+				OR user_id IN (SELECT user_id FROM mentions WHERE message_id = ?))`,
 		)
-		.all(m.channelId, m.author.id)
+		.all(m.author.id, m.channelId, m.id)
+	const mentioned = new Set(m.mentions.map((u) => u.id))
 	if (!targets.length) return
 	const n = {
 		title: `#${channel.name}`,
@@ -104,7 +107,14 @@ export async function notify(m: Message) {
 		url: `/c/${m.channelId}`,
 		tag: m.channelId,
 	}
-	const outcomes = await Promise.all(targets.map((t) => send(t, n).catch((e) => `error: ${e.message}`)))
+	const mention = {
+		...n,
+		title: `${nameOf(m.author)} mentioned you in #${channel.name}`,
+		body: summaryOf(m).slice(0, 300),
+	}
+	const outcomes = await Promise.all(
+		targets.map((t) => send(t, mentioned.has(t.user_id) ? mention : n).catch((e) => `error: ${e.message}`)),
+	)
 	log(`push ${m.id}: ${targets.map((t, i) => `${t.id} ${outcomes[i]}`).join(', ')}`)
 }
 

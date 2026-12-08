@@ -1,5 +1,12 @@
 // The example app: channels, membership, messages, replies and reactions. Every write adds to the change log.
-import { type Attachment, type Channel, type Message, type MessageKind, summaryOf } from '../shared/chat'
+import {
+	type Attachment,
+	type Channel,
+	type Message,
+	type MessageKind,
+	mentionPattern,
+	summaryOf,
+} from '../shared/chat'
 import { parse, stringify } from '../shared/ason'
 import { tid } from '../shared/tid'
 import { iso } from './auth'
@@ -137,6 +144,9 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 		`SELECT emoji, count(*) AS count, max(user_id = ?2) AS mine FROM reactions WHERE message_id = ?1
 		GROUP BY emoji ORDER BY min(created_at)`,
 	)
+	const mentions = db.query<{ id: string; username: string }, [string]>(
+		'SELECT u.id, u.username FROM mentions JOIN users u ON u.id = mentions.user_id WHERE message_id = ?',
+	)
 	return rows.map((m) => ({
 		id: m.id,
 		channelId: m.channel_id,
@@ -157,6 +167,7 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 		reactions: m.deleted_at
 			? []
 			: reactions.all(m.id, viewer).map((r) => ({ emoji: r.emoji, count: r.count, mine: !!r.mine })),
+		mentions: m.deleted_at ? [] : mentions.all(m.id),
 	}))
 }
 
@@ -165,6 +176,27 @@ export function message(id: string, viewer: string) {
 	const row = db.query<MessageRow, [string]>(`${messageSql} WHERE m.id = ?`).get(id)
 	if (!row) fail(404, 'message_not_found', 'No message has this id.')
 	return toMessages([row], viewer)[0]
+}
+
+// Saves which users the text mentions as @username (any case), replacing earlier mentions.
+export function saveMentions(messageId: string, text: string) {
+	db.query('DELETE FROM mentions WHERE message_id = ?').run(messageId)
+	const add = db.query(
+		'INSERT OR IGNORE INTO mentions (message_id, user_id) SELECT ?, id FROM users WHERE username = ?',
+	)
+	for (const [, name] of text.matchAll(mentionPattern)) add.run(messageId, name)
+}
+
+// The channel's members, for @mention suggestions.
+export function members(channelId: string, viewer: string) {
+	channel(channelId, viewer)
+	return db
+		.query<StatusRow & { id: string; username: string; display_name: string | null }, [string]>(
+			`SELECT u.id, u.username, u.display_name, u.status_text, u.status_emoji, u.status_expires_at
+			FROM members m JOIN users u ON u.id = m.user_id WHERE m.channel_id = ? ORDER BY lower(u.username)`,
+		)
+		.all(channelId)
+		.map((u) => ({ id: u.id, username: u.username, displayName: u.display_name, status: statusOf(u) }))
 }
 
 // A page of history, oldest first, before the message `before` (or the newest). `before` in the answer
@@ -226,6 +258,7 @@ export function post(
 			nonce,
 			Date.now(),
 		)
+		saveMentions(id, text)
 		record('message', id, channelId)
 	})()
 	return { message: message(id, viewer), created: true }
@@ -240,6 +273,7 @@ export function editMessage(messageId: string, viewer: string, text: string) {
 	if (m.text === text) return m
 	db.transaction(() => {
 		db.query('UPDATE messages SET text = ?, edited_at = ? WHERE id = ?').run(text, Date.now(), messageId)
+		saveMentions(messageId, text)
 		record('message', messageId, m.channelId)
 	})()
 	return message(messageId, viewer)
@@ -257,6 +291,7 @@ export function deleteMessage(messageId: string, viewer: string) {
 			messageId,
 		)
 		db.query('DELETE FROM reactions WHERE message_id = ?').run(messageId)
+		db.query('DELETE FROM mentions WHERE message_id = ?').run(messageId)
 		record('message', messageId, m.channelId)
 	})()
 	return message(messageId, viewer)
