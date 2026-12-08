@@ -4,6 +4,7 @@ import * as chat from '../chat'
 import { db } from '../db'
 import { body, fail, secret } from '../http'
 import { log } from '../log'
+import { setStatus } from '../status'
 import { given, logoutHeaders, ok, route } from '../route'
 import { closeSessions } from '../sync'
 
@@ -17,6 +18,7 @@ export const DELETE = route('owner', body({ password: secret(given('password')) 
 	const id = c.auth.user.id
 	const joined = db.query<{ channel_id: string }, [string]>('SELECT channel_id FROM members WHERE user_id = ?').all(id)
 	for (const m of joined) chat.leave(m.channel_id, id)
+	setStatus(id, null)
 	const ended = revokeOthers(id, '')
 	db.query('DELETE FROM pairing_codes WHERE user_id = ?').run(id)
 	db.query("UPDATE users SET username = 'deleted-' || id, password_hash = '' WHERE id = ?").run(id)

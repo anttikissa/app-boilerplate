@@ -126,6 +126,9 @@ public protocol ChatAPI: Sendable {
     func deleteReaction(baseURL: URL, token: String, messageId: String, emoji: String) async throws -> Message
     func getChanges(baseURL: URL, token: String, since: Int) async throws -> ChangesResponse
     func registerAPNSPush(baseURL: URL, token: String, deviceToken: String, sandbox: Bool) async throws
+    func getStatus(baseURL: URL, token: String) async throws -> Status?
+    func setStatus(baseURL: URL, token: String, request: SetStatusRequest) async throws -> Status?
+    func clearStatus(baseURL: URL, token: String) async throws
     func unregisterPush(baseURL: URL, token: String) async throws
     func sendTestPush(baseURL: URL, token: String, sessionId: String) async throws -> TestPushResponse
     func streamEvents(baseURL: URL, token: String, since: Int) -> AsyncThrowingStream<SSEEvent, Error>
@@ -215,6 +218,27 @@ public final class LiveChatAPI: ChatAPI {
             body: CreatePairingCodeRequest(readOnly: readOnly, expiresInDays: expiresInDays),
             retrySafe: false
         )
+    }
+
+    public func getStatus(baseURL: URL, token: String) async throws -> Status? {
+        let resp: StatusResponse = try await request(baseURL: baseURL, method: "GET", path: "/api/me/status", token: token, retrySafe: true)
+        return resp.status
+    }
+
+    public func setStatus(baseURL: URL, token: String, request body: SetStatusRequest) async throws -> Status? {
+        let resp: StatusResponse = try await request(
+            baseURL: baseURL,
+            method: "PUT",
+            path: "/api/me/status",
+            token: token,
+            body: body,
+            retrySafe: true
+        )
+        return resp.status
+    }
+
+    public func clearStatus(baseURL: URL, token: String) async throws {
+        try await requestNoContent(baseURL: baseURL, method: "DELETE", path: "/api/me/status", token: token, retrySafe: true)
     }
 
     public func getChannels(baseURL: URL, token: String, query: String?) async throws -> [Channel] {

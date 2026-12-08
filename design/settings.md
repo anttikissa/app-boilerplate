@@ -11,6 +11,7 @@ This spec describes account settings, device management, push notifications, and
 
 ## Preferences
 
+- **User status (iOS):** A `Status` section at the top of Settings opens the status sheet (`Emoji`, `Status`, `Clear after`, plus `Keep until <time>` when an end time is set, and `Clear status`, `Cancel`, and `Save`). On web, the same dialog opens from the user's name in the sidebar footer (see `design/chat.md`).
 - **Clock format:** Users can choose between a 12-hour and 24-hour clock (defaulting to the device setting). Changing the setting updates message and session timestamps immediately.
 
 ## Push notifications

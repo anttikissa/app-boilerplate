@@ -5,6 +5,7 @@ import { tid } from '../shared/tid'
 import { iso } from './auth'
 import { db } from './db'
 import { fail } from './http'
+import { type StatusRow, statusOf } from './status'
 import { record } from './sync'
 
 type ChannelRow = { id: string; name: string; created_at: number; member_count: number; joined: number }
@@ -103,7 +104,7 @@ function system(channelId: string, userId: string, kind: MessageKind, text = '')
 	record('message', id, channelId)
 }
 
-type MessageRow = {
+type MessageRow = StatusRow & {
 	id: string
 	channel_id: string
 	user_id: string
@@ -122,7 +123,7 @@ type MessageRow = {
 	reply_text: string | null
 }
 
-const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, m.kind, m.text, m.files, m.created_at,
+const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, u.status_text, u.status_emoji, u.status_expires_at, m.kind, m.text, m.files, m.created_at,
 	m.edited_at, m.deleted_at, r.id AS reply_id, r.user_id AS reply_user_id, ru.username AS reply_username,
 	ru.display_name AS reply_display_name,
 	coalesce(m.reply_excerpt, r.text) AS reply_text
@@ -139,7 +140,7 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 	return rows.map((m) => ({
 		id: m.id,
 		channelId: m.channel_id,
-		author: { id: m.user_id, username: m.username, displayName: m.display_name },
+		author: { id: m.user_id, username: m.username, displayName: m.display_name, status: statusOf(m) },
 		kind: m.kind,
 		text: m.deleted_at ? '' : m.text,
 		files: m.deleted_at || !m.files ? [] : (parse(m.files) as Attachment[]),

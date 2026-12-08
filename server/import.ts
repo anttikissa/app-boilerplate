@@ -2,7 +2,7 @@
 // its original timestamps, so a demo can open on months of realistic chat. It checks the whole history
 // first and lists every problem with its file and line.
 //
-// A history directory holds users.ason, a list of { username, name }, and chat/<channel>/*.txt, one
+// A history directory holds users.ason, a list of { username, name, status? }, and chat/<channel>/*.txt, one
 // folder per channel named as it was created; files are read in name order. Times are local to
 // Europe/Helsinki. A channel file looks like this:
 //
@@ -19,9 +19,12 @@
 //   09:15 anna (deleted)                  a deleted message
 //
 // Blank lines are skipped. Messages in the same minute get ascending random seconds.
+//
+// A user's optional status is their status at import: { emoji: '📍', text: 'At booth B12', until: '2026-11-20 18:00' },
+// where emoji and until are optional; a status whose until has passed is gone.
 import { parse, stringify } from '../shared/ason'
 import { tidAt } from '../shared/tid'
-import { emojiProblem } from '../shared/rules'
+import { emojiProblem, statusTextProblem } from '../shared/rules'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { db } from './db'
@@ -130,8 +133,24 @@ function parseChannel(dir: string, files: string[], problems: string[]) {
 
 export function importHistory(dir: string) {
 	const problems: string[] = []
-	const users = parse(readFileSync(join(dir, 'users.ason'), 'utf8')) as { username: string; name: string }[]
+	const users = parse(readFileSync(join(dir, 'users.ason'), 'utf8')) as {
+		username: string
+		name: string
+		status?: { text: string; emoji?: string; until?: string }
+	}[]
 	const known = new Set(users.map((u) => u.username))
+	const statusUntil = new Map<string, number>()
+	for (const { username, status } of users) {
+		if (!status) continue
+		const bad = (why: string) => problems.push(`users.ason: ${username}: ${why}`)
+		const problem = statusTextProblem(status.text ?? '')
+		if (problem) bad(problem)
+		if (status.emoji !== undefined && emojiProblem(status.emoji)) bad('a status emoji must be one emoji')
+		if (status.until === undefined) continue
+		const t = /^(\d{4}-\d\d-\d\d) (\d\d):(\d\d)$/.exec(status.until)
+		if (!t) bad('write a status until as "YYYY-MM-DD HH:MM"')
+		else statusUntil.set(username, helsinki(t[1], +t[2], +t[3], 0))
+	}
 	const userIds = new Map<string, string>()
 	const firstSeen = new Map<string, number>()
 	const channels: {
@@ -201,14 +220,25 @@ export function importHistory(dir: string) {
 		if (db.query('SELECT 1 FROM users LIMIT 1').get())
 			throw new Error('This database already has users. Choose an empty directory with --data.')
 		const user = db.query(
-			'INSERT INTO users (id, username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+			`INSERT INTO users (id, username, display_name, password_hash, created_at, status_text, status_emoji, status_expires_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		)
 		for (const u of users) {
 			const at = firstSeen.get(u.username)
 			if (at === undefined) continue
 			const id = tidAt('u', at - 60_000)
 			userIds.set(u.username, id)
-			user.run(id, u.username, u.name, '', at - 60_000)
+			const s = u.status
+			user.run(
+				id,
+				u.username,
+				u.name,
+				'',
+				at - 60_000,
+				s?.text.trim() ?? null,
+				s?.emoji ?? null,
+				statusUntil.get(u.username) ?? null,
+			)
 		}
 		const channel = db.query('INSERT INTO channels (id, name, created_at) VALUES (?, ?, ?)')
 		const member = db.query('INSERT INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)')

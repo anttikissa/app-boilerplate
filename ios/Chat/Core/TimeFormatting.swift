@@ -39,6 +39,14 @@ public enum TimeFormatting {
         return formatter.string(from: date)
     }
 
+    /// When a status ends: the time today (e.g. "14:02"), else the date and time.
+    public static func statusUntil(_ isoString: String, use24Hour: Bool) -> String {
+        guard let date = parseISO8601(isoString) else { return "" }
+        return Calendar.current.isDateInToday(date)
+            ? messageTime(isoString, use24Hour: use24Hour)
+            : sessionDateTime(isoString, use24Hour: use24Hour)
+    }
+
     /// Format a session timestamp (e.g. "Dec 7, 14:02" or "Dec 7, 2:02 PM").
     public static func sessionDateTime(
         _ isoString: String,

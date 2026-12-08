@@ -27,6 +27,7 @@
 		AA0100120000000000000001 /* ComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200120000000000000001 /* ComposerView.swift */; };
 		AA0100400000000000000001 /* ImageViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200400000000000000001 /* ImageViewer.swift */; };
 		AA0100130000000000000001 /* NewChannelSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200130000000000000001 /* NewChannelSheet.swift */; };
+		AA0100990000000000000001 /* StatusSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200990000000000000001 /* StatusSheet.swift */; };
 		AA0100140000000000000001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200140000000000000001 /* SettingsView.swift */; };
 		AA0100200000000000000001 /* ASONTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200200000000000000001 /* ASONTests.swift */; };
 		AA0100210000000000000001 /* ChatStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200210000000000000001 /* ChatStoreTests.swift */; };
@@ -75,6 +76,7 @@
 		AA0200120000000000000001 /* ComposerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerView.swift; sourceTree = "<group>"; };
 		AA0200400000000000000001 /* ImageViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageViewer.swift; sourceTree = "<group>"; };
 		AA0200130000000000000001 /* NewChannelSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewChannelSheet.swift; sourceTree = "<group>"; };
+		AA0200990000000000000001 /* StatusSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusSheet.swift; sourceTree = "<group>"; };
 		AA0200140000000000000001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		AA0200200000000000000001 /* ASONTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ASONTests.swift; sourceTree = "<group>"; };
 		AA0200210000000000000001 /* ChatStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStoreTests.swift; sourceTree = "<group>"; };
@@ -164,6 +166,7 @@
 				AA0200120000000000000001 /* ComposerView.swift */,
 				AA0200400000000000000001 /* ImageViewer.swift */,
 				AA0200130000000000000001 /* NewChannelSheet.swift */,
+				AA0200990000000000000001 /* StatusSheet.swift */,
 				AA0200140000000000000001 /* SettingsView.swift */,
 			);
 			path = Views;
@@ -344,6 +347,7 @@
 				AA0100120000000000000001 /* ComposerView.swift in Sources */,
 				AA0100400000000000000001 /* ImageViewer.swift in Sources */,
 				AA0100130000000000000001 /* NewChannelSheet.swift in Sources */,
+				AA0100990000000000000001 /* StatusSheet.swift in Sources */,
 				AA0100140000000000000001 /* SettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

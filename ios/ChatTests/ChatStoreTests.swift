@@ -56,6 +56,11 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
     func createPairingCode(baseURL: URL, token: String, readOnly: Bool, expiresInDays: Int?) async throws -> PairingCodeResponse {
         PairingCodeResponse(code: "k7m2", expiresAt: "2026-12-07T12:15:00Z")
     }
+    func getStatus(baseURL: URL, token: String) async throws -> Status? { nil }
+    func setStatus(baseURL: URL, token: String, request: SetStatusRequest) async throws -> Status? {
+        Status(text: request.text, emoji: request.emoji, expiresAt: request.expiresAt)
+    }
+    func clearStatus(baseURL: URL, token: String) async throws {}
     func getChannels(baseURL: URL, token: String, query: String?) async throws -> [Channel] { channels }
     func createChannel(baseURL: URL, token: String, name: String) async throws -> Channel {
         Channel(id: "c_new", name: name, createdAt: "2026-12-07T12:10:00Z", memberCount: 1, joined: true)

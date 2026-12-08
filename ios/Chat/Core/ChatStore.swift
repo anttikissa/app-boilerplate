@@ -212,6 +212,7 @@ public final class ChatStore {
             let me = try await api.getMe(baseURL: baseURL, token: token)
             currentUser = me.user
             currentSession = me.session
+            currentUser?.status = try await api.getStatus(baseURL: baseURL, token: token)
 
             if lastSeq == 0 {
                 let versionInfo = try await api.getVersion(baseURL: baseURL)
@@ -364,7 +365,44 @@ public final class ChatStore {
             if insertedNew, message.channelId != selectedChannelId {
                 unreadNewCountByChannel[message.channelId, default: 0] += 1
             }
+        case .user(let user):
+            applyStatus(user.status, of: user.id)
+        case .unknown:
+            break
         }
+    }
+
+    /// Puts a user's new status on the current user and on every loaded message they wrote.
+    private func applyStatus(_ status: Status?, of userId: String) {
+        if currentUser?.id == userId { currentUser?.status = status }
+        for (channelId, list) in messagesByChannel where list.contains(where: { $0.author.id == userId }) {
+            messagesByChannel[channelId] = list.map { m in
+                var m = m
+                if m.author.id == userId { m.author.status = status }
+                return m
+            }
+        }
+    }
+
+    // MARK: - Status
+
+    public func setStatus(text: String, emoji: String?, expiresAt: Date?) async throws {
+        guard let baseURL, let token, let me = currentUser else { return }
+        let iso = expiresAt.map { ISO8601DateFormatter().string(from: $0) }
+        let status = try await api.setStatus(
+            baseURL: baseURL,
+            token: token,
+            request: SetStatusRequest(text: text, emoji: emoji, expiresAt: iso)
+        )
+        applyStatus(status, of: me.id)
+        persistCache()
+    }
+
+    public func clearStatus() async throws {
+        guard let baseURL, let token, let me = currentUser else { return }
+        try await api.clearStatus(baseURL: baseURL, token: token)
+        applyStatus(nil, of: me.id)
+        persistCache()
     }
 
     @discardableResult

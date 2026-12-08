@@ -1,7 +1,7 @@
 // The web client's state: one Solid store keyed by id, the actions that change it and the live sync that
 // keeps it current. Views only read it and call actions.
 import { createStore, reconcile } from 'solid-js'
-import type { Attachment, Change, Channel, Message, Session, User } from '../shared/chat'
+import type { Attachment, Change, Channel, Message, Session, Status, User } from '../shared/chat'
 import { tid } from '../shared/tid'
 import { api } from './api'
 
@@ -24,7 +24,10 @@ export const [state, setState] = createStore({
 	editing: null as string | null,
 	highlight: null as string | null,
 	clock: (localStorage.getItem('clock') ?? 'auto') as Clock,
+	// The time, each half minute, so expired statuses disappear.
+	now: Date.now(),
 })
+setInterval(() => setState((s) => void (s.now = Date.now())), 30_000)
 type State = typeof state
 
 export const buildVersion = BUILD_VERSION
@@ -66,7 +69,11 @@ export async function start() {
 	} catch {
 		return false
 	}
-	const { seq, version } = await api<{ seq: number; version: string }>('GET', '/api/version')
+	const [{ seq, version }, { status }] = await Promise.all([
+		api<{ seq: number; version: string }>('GET', '/api/version'),
+		api<{ status: Status | null }>('GET', '/api/me/status'),
+	])
+	setState((s) => void (s.me!.status = status))
 	const { channels } = await api<{ channels: Channel[] }>('GET', '/api/channels')
 	setState((s) => {
 		s.serverVersion = version
@@ -173,7 +180,13 @@ function applyDraft(s: State, c: Change) {
 		}
 		return
 	}
+	if (c.type === 'user') return applyStatus(s, c.user.id, c.user.status ?? null)
 	upsertChannel(s, c.channel)
+}
+
+function applyStatus(s: State, userId: string, status: Status | null) {
+	if (s.me?.id === userId) s.me.status = status
+	for (const m of Object.values(s.messages)) if (m.author.id === userId) m.author.status = status
 }
 
 // --- Channels ---
@@ -306,6 +319,26 @@ export async function showOriginal(channelId: string, id: string) {
 	while (!state.timelines[channelId]?.ids.includes(id) && (await loadOlder(channelId))) {}
 	setState((s) => void (s.highlight = id))
 	setTimeout(() => setState((s) => void (s.highlight = s.highlight === id ? null : s.highlight)), 2000)
+}
+
+// --- Status ---
+
+// A status as shown now: null once it has expired.
+export const shownStatus = (st: Status | null | undefined) =>
+	st && (!st.expiresAt || Date.parse(st.expiresAt) > state.now) ? st : null
+
+export async function setStatus(text: string, emoji: string, expiresAt: string | null) {
+	const { status } = await api<{ status: Status }>('PUT', '/api/me/status', {
+		text,
+		emoji: emoji || undefined,
+		expiresAt: expiresAt ?? undefined,
+	})
+	setState((s) => applyStatus(s, s.me!.id, status))
+}
+
+export async function clearStatus() {
+	await api('DELETE', '/api/me/status')
+	setState((s) => applyStatus(s, s.me!.id, null))
 }
 
 export function setClock(clock: Clock) {

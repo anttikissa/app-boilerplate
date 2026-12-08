@@ -19,21 +19,23 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
 - **API routes:** `server/api/channels.ts`, `server/api/channels/[id].ts`,
   `server/api/channels/[id]/messages.ts`,
   `server/api/channels/[id]/members/me.ts`, `server/api/messages/[id].ts`,
-  and `server/api/messages/[id]/reactions/[emoji].ts`.
+  `server/api/messages/[id]/reactions/[emoji].ts`, and
+  `server/api/me/status.ts`.
 - **Server domain and crawlable pages:** `server/chat.ts` (channel and
-  message logic), `server/import.ts` (history import), `server/public.ts`
+  message logic), `server/status.ts` (user status), `server/import.ts`
+  (history import), `server/public.ts`
   (public HTML and Markdown pages for Hello), the chat visibility and
   serialization logic in `server/sync.ts`, the chat message notification
   in `server/push.ts`, the chat tables and columns in `db/migrations/`,
   and the chat `seed` and `import` commands in `server/cli.ts`.
 - **Shared types and rules:** `shared/chat.ts`,
   `shared/fixtures/conversation.json`, and the chat field rules in
-  `shared/rules.ts` (channel name, message, emoji, and nonce).
+  `shared/rules.ts` (channel name, message, emoji, status, and nonce).
 - **Web client:** `src/views.ts` (everything except sign-in and the app
   shell) plus the chat parts of `src/state.ts`, `src/copy.ts`, and
   `src/style.css`.
 - **iOS client:** `ios/Chat/Views/` (channel list, timeline, composer,
-  message row, image viewer, and new-channel sheet), the chat parts of
+  message row, image viewer, status sheet, and new-channel sheet), the chat parts of
   `ios/Chat/Core/` (`Models.swift`, `APIClient.swift`, `ChatStore.swift`,
   `OfflineCache.swift`, and `Validation.swift`), and the chat tests in
   `ios/ChatTests/` and `ios/ChatUITests/`.
@@ -67,8 +69,9 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   account and label rules in `shared/rules.ts`.
 - **Web and iOS shells:** `src/main.ts`, `src/dom.ts`, `src/api.ts`,
   `src/attach.ts` (file uploads with photo shrinking), `src/viewer.ts`
-  (full-screen image viewer), `src/form.ts`, `src/settings.ts`,
-  `src/sw.ts`, and `src/index.html`;
+  (full-screen image viewer), `src/tooltip.ts` (hover, focus, and tap
+  tooltip), `src/form.ts`, `src/settings.ts`, `src/sw.ts`, and
+  `src/index.html`;
   `ios/Chat/Core/ASON.swift`, `Crockford.swift`, `KeychainStore.swift`,
   and `TimeFormatting.swift`; and `ios/Chat/Views/AuthView.swift`,
   `SettingsView.swift`, and `RootView.swift`.
@@ -216,6 +219,9 @@ In Swift, assign pre-encoded path segments to
 `URLComponents.percentEncodedPath`, never `URLComponents.path`, because
 `.path` percent-encodes `%` a second time and breaks URL-encoded emoji
 or other path parameters.
+
+Clients skip change types they do not know, so the server can add new
+ones.
 
 ## Tests
 

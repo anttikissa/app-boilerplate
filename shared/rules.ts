@@ -22,6 +22,9 @@ export const channelNameProblem = (s: string) =>
 export const messageProblem = (s: string) =>
 	!s.trim() ? 'Write a message.' : s.length > 4000 ? 'Keep messages under 4000 characters.' : ''
 
+export const statusTextProblem = (s: string) =>
+	!s.trim() ? 'Write a status.' : s.length > 100 ? 'Keep the status under 100 characters.' : ''
+
 export const labelProblem = (s: string) =>
 	!s.trim() ? 'Add a label.' : s.length > 100 ? 'Keep the label under 100 characters.' : ''
 

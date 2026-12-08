@@ -71,6 +71,8 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 - `name` (channel): 1 to 40 characters matching `^[a-zA-Z0-9_-]{1,40}$`.
 - `text` (message): at most 4000 characters; must be non-empty after trimming unless `files` is non-empty.
 - `files` (message): array of at most 10 uploaded `{ file, name }` entries (each file at most 10 MB).
+- `text` (status): 1 to 100 characters after trimming.
+- `expiresAt` (status): optional ISO 8601 timestamp strictly in the future.
 - `label` (session/agent): non-empty after trimming, at most 100 characters.
 - `nonce`: 1 to 32 characters matching `^[A-Za-z0-9_-]{1,32}$`.
 - `emoji`: a single emoji pictograph (with optional skin-tone modifiers or ZWJ sequences) or flag, URL-encoded in the path, max 32 code units.
@@ -79,13 +81,25 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 
 ## Core Data Shapes
 
+### Status
+
+```json
+{
+  "text": "At booth B12",
+  "emoji": "📍",
+  "expiresAt": "2026-11-20T16:00:00.000Z"
+}
+```
+
+`emoji` and `expiresAt` can be `null`. Expired statuses are omitted (`null`).
+
 ### User
 
 ```json
 { "id": "u1j1x80300", "username": "alice", "displayName": null }
 ```
 
-`displayName` is an optional display name (`string | null`). Clients show `displayName` when it is non-null and fall back to `username`.
+`displayName` is an optional display name (`string | null`). Clients show `displayName` when it is non-null and fall back to `username`. On message authors and `user` change events, `User` also includes `status` (`Status | null`, `null` when unset or expired).
 
 ### Channel
 
@@ -119,7 +133,7 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 {
   "id": "m1j1x80302",
   "channelId": "c1j1x80301",
-  "author": { "id": "u1j1x80301", "username": "bob", "displayName": null },
+  "author": { "id": "u1j1x80301", "username": "bob", "displayName": null, "status": null },
   "kind": null,
   "text": "We are clear to ship.",
   "files": [],
@@ -307,6 +321,75 @@ Errors: `401 unauthenticated`, `401 invalid_token`, `401 token_expired`.
 
 ---
 
+### `GET /api/me/status`
+
+Return the signed-in user's current active status, or `null` when unset or expired.
+
+- **Auth:** User.
+
+Sample response (`200 OK`):
+
+```json
+{
+  "status": {
+    "text": "At booth B12",
+    "emoji": "📍",
+    "expiresAt": "2026-11-20T16:00:00.000Z"
+  }
+}
+```
+
+Errors: `401 unauthenticated`, `401 invalid_token`, `401 token_expired`.
+
+---
+
+### `PUT /api/me/status`
+
+Set or replace the signed-in user's status and broadcast a `user` change event to all signed-in clients.
+
+- **Auth:** User.
+- **Content-Type:** `application/json`
+- **Fields:**
+  - `text` (string, required): 1 to 100 characters after trimming.
+  - `emoji` (string, optional): a single emoji (same rule as reaction emojis).
+  - `expiresAt` (string, optional): ISO 8601 timestamp strictly in the future.
+- **Retry behavior:** Idempotent; retrying with the same payload leaves the same status.
+
+Sample request:
+
+```json
+{ "text": "At booth B12", "emoji": "📍", "expiresAt": "2026-11-20T16:00:00.000Z" }
+```
+
+Sample response (`200 OK`):
+
+```json
+{
+  "status": {
+    "text": "At booth B12",
+    "emoji": "📍",
+    "expiresAt": "2026-11-20T16:00:00.000Z"
+  }
+}
+```
+
+Errors: `400 invalid_body`, `401 unauthenticated`, `403 read_only`, `422 invalid`, `429 rate_limited`.
+
+---
+
+### `DELETE /api/me/status`
+
+Clear the signed-in user's status and broadcast a `user` change event to all signed-in clients.
+
+- **Auth:** User.
+- **Retry behavior:** Idempotent; clearing an already-unset status returns `204 No Content`.
+
+Sample response: `204 No Content`.
+
+Errors: `401 unauthenticated`, `403 read_only`, `429 rate_limited`.
+
+---
+
 ### `DELETE /api/sessions/current`
 
 Revoke the current device session or agent token (sign out).
@@ -431,7 +514,7 @@ Errors: `401 unauthenticated`, `403 agent_forbidden`, `403 wrong_password`, `422
 
 ### `DELETE /api/me`
 
-Delete the account, leave all channels, and revoke all sessions and pairing codes. Existing messages stay in channel histories under a non-loginable `deleted-<id>` name.
+Delete the account, leave all channels, clear its status, and revoke all sessions and pairing codes. Existing messages stay in channel histories under a non-loginable `deleted-<id>` name.
 
 - **Auth:** Owner (`403 agent_forbidden` for agent tokens).
 - **Content-Type:** `application/json`
@@ -621,7 +704,7 @@ Sample response (`200 OK`):
     {
       "id": "m1j1x80300",
       "channelId": "c1j1x80301",
-      "author": { "id": "u1j1x80300", "username": "alice", "displayName": null },
+      "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "status": null },
       "kind": null,
       "text": "Build 418 passed the smoke tests on staging.",
       "files": [],
@@ -669,7 +752,7 @@ Sample response (`201 Created`, or `200 OK` on nonce retry):
 {
   "id": "m1j1x80302",
   "channelId": "c1j1x80301",
-  "author": { "id": "u1j1x80301", "username": "bob", "displayName": null },
+  "author": { "id": "u1j1x80301", "username": "bob", "displayName": null, "status": null },
   "kind": null,
   "text": "We are clear to ship.",
   "files": [],
@@ -872,7 +955,7 @@ Catch up on changes visible to the authenticated user after a sequence number.
   - `since` (integer >= 0, optional, default `0`): sequence number from an earlier response or `GET /api/version`.
 - **Sort order and pagination:** Changes are returned in ascending `seq` order, up to **500 changes per page**. If `more` is `true`, call again with `since=<seq>` using the returned `seq`. When `more` is `false`, you are caught up.
 - **Cursor durability:** Save `seq` locally only *after* processing the returned changes so a crash never skips events.
-- **Access control:** Channel events are visible to all users; `member` events are delivered only to the affected user; `message` events are delivered only to members of the message's channel.
+- **Access control:** `channel` and `user` events (emitted when a user sets or clears a status, with shape `{ "seq": <n>, "type": "user", "user": User }`) are visible to all signed-in users; `member` events are delivered only to the affected user; `message` events are delivered only to members of the message's channel. Clients should skip change types they do not recognize.
 
 Sample response (`200 OK`):
 
@@ -885,7 +968,7 @@ Sample response (`200 OK`):
       "message": {
         "id": "m1j1x80303",
         "channelId": "c1j1x80301",
-        "author": { "id": "u1j1x80300", "username": "alice", "displayName": null },
+        "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "status": null },
         "kind": null,
         "text": "Starting the release now.",
         "files": [],

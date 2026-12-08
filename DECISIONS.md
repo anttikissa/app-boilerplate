@@ -92,6 +92,14 @@ obvious.
   name; clients show the display name when set and fall back to the
   username. Signup does not set a display name yet (only the history
   importer sets it for now). Profile photos are still out.
+- Users can set a short status (text of 1 to 100 characters, optional
+  emoji, and optional end time in `db/migrations/0010_status.sql`).
+  Crumb asks for it in `#hello` and uses it for live notes such as "At
+  booth B12" during Slush. Keep the feature small: no presets (typing a
+  short line is faster than maintaining defaults), a fixed list of end
+  times (`Never`, `30 minutes`, `1 hour`, `4 hours`, `Today`, `This
+  week`) instead of a custom date picker, and the author name beside
+  messages as the only place it shows (Hello has no member list).
 - Changing a password does not log out other devices or revoke agent
   tokens. Settings lists every logged-in device and active agent token
   with a recognizable label (such as "iOS App 0.6.1 on iPhone 15 Pro"
@@ -263,10 +271,12 @@ component; later uses reuse it.
   itself and sends `Last-Event-ID`, which is the catch-up cursor.
 - One change log table with a sequence number; every write adds to it.
   Live events tail it; `GET /api/changes?since=<seq>` serves catch-up.
-  Both paths enforce normal access checks, and callers save the new
-  cursor only after applying the changes so a crash does not skip
-  events. Long polling, webhooks, and change-log pruning (`410`) are
-  deferred until an app needs them.
+  Both paths enforce normal access checks, callers save the new cursor
+  only after applying the changes so a crash does not skip events, and
+  clients skip unknown change types so the server can add new ones (such
+  as `user` for status updates) without breaking older clients. Long
+  polling, webhooks, and change-log pruning (`410`) are deferred until
+  an app needs them.
 - Client state: one store keyed by id; each event replaces the item.
   Web: Solid 2 store. iOS: `@Observable`. Android: Compose state.
 
@@ -343,9 +353,10 @@ component; later uses reuse it.
 - `./cli` runs one command (`./cli seed`, `./cli import <dir>`,
   `./cli password <username>`) or, alone, opens a REPL with help and
   tab completion. `./cli import` validates a written company history
-  directory (including `📎 <name>` file attachments from `files/`) and
-  loads it into an empty database with its original timestamps; imported
-  users have no password and cannot sign in until one is set with
+  directory (including `📎 <name>` file attachments from `files/` and
+  optional active `status` entries in `users.ason`) and loads it into an
+  empty database with its original timestamps; imported users have no
+  password and cannot sign in until one is set with
   `./cli password <username>` (which prompts without echo). `sqlite`
   opens `sqlite3` on the configured database.
 - Coding agents can run and verify the app alone locally: start the

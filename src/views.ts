@@ -1,16 +1,25 @@
 // The web client's screens: login, the channel list, a channel's timeline and composer, and the update pill.
 // Settings live in settings.ts.
 import { type Attachment, type Message, nameOf, systemText } from '../shared/chat'
-import { channelNameProblem, messageProblem, passwordProblem, usernameProblem } from '../shared/rules'
+import {
+	channelNameProblem,
+	emojiProblem,
+	messageProblem,
+	passwordProblem,
+	statusTextProblem,
+	usernameProblem,
+} from '../shared/rules'
 import { api } from './api'
 import { upload } from './attach'
 import { copy } from './copy'
 import { deep, getOwner, snapshot } from 'solid-js'
 import { bind, dialog, h, list, scope, toast, typeToFocus } from './dom'
 import { field, form } from './form'
+import { tooltip } from './tooltip'
 import {
 	buildVersion,
 	channelOf,
+	clearStatus,
 	createChannel,
 	deleteMessage,
 	editMessage,
@@ -18,6 +27,8 @@ import {
 	leave,
 	loadOlder,
 	navigate,
+	setStatus,
+	shownStatus,
 	renameChannel,
 	send,
 	setState,
@@ -139,10 +150,13 @@ export function appView() {
 			return h('li', {}, a)
 		},
 	)
-	const me = h('span', { class: 'me' })
+	const me = h('button', { type: 'button', class: 'me quiet', onclick: openStatus })
 	bind(
-		() => state.me?.username ?? '',
-		(n) => (me.textContent = n),
+		() => [state.me?.username ?? '', shownStatus(state.me?.status)] as const,
+		([n, st]) => {
+			me.textContent = st ? `${n} ${st.emoji ?? '💬'}` : n
+			me.setAttribute('aria-label', `${n}, ${st ? copy.statusLabel(st.text) : copy.setStatus}`)
+		},
 	)
 	const settingsLink = h('a', { href: '/settings', class: 'settings-link' }, copy.settings)
 	bind(
@@ -267,6 +281,74 @@ const time = (iso: string, clock: string) => {
 }
 
 const emojis = ['👍', '❤️', '😂', '🎉', '😮', '😢']
+
+// When a "Clear after" choice ends, as an ISO time; null for never.
+function clearAt(choice: string) {
+	const d = new Date()
+	if (choice === 'never') return null
+	if (choice === 'm30') d.setMinutes(d.getMinutes() + 30)
+	else if (choice === 'h1') d.setHours(d.getHours() + 1)
+	else if (choice === 'h4') d.setHours(d.getHours() + 4)
+	else {
+		d.setDate(d.getDate() + (choice === 'today' ? 1 : 7 - ((d.getDay() + 6) % 7)))
+		d.setHours(0, 0, 0, 0)
+	}
+	return d.toISOString()
+}
+
+function openStatus() {
+	const current = shownStatus(state.me?.status)
+	const emoji = field(
+		copy.statusEmoji,
+		{ name: 'emoji', value: current?.emoji ?? '', placeholder: '💬', autocomplete: 'off', class: 'emoji-input' },
+		(v) => (v && emojiProblem(v) ? copy.oneEmoji : ''),
+	)
+	const text = field(
+		copy.status,
+		{ name: 'text', value: current?.text ?? '', placeholder: copy.statusPlaceholder, autocomplete: 'off' },
+		statusTextProblem,
+	)
+	const until = h(
+		'select',
+		{ id: 'status-until' },
+		current?.expiresAt && h('option', { value: 'keep' }, copy.keepUntil(time(current.expiresAt, state.clock))),
+		Object.entries(copy.clearAfterOptions).map(([k, label]) => h('option', { value: k }, label)),
+	)
+	const cancel = h('button', { type: 'button', onclick: () => d.close() }, copy.cancel)
+	const clear =
+		current &&
+		h(
+			'button',
+			{
+				type: 'button',
+				onclick: () =>
+					clearStatus().then(
+						() => d.close(),
+						(e) => toast(e.message),
+					),
+			},
+			copy.clearStatus,
+		)
+	const f = form(
+		[emoji, text],
+		h('button', { type: 'submit', class: 'primary' }, copy.save),
+		async () => {
+			await setStatus(
+				text.value(),
+				emoji.value().trim(),
+				until.value === 'keep' ? current!.expiresAt : clearAt(until.value),
+			)
+			d.close()
+		},
+		...(clear ? [clear] : []),
+		cancel,
+	)
+	f.insertBefore(
+		h('div', { class: 'field' }, h('label', { for: 'status-until' }, copy.clearAfter), until),
+		f.querySelector('.form-error'),
+	)
+	const d = dialog(copy.setStatus, [f], current ? text.input : emoji.input)
+}
 
 function openRenameChannel(id: string) {
 	const name = field(copy.channelName, { name: 'name', value: state.channels[id]?.name ?? '' }, (v) =>
@@ -550,6 +632,7 @@ function messageView(id: string) {
 
 	const replySlot = h('div', { class: 'reply-slot', hidden: true })
 	const nick = h('span', { class: 'nick' })
+	const statusEl = h('button', { type: 'button', class: 'status-emoji', hidden: true })
 	const timeEl = h('time', {})
 	const editedEl = h('span', { class: 'edited', hidden: true }, copy.edited)
 	const bodyEl = h('p', { class: 'text' })
@@ -557,7 +640,7 @@ function messageView(id: string) {
 	const filesEl = h('div', { class: 'files', hidden: true })
 	const reactionsEl = h('div', { class: 'reactions', hidden: true })
 
-	el.append(replySlot, h('header', {}, nick, timeEl, editedEl), bodyEl, editSlot, filesEl, reactionsEl)
+	el.append(replySlot, h('header', {}, nick, statusEl, timeEl, editedEl), bodyEl, editSlot, filesEl, reactionsEl)
 
 	bind(
 		() => state.highlight === id,
@@ -597,6 +680,21 @@ function messageView(id: string) {
 			return m ? nameOf(m.author) : ''
 		},
 		(u) => (nick.textContent = u),
+	)
+	const statusTip = () => {
+		const st = shownStatus(state.messages[id]?.author.status)
+		if (!st) return ''
+		const head = `${st.emoji ?? '💬'} ${st.text}`
+		return st.expiresAt ? `${head}\n${copy.statusUntil(time(st.expiresAt, state.clock))}` : head
+	}
+	tooltip(statusEl, statusTip)
+	bind(
+		() => shownStatus(state.messages[id]?.author.status),
+		(st) => {
+			statusEl.hidden = !st
+			statusEl.textContent = st ? (st.emoji ?? '💬') : ''
+			if (st) statusEl.setAttribute('aria-label', copy.statusLabel(st.text))
+		},
 	)
 	bind(
 		() => !!state.messages[id]?.kind,

@@ -3,6 +3,7 @@
 import type { Change } from '../shared/chat'
 import { channel, message } from './chat'
 import { db } from './db'
+import { user } from './status'
 
 type Row = { seq: number; type: Change['type']; item_id: string; channel_id: string | null; user_id: string | null }
 
@@ -19,9 +20,9 @@ export function record(type: Change['type'], itemId: string, channelId: string |
 export const lastSeq = () =>
 	db.query<{ seq: number }, []>('SELECT coalesce(max(seq), 0) AS seq FROM changes').get()!.seq
 
-// Channel changes reach everyone, member changes only the member, message changes the channel's members.
+// Channel and user changes reach everyone, member changes only the member, message changes the channel's members.
 const visible = db.query<Row, [number, string, number]>(
-	`SELECT seq, type, item_id, channel_id, user_id FROM changes WHERE seq > ?1 AND (type = 'channel'
+	`SELECT seq, type, item_id, channel_id, user_id FROM changes WHERE seq > ?1 AND (type IN ('channel', 'user')
 	OR (type = 'member' AND user_id = ?2)
 	OR (type = 'message' AND channel_id IN (SELECT channel_id FROM members WHERE user_id = ?2)))
 	ORDER BY seq LIMIT ?3`,
@@ -39,6 +40,7 @@ export function changes(since: number, viewer: string, limit = 500) {
 			if (r.type === 'message') out.push({ seq: r.seq, type: 'message', message: message(r.item_id, viewer) })
 			else if (r.type === 'member')
 				out.push({ seq: r.seq, type: 'member', channel: channel(r.item_id, viewer), userId: r.user_id! })
+			else if (r.type === 'user') out.push({ seq: r.seq, type: 'user', user: user(r.item_id) })
 			else out.push({ seq: r.seq, type: 'channel', channel: channel(r.item_id, viewer) })
 		}
 		return { changes: out, seq: more ? rows.at(-1)!.seq : end, more }

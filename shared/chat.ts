@@ -1,5 +1,8 @@
 // Keep the chat payloads consistent across HTTP responses and live events.
-export type User = { id: string; username: string; displayName: string | null }
+export type User = { id: string; username: string; displayName: string | null; status?: Status | null }
+
+// A short note beside a user's name, such as "📍 At booth B12". Clients hide it after expiresAt.
+export type Status = { text: string; emoji: string | null; expiresAt: string | null }
 
 // The name shown for a user: the display name, else the username.
 export const nameOf = (u: User) => u.displayName ?? u.username
@@ -60,4 +63,5 @@ export type Change = { seq: number } & (
 	| { type: 'channel'; channel: Channel }
 	| { type: 'member'; channel: Channel; userId: string }
 	| { type: 'message'; message: Message }
+	| { type: 'user'; user: User }
 )

@@ -477,6 +477,13 @@ h2 {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+.sidebar-foot .me {
+	min-width: 0;
+	margin-left: calc(-1 * var(--space-2));
+	padding: 0 var(--space-2);
+	color: var(--fg);
+	display: block;
+}
 .sidebar-foot .settings-link {
 	color: var(--accent);
 	flex-shrink: 0;
@@ -586,6 +593,39 @@ main {
 }
 .nick {
 	font-weight: var(--fw-semibold);
+}
+.status-emoji {
+	align-self: center;
+	min-height: 0;
+	padding: 0 2px;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	font-size: 0.875rem;
+	line-height: 1.3;
+	cursor: default;
+}
+.status-emoji:hover:not(:disabled) {
+	background-color: transparent;
+}
+.tooltip {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	max-width: 280px;
+	padding: 6px 10px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background-color: var(--fg);
+	color: var(--bg);
+	font-size: 0.8125rem;
+	line-height: 1.4;
+	white-space: pre-line;
+	pointer-events: none;
+	box-shadow: var(--bar-shadow);
+}
+.emoji-input {
+	width: 4.5em;
 }
 .text {
 	white-space: pre-wrap;

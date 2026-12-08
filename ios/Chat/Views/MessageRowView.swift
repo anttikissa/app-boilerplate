@@ -47,6 +47,10 @@ public struct MessageRowView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.primaryText)
 
+                if let status = message.author.status {
+                    StatusBadge(status: status, use24HourClock: use24HourClock)
+                }
+
                 Text(TimeFormatting.messageTime(message.createdAt, use24Hour: use24HourClock))
                     .font(.caption)
                     .foregroundStyle(Theme.secondaryText)

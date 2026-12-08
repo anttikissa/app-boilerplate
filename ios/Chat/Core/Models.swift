@@ -6,15 +6,37 @@ public struct User: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let username: String
     public let displayName: String?
+    public var status: Status?
 
     /// The name shown for a user: the display name, else the username.
     public var name: String { displayName ?? username }
 
-    public init(id: String, username: String, displayName: String? = nil) {
+    public init(id: String, username: String, displayName: String? = nil, status: Status? = nil) {
         self.id = id
         self.username = username
         self.displayName = displayName
+        self.status = status
     }
+}
+
+/// A short note beside a user's name, such as "📍 At booth B12". Clients hide it after expiresAt.
+public struct Status: Codable, Equatable, Sendable {
+    public let text: String
+    public let emoji: String?
+    public let expiresAt: String?
+
+    public init(text: String, emoji: String? = nil, expiresAt: String? = nil) {
+        self.text = text
+        self.emoji = emoji
+        self.expiresAt = expiresAt
+    }
+
+    /// The emoji to show; 💬 when the status has none.
+    public var shownEmoji: String { emoji ?? "💬" }
+
+    public var expiryDate: Date? { expiresAt.flatMap(TimeFormatting.parseISO8601) }
+
+    public func isShown(at now: Date) -> Bool { expiryDate.map { $0 > now } ?? true }
 }
 
 public struct Channel: Codable, Equatable, Identifiable, Sendable {
@@ -80,7 +102,7 @@ public struct Attachment: Codable, Equatable, Hashable, Sendable {
 public struct Message: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let channelId: String
-    public let author: User
+    public var author: User
     /// created, joined, left or renamed for a system message; nil for a normal message.
     public let kind: String?
     public let text: String
@@ -177,6 +199,9 @@ public enum ChangePayload: Equatable, Sendable {
     case channel(Channel)
     case member(channel: Channel, userId: String)
     case message(Message)
+    case user(User)
+    /// A change type this build does not know; newer servers may send one, and clients skip it.
+    case unknown(String)
 }
 
 public struct ChangeEvent: Codable, Equatable, Sendable {
@@ -184,7 +209,7 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
     public let payload: ChangePayload
 
     private enum CodingKeys: String, CodingKey {
-        case seq, type, channel, userId, message
+        case seq, type, channel, userId, message, user
     }
 
     public init(seq: Int, payload: ChangePayload) {
@@ -205,12 +230,10 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
             self.payload = .member(channel: ch, userId: userId)
         case "message":
             self.payload = .message(try container.decode(Message.self, forKey: .message))
+        case "user":
+            self.payload = .user(try container.decode(User.self, forKey: .user))
         default:
-            throw DecodingError.dataCorruptedError(
-                forKey: .type,
-                in: container,
-                debugDescription: "Unknown change type: \(type)"
-            )
+            self.payload = .unknown(type)
         }
     }
 
@@ -228,6 +251,11 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
         case .message(let msg):
             try container.encode("message", forKey: .type)
             try container.encode(msg, forKey: .message)
+        case .user(let user):
+            try container.encode("user", forKey: .type)
+            try container.encode(user, forKey: .user)
+        case .unknown(let type):
+            try container.encode(type, forKey: .type)
         }
     }
 }
@@ -277,6 +305,16 @@ public struct ChangesResponse: Codable, Equatable, Sendable {
 public struct PairingCodeResponse: Codable, Equatable, Sendable {
     public let code: String
     public let expiresAt: String
+}
+
+public struct StatusResponse: Codable, Equatable, Sendable {
+    public let status: Status?
+}
+
+public struct SetStatusRequest: Codable, Sendable {
+    public let text: String
+    public let emoji: String?
+    public let expiresAt: String?
 }
 
 public struct TestPushResponse: Codable, Equatable, Sendable {

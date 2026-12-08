@@ -27,6 +27,7 @@ public struct SettingsView: View {
     @State private var isChangingPassword = false
 
     @State private var pushStatus: String?
+    @State private var showingStatus = false
     @State private var serverURLDraft = ""
 
     public init() {}
@@ -36,6 +37,23 @@ public struct SettingsView: View {
         NavigationStack {
             Form {
                 if let user = store.currentUser {
+                    Section("Status") {
+                        Button {
+                            showingStatus = true
+                        } label: {
+                            if let status = user.status, status.isShown(at: .now) {
+                                Text("\(status.shownEmoji) \(status.text)")
+                                    .foregroundStyle(Theme.primaryText)
+                            } else {
+                                Text("Set status")
+                            }
+                        }
+                        .accessibilityIdentifier("settings.status")
+                        .sheet(isPresented: $showingStatus) {
+                            StatusSheet()
+                        }
+                    }
+
                     Section("Account") {
                         LabeledContent("Username", value: user.username)
                         Button("Sign out", role: .destructive) {

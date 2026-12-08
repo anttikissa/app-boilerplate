@@ -337,6 +337,35 @@ describe('sync', () => {
 		expect(Number(/^id: (\d+)$/m.exec(event)![1])).toBe(data.seq)
 	})
 
+	test('a status shows on its author everywhere, expires, and reaches others as a user change', async () => {
+		const alice = await account()
+		const bob = await account()
+		const c: Channel = (await call('POST', '/api/channels', alice.token, { name: 'status' })).body
+		await call('POST', `/api/channels/${c.id}/messages`, alice.token, { text: 'hi', nonce: 'st1' })
+		const since = (await call('GET', '/api/version')).body.seq
+		const until = new Date(Date.now() + 60_000).toISOString()
+		const set = await call('PUT', '/api/me/status', alice.token, {
+			text: ' At booth B12 ',
+			emoji: '📍',
+			expiresAt: until,
+		})
+		expect(set.body.status).toEqual({ text: 'At booth B12', emoji: '📍', expiresAt: until })
+		const forBob = (await call('GET', `/api/changes?since=${since}`, bob.token)).body.changes as Change[]
+		expect(forBob.find((x) => x.type === 'user')).toMatchObject({
+			user: { id: alice.id, status: { text: 'At booth B12' } },
+		})
+		const authorStatus = async () =>
+			((await call('GET', `/api/channels/${c.id}/messages`, bob.token)).body.messages as Message[]).at(-1)!.author
+				.status
+		expect((await authorStatus())?.emoji).toBe('📍')
+		expect((await call('PUT', '/api/me/status', alice.token, { text: 'x', emoji: 'xx' })).status).toBe(422)
+		setSystemTime(new Date(Date.now() + 120_000))
+		expect(await authorStatus()).toBeNull()
+		setSystemTime()
+		expect((await call('DELETE', '/api/me/status', alice.token)).status).toBe(204)
+		expect((await call('GET', '/api/me/status', alice.token)).body.status).toBeNull()
+	})
+
 	test('changelog highlights new commits and marks the running version', async () => {
 		const all = (await call('GET', '/api/changelog')).body
 		expect(all.version).toBeTruthy()
