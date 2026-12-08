@@ -374,7 +374,7 @@ export function appView() {
 		([id, joined]) => {
 			if (!id || !joined || matchMedia('(pointer: coarse)').matches) return
 			queueMicrotask(() => {
-				if (document.querySelector('dialog[open]')) return
+				if (document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea')) return
 				content.querySelector<HTMLTextAreaElement>(`#composer-${id}`)?.focus({ preventScroll: true })
 			})
 		},

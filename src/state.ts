@@ -26,8 +26,8 @@ export const [state, setState] = createStore({
 	replyTo: null as string | null,
 	editing: null as string | null,
 	highlight: null as string | null,
-	// The text in the search field; while it has words, search results replace the channel view.
-	search: '',
+	// The text in the search field, kept in the URL as /search?q=; while it has words, results fill the main pane.
+	search: searchOf(location),
 	clock: (localStorage.getItem('clock') ?? 'auto') as Clock,
 	// The time, each half minute, so expired statuses disappear.
 	now: Date.now(),
@@ -36,6 +36,9 @@ setInterval(() => setState((s) => void (s.now = Date.now())), 30_000)
 type State = typeof state
 
 export const buildVersion = BUILD_VERSION
+export function searchOf(at: Location) {
+	return at.pathname === '/search' ? (new URLSearchParams(at.search).get('q') ?? '') : ''
+}
 export const channelOf = (path: string) => /^\/c\/([0-9a-z]+)$/.exec(path)?.[1] ?? null
 
 // --- Navigation ---
@@ -45,6 +48,7 @@ export function navigate(path: string, replace = false) {
 	history[replace ? 'replaceState' : 'pushState'](null, '', path)
 	setState((s) => {
 		s.path = path
+		s.search = ''
 		s.replyTo = null
 		s.editing = null
 	})
@@ -54,6 +58,7 @@ export function navigate(path: string, replace = false) {
 addEventListener('popstate', () => {
 	setState((s) => {
 		s.path = location.pathname
+		s.search = searchOf(location)
 		s.editing = null
 	})
 	const id = channelOf(location.pathname)

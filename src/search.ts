@@ -17,17 +17,50 @@ export const searchInput = h('input', {
 	autocomplete: 'off',
 	enterkeyhint: 'search',
 })
-searchInput.addEventListener('input', () => setState((s) => void (s.search = searchInput.value)))
+searchInput.addEventListener('input', () => {
+	const q = searchInput.value
+	if (!q.trim()) return leave()
+	const url = `/search?q=${encodeURIComponent(q)}`
+	// The first word adds one Back step; later keystrokes only update it.
+	if (state.path === '/search') history.replaceState(history.state, '', url)
+	else history.pushState({ search: true }, '', url)
+	setState((s) => {
+		s.path = '/search'
+		s.search = q
+	})
+})
 searchInput.addEventListener('keydown', (e) => {
 	if (e.key !== 'Escape' || !searchInput.value) return
 	e.preventDefault()
-	clear()
+	leave()
 })
+bind(
+	() => state.search,
+	(q) => q !== searchInput.value && (searchInput.value = q),
+)
 
-function clear() {
-	searchInput.value = ''
-	setState((s) => void (s.search = ''))
+// Ends the search: back to the page it started from, or home when the search page was opened directly.
+function leave() {
+	if (state.path !== '/search') return
+	if (history.state?.search) history.back()
+	else navigate('/', true)
 }
+
+// Cmd+F on macOS and Ctrl+F elsewhere finds in messages instead of the page, while the field is on screen.
+const mac = /Mac OS X|iPhone|iPad/.test(navigator.userAgent)
+document.addEventListener('keydown', (e) => {
+	if (
+		e.key.toLowerCase() !== 'f' ||
+		e.altKey ||
+		e.shiftKey ||
+		(mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)
+	)
+		return
+	if (!searchInput.checkVisibility() || document.querySelector('dialog[open]')) return
+	e.preventDefault()
+	searchInput.focus()
+	searchInput.select()
+})
 
 export const searchField = () => h('div', { class: 'sidebar-search' }, searchInput)
 
@@ -49,7 +82,6 @@ function hitView(r: SearchResult) {
 	paintAvatar(face, m.author)
 	const channel = state.channels[m.channelId]
 	const open = () => {
-		clear()
 		navigate(`/c/${m.channelId}`)
 		showMessage(m.channelId, m.id)
 	}

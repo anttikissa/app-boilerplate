@@ -196,7 +196,8 @@ and links intact) focus the active visible input with
 paste forwards clipboard files/images to the active input (via a
 cancelable `paste-files` event) before falling back to inserting
 plain text at its caret; desktop auto-focuses the
-composer on channel open/join while touch (`pointer: coarse`) does not;
+composer on channel open/join (never while another text field has
+focus, such as search being emptied) while touch (`pointer: coarse`) does not;
 and arrow keys stay native except plain `ArrowUp` on an empty composer
 edits the newest own message.
 
