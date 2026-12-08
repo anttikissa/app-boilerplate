@@ -96,6 +96,10 @@ placeholder and tell the user.
   it exposes — the field, its arrow, the open list, each option, the
   check mark, and every state — or leave the control fully native. A
   half-styled control shows browser defaults that clash with the app.
+- Component gallery: the dev site shows every basic control in its
+  states at `/components` (`src/components.ts`). Add each new basic
+  control there, and check the page in light and dark after a change
+  to shared control styles.
 - Dropdowns: the open list is a 12 px card with a 4 px inset, a soft
   shadow, and 8 px rows. It opens below the field and flips up only
   when it does not fit. The chosen row has a blue check at the left.
