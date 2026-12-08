@@ -2,7 +2,7 @@
 import { createInterface } from 'node:readline/promises'
 import { config } from './config'
 
-const commands = ['seed', 'import', 'sqlite', 'logs', 'help', 'exit']
+const commands = ['seed', 'import', 'password', 'sqlite', 'logs', 'help', 'exit']
 const args = Bun.argv
 	.slice(2)
 	.filter((arg, i, all) => !['--prod', '--test-config', '--data'].includes(arg) && all[i - 1] !== '--data')
@@ -27,6 +27,18 @@ async function run(command: string, args: string[] = []) {
 		if (!args[0]) throw new Error('Usage: import <history directory>, such as seed/crumb')
 		const { importHistory } = await import('./import')
 		return console.log(importHistory(args[0]))
+	}
+	if (command === 'password') {
+		if (!args[0]) throw new Error('Usage: password <username>')
+		const { userByName, setPassword } = await import('./auth')
+		const user = userByName(args[0])
+		if (!user) throw new Error(`No user ${args[0]}`)
+		Bun.spawnSync(['stty', '-echo'], { stdin: 'inherit' })
+		const password = prompt('New password:')
+		Bun.spawnSync(['stty', 'echo'], { stdin: 'inherit' })
+		if (!password) throw new Error('No password given.')
+		await setPassword(user.id, password)
+		return console.log(`\nSet the password for ${user.username}.`)
 	}
 	if (command !== 'seed') throw new Error(`Unknown command: ${command}`)
 	if (config.prod) throw new Error('Seed only a disposable development database.')

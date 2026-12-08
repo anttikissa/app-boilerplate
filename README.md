@@ -40,6 +40,7 @@ Useful local CLI commands for builders (pass `--data <dir>` for an isolated chec
 ```sh
 ./cli                                  # interactive REPL with help and tab completion
 ./cli import <dir>                     # validate and load a written company history into an empty database
+./cli password <username>              # prompt without echo and set a password for an existing user
 ./cli sqlite 'select name from channels'
 ./cli logs
 ```

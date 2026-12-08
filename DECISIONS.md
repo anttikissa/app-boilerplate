@@ -275,12 +275,13 @@ component; later uses reuse it.
 - For a web app, `./dev` and `./run` print the address to open when
   the server starts, such as `http://localhost:4711/`, so the user can
   open it directly from the output.
-- `./cli` runs one command (`./cli seed`, `./cli import <dir>`) or,
-  alone, opens a REPL with help and tab completion. `./cli import`
-  validates a written company history directory and loads it into an
-  empty database with its original timestamps; imported users have no
-  password and cannot sign in. `sqlite` opens `sqlite3` on the
-  configured database.
+- `./cli` runs one command (`./cli seed`, `./cli import <dir>`,
+  `./cli password <username>`) or, alone, opens a REPL with help and
+  tab completion. `./cli import` validates a written company history
+  directory and loads it into an empty database with its original
+  timestamps; imported users have no password and cannot sign in until
+  one is set with `./cli password <username>` (which prompts without
+  echo). `sqlite` opens `sqlite3` on the configured database.
 - Coding agents can run and verify the app alone locally: start the
   server, seed test data, sign in to disposable accounts without
   production secrets, inspect database state and logs, and capture
