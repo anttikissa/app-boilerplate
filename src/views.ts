@@ -833,43 +833,53 @@ function composerView(channelId: string) {
 		},
 	)
 	// Files upload as soon as they are picked; Send waits for the ones still on the way.
-	let pending: { name: string; done: Promise<Attachment | null> }[] = []
+	// An image shows as a thumbnail of the local file, dimmed until its upload is done.
+	type Pending = { name: string; preview: string | null; ready: boolean; done: Promise<Attachment | null> }
+	let pending: Pending[] = []
 	const chips = h('div', { class: 'pending-files', hidden: true })
+	const drop = (p: Pending) => {
+		pending = pending.filter((x) => x !== p)
+		if (p.preview) URL.revokeObjectURL(p.preview)
+		showPending()
+	}
 	const showPending = () => {
 		chips.hidden = !pending.length
 		chips.replaceChildren(
-			...pending.map((p) =>
-				h(
-					'span',
-					{ class: 'pending-file' },
-					p.name,
-					h(
-						'button',
-						{
-							type: 'button',
-							class: 'quiet',
-							'aria-label': copy.removeFile(p.name),
-							onclick: () => {
-								pending = pending.filter((x) => x !== p)
-								showPending()
-							},
-						},
-						'×',
-					),
-				),
-			),
+			...pending.map((p) => {
+				const remove = h(
+					'button',
+					{ type: 'button', class: 'quiet', 'aria-label': copy.removeFile(p.name), onclick: () => drop(p) },
+					'×',
+				)
+				return p.preview
+					? h(
+							'span',
+							{ class: `pending-image${p.ready ? '' : ' uploading'}`, title: p.name },
+							h('img', { src: p.preview, alt: p.name }),
+							remove,
+						)
+					: h('span', { class: 'pending-file' }, p.name, remove)
+			}),
 		)
 	}
 	const addFiles = (files: Iterable<File>) => {
 		for (const file of files) {
-			const p = {
+			const p: Pending = {
 				name: file.name || 'file',
-				done: upload(file).catch((e) => {
-					error.textContent = (e as Error).message
-					pending = pending.filter((x) => x !== p)
-					showPending()
-					return null
-				}),
+				preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+				ready: false,
+				done: upload(file).then(
+					(a) => {
+						p.ready = true
+						if (pending.includes(p)) showPending()
+						return a
+					},
+					(e) => {
+						error.textContent = (e as Error).message
+						drop(p)
+						return null
+					},
+				),
 			}
 			pending.push(p)
 		}
@@ -909,6 +919,7 @@ function composerView(channelId: string) {
 		} finally {
 			button.disabled = false
 			button.textContent = copy.send
+			for (const p of sending) if (p.preview) URL.revokeObjectURL(p.preview)
 		}
 	}
 	input.addEventListener('keydown', (e) => {

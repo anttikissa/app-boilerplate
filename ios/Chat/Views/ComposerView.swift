@@ -34,8 +34,15 @@ public struct ComposerView: View {
 
     @State private var draft: String = ""
     @State private var sendError: String?
-    @State private var files: [Attachment] = []
-    @State private var uploads = 0
+    /// A picked file: a thumbnail for an image at once, its attachment once the upload is done.
+    private struct Item: Identifiable {
+        let id = UUID()
+        let name: String
+        let preview: UIImage?
+        var file: Attachment?
+    }
+
+    @State private var items: [Item] = []
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var importing = false
 
@@ -78,34 +85,17 @@ public struct ComposerView: View {
                     .padding(.top, 6)
             }
 
-            if !files.isEmpty || uploads > 0 {
+            if !items.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(files, id: \.file) { file in
-                            HStack(spacing: 4) {
-                                Text(file.name).lineLimit(1)
-                                Button {
-                                    files.removeAll { $0 == file }
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(Theme.secondaryText)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Remove \(file.name)")
-                            }
-                            .font(.caption)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Theme.surfaceBackground)
-                            .clipShape(Capsule())
-                        }
-                        if uploads > 0 {
-                            ProgressView().accessibilityLabel("Uploading")
+                    HStack(spacing: 8) {
+                        ForEach(items) { item in
+                            itemView(item)
                         }
                     }
                     .padding(.horizontal, 14)
+                    .padding(.top, 8)
                 }
-                .padding(.top, 8)
+                .padding(.top, 4)
             }
 
             HStack(alignment: .bottom, spacing: 10) {
@@ -142,8 +132,8 @@ public struct ComposerView: View {
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("composer.send")
                 .disabled(
-                    isSending || uploads > 0
-                        || (files.isEmpty && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    isSending || items.contains { $0.file == nil }
+                        || (items.isEmpty && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 )
             }
             .padding(.horizontal, 12)
@@ -156,7 +146,7 @@ public struct ComposerView: View {
             for item in items {
                 upload {
                     guard let data = try await item.loadTransferable(type: Data.self) else { return nil }
-                    return (Self.shrunkPhoto(data) ?? data, "photo.jpg")
+                    return (Self.thumbnail(data, maxPixels: 2048)?.jpegData(compressionQuality: 0.85) ?? data, "photo.jpg")
                 }
             }
         }
@@ -172,29 +162,72 @@ public struct ComposerView: View {
         }
     }
 
+    /// An image as a 64 pt thumbnail, dimmed while it uploads; any other file as a name chip.
+    @ViewBuilder
+    private func itemView(_ item: Item) -> some View {
+        let remove = Button {
+            items.removeAll { $0.id == item.id }
+        } label: {
+            Image(systemName: "xmark.circle.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(Theme.primaryText, Theme.surfaceBackground)
+                .font(.system(size: 20))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Remove \(item.name)")
+        if let preview = item.preview {
+            Image(uiImage: preview)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius))
+                .opacity(item.file == nil ? 0.45 : 1)
+                .overlay {
+                    if item.file == nil { ProgressView() }
+                }
+                .overlay(alignment: .topTrailing) { remove.offset(x: 6, y: -6) }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(item.name)
+        } else {
+            HStack(spacing: 4) {
+                Text(item.name).lineLimit(1)
+                if item.file == nil { ProgressView().controlSize(.small) }
+                remove
+            }
+            .font(.caption)
+            .padding(.leading, 10)
+            .padding(.trailing, 4)
+            .padding(.vertical, 4)
+            .background(Theme.surfaceBackground)
+            .clipShape(Capsule())
+        }
+    }
+
     private func upload(_ load: @escaping () async throws -> (Data, String)?) {
-        uploads += 1
         Task {
-            defer { uploads -= 1 }
             do {
                 guard let (data, name) = try await load() else { return }
-                if let file = await onUpload(data, name) { files.append(file) }
+                let item = Item(name: name, preview: Self.thumbnail(data, maxPixels: 192))
+                items.append(item)
+                let file = await onUpload(data, name)
+                guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+                if let file { items[index].file = file } else { items.remove(at: index) }
             } catch {
                 sendError = error.localizedDescription
             }
         }
     }
 
-    /// A photo as JPEG at most 2048 px on its long side, upright, so uploads stay small.
-    private static func shrunkPhoto(_ data: Data) -> Data? {
+    /// An image at most maxPixels on its long side, upright, or nil when the data is no image.
+    private static func thumbnail(_ data: Data, maxPixels: Int) -> UIImage? {
         let options = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 2048,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
         ] as CFDictionary
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options)
         else { return nil }
-        return UIImage(cgImage: cg).jpegData(compressionQuality: 0.85)
+        return UIImage(cgImage: cg)
     }
 
     @ViewBuilder
@@ -227,6 +260,7 @@ public struct ComposerView: View {
 
     private func submit() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let files = items.compactMap(\.file)
         if !(text.isEmpty && !files.isEmpty), let problem = Validation.messageProblem(text) {
             sendError = problem
             return
@@ -234,7 +268,7 @@ public struct ComposerView: View {
         let ok = await onSend(text, files)
         if ok {
             draft = ""
-            files = []
+            items = []
             sendError = nil
         }
     }
