@@ -55,7 +55,8 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   `server/api/sessions/[id]/test-push.ts`,
   `server/api/sessions/current.ts`,
   `server/api/sessions/current/push.ts`, `server/api/me.ts`,
-  `server/api/me/password.ts`, `server/api/pairing-codes.ts`,
+  `server/api/me/password.ts`, `server/api/me/photo.ts`,
+  `server/api/pairing-codes.ts`,
   `server/api/agent-tokens.ts`, `server/api/files.ts`,
   `server/api/version.ts`, `server/api/changelog.ts`,
   `server/api/changes.ts`, `server/api/events.ts`, and
@@ -72,14 +73,15 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
 - **Shared utilities:** `shared/ason.ts`, `shared/tid.ts`, and the
   account and label rules in `shared/rules.ts`.
 - **Web and iOS shells:** `src/main.ts`, `src/dom.ts`, `src/api.ts`,
-  `src/attach.ts` (file uploads with photo shrinking), `src/viewer.ts`
-  (full-screen image viewer), `src/tooltip.ts` (hover, focus, and tap
-  tooltip), `src/emoji-picker.ts` (popover emoji picker with
-  `public/emoji.txt`), `src/form.ts`, `src/settings.ts`, `src/sw.ts`,
-  and `src/index.html`;
-  `ios/Chat/Core/ASON.swift`, `Crockford.swift`, `KeychainStore.swift`,
-  and `TimeFormatting.swift`; and `ios/Chat/Views/AuthView.swift`,
-  `SettingsView.swift`, and `RootView.swift`.
+  `src/attach.ts` (file uploads with photo shrinking), `src/avatar.ts`
+  (round photo and initials avatars), `src/crop.ts` (circular photo crop
+  dialog), `src/viewer.ts` (full-screen image viewer), `src/tooltip.ts`
+  (hover, focus, and tap tooltip), `src/emoji-picker.ts` (popover emoji
+  picker with `public/emoji.txt`), `src/form.ts`, `src/settings.ts`,
+  `src/sw.ts`, and `src/index.html`; `ios/Chat/Core/ASON.swift`,
+  `Crockford.swift`, `KeychainStore.swift`, and `TimeFormatting.swift`;
+  and `ios/Chat/Views/AuthView.swift`, `AvatarView.swift`,
+  `PhotoCropView.swift`, `SettingsView.swift`, and `RootView.swift`.
 - **Tooling, ops, and shared specs:** `scripts/`, `build`, `dev`, `run`,
   `test`, `deploy`, `install`, `cli`, `ops/`, `design/auth.md`, and
   `design/settings.md`.
