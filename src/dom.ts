@@ -136,9 +136,24 @@ function isEditable(el: Element | null) {
 	return !!el?.closest('input, textarea, select, [contenteditable]')
 }
 
+// Extracts pasted files (such as screenshots or copied images) from a ClipboardEvent across browsers.
+export function pastedFiles(e: ClipboardEvent): File[] {
+	const dt = e.clipboardData
+	if (!dt) return []
+	if (dt.files.length) return [...dt.files]
+	const out: File[] = []
+	for (const item of dt.items ?? []) {
+		if (item.kind !== 'file') continue
+		const f = item.getAsFile()
+		if (f) out.push(f)
+	}
+	return out
+}
+
 // While the current reactive scope lives, a printable key or Backspace typed outside any field
-// focuses target(), so the key lands directly in it. Plain-text paste outside fields inserts at
-// the caret, and optional onUp runs on plain ArrowUp when target() is empty.
+// focuses target(), so the key lands directly in it. Paste outside fields forwards clipboard
+// files via a cancelable 'paste-files' event on target() (falling back to plain text at the
+// caret), and optional onUp runs on plain ArrowUp when target() is empty.
 export function typeToFocus(target: () => Editable | null | undefined, onUp?: () => boolean | void) {
 	const visible = () => {
 		const el = target()
@@ -166,6 +181,16 @@ export function typeToFocus(target: () => Editable | null | undefined, onUp?: ()
 		if (!el) return
 		const t = e.target instanceof Element ? e.target : null
 		if (t === el || isEditable(t)) return
+		const files = pastedFiles(e)
+		if (files.length) {
+			const ev = new CustomEvent('paste-files', { detail: files, cancelable: true })
+			el.dispatchEvent(ev)
+			if (ev.defaultPrevented) {
+				e.preventDefault()
+				el.focus({ preventScroll: true })
+				return
+			}
+		}
 		const text = e.clipboardData?.getData('text/plain')
 		if (!text) return
 		e.preventDefault()

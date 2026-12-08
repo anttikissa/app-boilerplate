@@ -13,7 +13,7 @@ import { upload } from './attach'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { deep, getOwner, onCleanup, snapshot } from 'solid-js'
-import { bind, dialog, h, list, scope, toast, typeToFocus } from './dom'
+import { bind, dialog, h, list, pastedFiles, scope, toast, typeToFocus } from './dom'
 import { field, form } from './form'
 import { mentionNodes, mentionSuggest } from './mentions'
 import { pickEmoji } from './emoji-picker'
@@ -809,6 +809,22 @@ type PendingFile = {
 	done: Promise<Attachment | null>
 }
 
+// Attaches pasted files both when the input is focused and when typeToFocus() forwards a global paste.
+function bindFilePaste(input: HTMLElement, addFiles: (files: Iterable<File>) => void) {
+	input.addEventListener('paste', (e) => {
+		const files = pastedFiles(e)
+		if (!files.length) return
+		e.preventDefault()
+		addFiles(files)
+	})
+	input.addEventListener('paste-files', (e) => {
+		const files = (e as CustomEvent<File[]>).detail
+		if (!files?.length) return
+		e.preventDefault()
+		addFiles(files)
+	})
+}
+
 // Editable attachment strip shared by the composer and inline message editor: upload on pick, remove, and reorder.
 function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: string) => void; onFocus?: () => void }) {
 	let items: PendingFile[] = (opts.initial ?? []).map((f) => ({
@@ -1057,12 +1073,7 @@ function inlineEditView(id: string) {
 		}
 	}
 	save.addEventListener('click', submit)
-	input.addEventListener('paste', (e) => {
-		const files = e.clipboardData?.files
-		if (!files?.length) return
-		e.preventDefault()
-		tray.addFiles(files)
-	})
+	bindFilePaste(input, tray.addFiles)
 	input.addEventListener('keydown', (e) => {
 		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
 			e.preventDefault()
@@ -1554,12 +1565,7 @@ function composerView(channelId: string) {
 		onFocus: () => input.focus({ preventScroll: true }),
 	})
 	onCleanup(() => tray.dispose())
-	input.addEventListener('paste', (e) => {
-		const files = e.clipboardData?.files
-		if (!files?.length) return
-		e.preventDefault()
-		tray.addFiles(files)
-	})
+	bindFilePaste(input, tray.addFiles)
 	const mentions = mentionSuggest(input, channelId, () => state.me?.id)
 	const submit = async () => {
 		const text = input.value

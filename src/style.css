@@ -1380,20 +1380,26 @@ button.attach {
 	position: absolute;
 	top: -8px;
 	right: -8px;
+	z-index: 2;
 	min-height: 24px;
 	min-width: 24px;
 	padding: 0;
 	border-radius: 999px;
-	background-color: var(--surface);
+	background-color: color-mix(in srgb, var(--surface) 76%, transparent);
+	backdrop-filter: blur(4px);
 	border: 1px solid var(--divider);
 	font-size: 0.875rem;
 	line-height: 1;
 }
-.pending-image .pending-remove:hover:not(:disabled),
+.pending-image .pending-remove:hover:not(:disabled) {
+	background-color: color-mix(in srgb, var(--surface-hover) 86%, transparent);
+}
+.pending-image .pending-remove:active:not(:disabled) {
+	background-color: color-mix(in srgb, var(--surface-active) 92%, transparent);
+}
 .pending-image .pending-move button:hover:not(:disabled) {
 	background-color: var(--surface-hover);
 }
-.pending-image .pending-remove:active:not(:disabled),
 .pending-image .pending-move button:active:not(:disabled) {
 	background-color: var(--surface-active);
 }
@@ -1417,6 +1423,7 @@ button.attach {
 	position: absolute;
 	top: 4px;
 	bottom: 4px;
+	z-index: 1;
 	width: 2.5px;
 	border-radius: 999px;
 	background: var(--accent);
@@ -1434,6 +1441,7 @@ button.attach {
 	position: absolute;
 	bottom: -7px;
 	left: 50%;
+	z-index: 2;
 	transform: translateX(-50%);
 	display: inline-flex;
 	gap: 2px;

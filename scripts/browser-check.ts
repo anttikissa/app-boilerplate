@@ -444,6 +444,31 @@ try {
 	await alice.press('Escape')
 	await alice.until(`document.querySelector('.edit-input') === null`, 'Escape cancels inline edit')
 
+	// Global Cmd+V image paste works even when focus is outside the composer.
+	await alice.evaluate(`(() => {
+		document.activeElement?.blur();
+		const c = document.createElement('canvas');
+		c.width = 24; c.height = 24;
+		c.getContext('2d').fillStyle = '#0ea5e9';
+		c.getContext('2d').fillRect(0, 0, 24, 24);
+		const bin = atob(c.toDataURL('image/png').split(',')[1]);
+		const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+		const dt = new DataTransfer();
+		dt.items.add(new File([bytes], 'pasted.png', { type: 'image/png' }));
+		document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+	})()`)
+	await alice.until(
+		`document.querySelectorAll('.composer .pending-image:not(.uploading)').length === 1`,
+		'global paste attaches image without composer focus',
+	)
+	assert.equal(
+		await alice.evaluate(`document.activeElement?.matches('.composer textarea')`),
+		true,
+		'global image paste focuses composer',
+	)
+	await alice.evaluate(`document.querySelector('.composer .pending-remove').click()`)
+	await alice.until(`document.querySelectorAll('.composer .pending-image').length === 0`, 'removed pasted preview')
+
 	// Attachment editing: image-only -> text-only, text-only -> image-only with reorder, and rounded image focus link.
 	const attachPngs = `((input, names) => {
 		const dt = new DataTransfer();

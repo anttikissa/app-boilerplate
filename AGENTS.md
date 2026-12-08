@@ -191,7 +191,9 @@ outside editable fields and open `<dialog>` elements (without `Ctrl`,
 `Cmd`, or `Alt`, not composing, and leaving `Space` on focused buttons
 and links intact) focus the active visible input with
 `{ preventScroll: true }` so the key lands directly in it; global
-plain-text paste inserts at its caret; desktop auto-focuses the
+paste forwards clipboard files/images to the active input (via a
+cancelable `paste-files` event) before falling back to inserting
+plain text at its caret; desktop auto-focuses the
 composer on channel open/join while touch (`pointer: coarse`) does not;
 and arrow keys stay native except plain `ArrowUp` on an empty composer
 edits the newest own message.
