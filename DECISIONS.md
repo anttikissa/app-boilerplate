@@ -59,7 +59,8 @@ obvious.
 - Authors can edit or delete their own messages, and members can rename
   joined channels. Edited messages show an `(edited)` label; deleted
   messages stay in place as a `Message deleted` tombstone with cleared
-  text and reactions so history and change-log catch-up stay intact.
+  text, files, and reactions so history and change-log catch-up stay
+  intact.
 - Creating, joining, leaving, and renaming a channel each record a
   system message (`created`, `joined`, `left`, or `renamed`) authored by
   the acting user and rendered with muted body text. Members can react
@@ -74,8 +75,13 @@ obvious.
 - The web app, native iOS app and documented API support the same
   chat actions. STYLE.md defines one distinctive look for both apps;
   use native navigation and text sizing on iOS.
-- Direct messages are outside the example's scope. Attachments are
-  planned because the seed company history needs images and PDFs.
+- Messages can carry up to 10 image or file attachments (at most 10 MB
+  each), stored as `Message.files` (`db/migrations/0004_files.sql`),
+  with no new dependency. Clients shrink photos before upload (at most
+  2048 px at quality 0.85, WebP with JPEG fallback on web and JPEG on
+  iOS). Replies to file-only messages and push notifications summarize
+  files as `📎 <name>`.
+- Direct messages are outside the example's scope.
 
 ## Accounts
 
@@ -234,6 +240,17 @@ component; later uses reuse it.
   rate-limited, and return `404` for unknown paths instead of serving
   the web app's HTML shell with `200` (while keeping valid client routes
   returning `200`).
+- Reusable file uploads (`server/files.ts`, `server/api/files.ts`,
+  `config.files`, `/files/`, and `src/attach.ts`) accept a raw request
+  body at `POST /api/files?name=<name>` (max 10 MB), save it under
+  `<data>/files/<16-char secret id>.<ext>`, and serve it at
+  `/files/<file>` with no membership check. Capability URLs are chosen
+  over member-checked downloads so plain `<img>` tags and iOS
+  `AsyncImage` work without auth headers (following Ping). PNG, GIF,
+  JPEG, WebP, and PDF serve inline; every other type downloads with
+  `Content-Disposition: attachment`, `Content-Security-Policy: sandbox`,
+  and `X-Content-Type-Options: nosniff` so uploaded HTML or SVG never
+  runs on the site. Responses are cached as immutable.
 
 ## Live updates
 
@@ -302,10 +319,11 @@ component; later uses reuse it.
 - `./cli` runs one command (`./cli seed`, `./cli import <dir>`,
   `./cli password <username>`) or, alone, opens a REPL with help and
   tab completion. `./cli import` validates a written company history
-  directory and loads it into an empty database with its original
-  timestamps; imported users have no password and cannot sign in until
-  one is set with `./cli password <username>` (which prompts without
-  echo). `sqlite` opens `sqlite3` on the configured database.
+  directory (including `📎 <name>` file attachments from `files/`) and
+  loads it into an empty database with its original timestamps; imported
+  users have no password and cannot sign in until one is set with
+  `./cli password <username>` (which prompts without echo). `sqlite`
+  opens `sqlite3` on the configured database.
 - Coding agents can run and verify the app alone locally: start the
   server, seed test data, sign in to disposable accounts without
   production secrets, inspect database state and logs, and capture

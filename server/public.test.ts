@@ -21,14 +21,15 @@ describe('public crawlability and content negotiation', () => {
 	test('serves robots.txt, sitemap.xml (filtering thin channels), info pages, and crawlable channel HTML/Markdown with escaping', async () => {
 		const alice = await signup(tid('u'), 'pass-crawl-123')
 		const thin = chat.createChannel(alice.id, `thin-${tid('c').slice(-6)}`)
-		chat.post(thin.id, alice.id, 'Short note.', null, tid('n', 4))
+		chat.post(thin.id, alice.id, 'Short note.', [], null, tid('n', 4))
 
 		const ch = chat.createChannel(alice.id, `pub-${tid('c').slice(-6)}`)
-		chat.post(ch.id, alice.id, 'Hello <script>alert(1)</script> $& $$100', null, tid('n', 4))
+		chat.post(ch.id, alice.id, 'Hello <script>alert(1)</script> $& $$100', [], null, tid('n', 4))
 		chat.post(
 			ch.id,
 			alice.id,
 			'This public channel has enough conversation to be listed in sitemap.xml so search engines and agents land on useful text instead of an empty room. Anyone can join, post replies, react with emoji, or connect an AI agent over HTTP.',
+			[],
 			null,
 			tid('n', 4),
 		)

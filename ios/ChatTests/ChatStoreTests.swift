@@ -72,12 +72,16 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
     func getMessages(baseURL: URL, token: String, channelId: String, before: String?, limit: Int) async throws -> HistoryResponse {
         history
     }
-    func postMessage(baseURL: URL, token: String, channelId: String, text: String, replyTo: String?, nonce: String) async throws -> Message {
+    func uploadFile(baseURL: URL, token: String, data: Data, name: String) async throws -> Attachment {
+        Attachment(file: "f.pdf", name: name, size: data.count)
+    }
+    func postMessage(baseURL: URL, token: String, channelId: String, text: String, files: [Attachment], replyTo: String?, nonce: String) async throws -> Message {
         Message(
             id: "m_posted",
             channelId: channelId,
             author: me.user,
             text: text,
+            files: files,
             createdAt: "2026-12-07T12:11:00Z",
             replyTo: nil,
             reactions: []

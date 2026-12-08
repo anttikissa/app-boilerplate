@@ -397,6 +397,50 @@ describe('wire format', () => {
 
 // Caddy on this host replaces X-Forwarded-For with the client's address, so the header is trusted only from
 // loopback; a direct client cannot pick its address to dodge the limits.
+describe('attachments', () => {
+	test('a message carries uploaded files; images get their size and files serve safely', async () => {
+		const alice = await account()
+		const channel: Channel = (await call('POST', '/api/channels', alice.token, { name: 'files' })).body
+		const upload = (name: string, data: Uint8Array<ArrayBuffer>) =>
+			fetch(
+				new Request(`http://localhost/api/files?name=${name}`, {
+					method: 'POST',
+					headers: { authorization: `Bearer ${alice.token}` },
+					body: data,
+				}),
+			).then(async (r) => ({ status: r.status, body: JSON.parse(await r.text()) }))
+		// A 3 x 2 PNG header is enough to read its size.
+		const png = new Uint8Array(40)
+		png.set([
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 3, 0, 0, 0, 2,
+		])
+		const image = await upload('photo.jpg', png)
+		expect(image.status).toBe(201)
+		expect(image.body).toMatchObject({ name: 'photo.jpg', size: 40, w: 3, h: 2 })
+		expect(image.body.file).toMatch(/\.png$/)
+		const page = await upload('page.html', new TextEncoder().encode('<script>alert(1)</script>'))
+
+		const post = (body: unknown) => call('POST', `/api/channels/${channel.id}/messages`, alice.token, body)
+		const sent = await post({ files: [image.body, { file: page.body.file, name: 'page.html' }], nonce: 'f1' })
+		expect(sent.status).toBe(201)
+		expect(sent.body.text).toBe('')
+		expect(sent.body.files).toEqual([image.body, { file: page.body.file, name: 'page.html', size: 25 }])
+		expect((await post({ text: ' ', nonce: 'f2' })).status).toBe(422)
+		expect((await post({ files: [{ file: 'aaaaaaaaaaaaaaaa.png', name: 'x' }], nonce: 'f3' })).status).toBe(422)
+
+		const reply = await post({ text: 'nice', replyTo: sent.body.id, nonce: 'f4' })
+		expect(reply.body.replyTo.excerpt).toBe('📎 photo.jpg 📎 page.html')
+		const served = await fetch(new Request(`http://localhost/files/${image.body.file}`))
+		expect(served.headers.get('content-type')).toBe('image/png')
+		const html = await fetch(new Request(`http://localhost/files/${page.body.file}`))
+		expect(html.headers.get('content-disposition')).toBe('attachment')
+		expect(html.headers.get('content-type')).toBe('application/octet-stream')
+
+		const deleted = await call('DELETE', `/api/messages/${sent.body.id}`, alice.token)
+		expect(deleted.body.files).toEqual([])
+	})
+})
+
 describe('client address', () => {
 	const signup = (peer: string, forwarded: string) =>
 		fetch(

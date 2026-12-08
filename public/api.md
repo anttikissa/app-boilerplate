@@ -50,6 +50,7 @@ Common status codes:
 - `409 taken` — username or channel name is already in use.
 - `409 deleted` — message was deleted and cannot be edited, replied to, or reacted to.
 - `409 system_message` — system messages cannot be replied to, edited, or deleted.
+- `413 too_large` — uploaded file exceeds the 10 MB limit.
 - `422 invalid` — field validation failed (includes `field`).
 - `429 rate_limited` — rate limit exceeded; includes `Retry-After` header (seconds).
 - `503` — server is restarting during a deploy; includes `Retry-After` header (seconds).
@@ -68,7 +69,8 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 - `username`: 2 to 20 characters matching `^[a-zA-Z0-9_]{2,20}$`.
 - `password`: 8 to 200 characters.
 - `name` (channel): 1 to 40 characters matching `^[a-zA-Z0-9_-]{1,40}$`.
-- `text` (message): non-empty after trimming, at most 4000 characters.
+- `text` (message): at most 4000 characters; must be non-empty after trimming unless `files` is non-empty.
+- `files` (message): array of at most 10 uploaded `{ file, name }` entries (each file at most 10 MB).
 - `label` (session/agent): non-empty after trimming, at most 100 characters.
 - `nonce`: 1 to 32 characters matching `^[A-Za-z0-9_-]{1,32}$`.
 - `emoji`: a single emoji pictograph (with optional skin-tone modifiers or ZWJ sequences) or flag, URL-encoded in the path, max 32 code units.
@@ -97,6 +99,20 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 }
 ```
 
+### Attachment
+
+```json
+{
+  "file": "k7m2p4q8r3t5v6w1.webp",
+  "name": "roast-curve.webp",
+  "size": 148290,
+  "w": 1600,
+  "h": 1200
+}
+```
+
+`file` is `<16-char secret id>.<ext>`, served at `/files/<file>`. `name` is the display filename and `size` is the byte count. Images (PNG, GIF, JPEG, WebP) include pixel dimensions `w` and `h` and use the extension of their real image type.
+
 ### Message
 
 ```json
@@ -106,6 +122,7 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
   "author": { "id": "u1j1x80301", "username": "bob", "displayName": null },
   "kind": null,
   "text": "We are clear to ship.",
+  "files": [],
   "createdAt": "2026-12-07T12:07:00.000Z",
   "editedAt": null,
   "deletedAt": null,
@@ -120,7 +137,7 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 }
 ```
 
-`kind` is `null` for regular messages, or `"created"`, `"joined"`, `"left"`, or `"renamed"` for system messages recorded when `author` creates, joins, leaves, or renames the channel. For system messages, `text` is empty except for `"renamed"`, where it holds the new channel name. Members can react to system messages, while replying, editing, or deleting one returns `409 system_message`. System messages do not trigger push notifications.
+`kind` is `null` for regular messages, or `"created"`, `"joined"`, `"left"`, or `"renamed"` for system messages recorded when `author` creates, joins, leaves, or renames the channel. For system messages, `text` is empty except for `"renamed"`, where it holds the new channel name. Members can react to system messages, while replying, editing, or deleting one returns `409 system_message`. System messages do not trigger push notifications. `files` is an array of `Attachment` objects (always empty on deleted messages). When replying to a file-only message, `replyTo.excerpt` (and push notifications) summarize attachments as `📎 <name>` per file.
 
 ### Session
 
@@ -607,6 +624,7 @@ Sample response (`200 OK`):
       "author": { "id": "u1j1x80300", "username": "alice", "displayName": null },
       "kind": null,
       "text": "Build 418 passed the smoke tests on staging.",
+      "files": [],
       "createdAt": "2026-12-07T12:02:00.000Z",
       "replyTo": null,
       "reactions": [
@@ -629,7 +647,8 @@ Post a message or inline reply to a channel you have joined.
 - **Auth:** User (must be a member of the channel).
 - **Content-Type:** `application/json`
 - **Fields:**
-  - `text` (string, required): 1 to 4000 characters after trimming.
+  - `text` (string, optional, default `""`): 1 to 4000 characters after trimming, or empty when `files` is non-empty.
+  - `files` (array, optional, default `[]`): up to 10 `{ file, name }` entries uploaded first with `POST /api/files` (missing or invalid files return `422 invalid` with `field: "files"`). The server rebuilds `size`, `w`, and `h` from disk.
   - `nonce` (string, required): 1 to 32 characters (`[A-Za-z0-9_-]`), unique per author.
   - `replyTo` (string, optional): ID of an existing message in the same channel.
 - **Retry behavior:** Idempotent by `(author, nonce)`. Retrying with the exact same `nonce` after a dropped connection returns `200 OK` with the previously created message instead of inserting a duplicate.
@@ -653,6 +672,7 @@ Sample response (`201 Created`, or `200 OK` on nonce retry):
   "author": { "id": "u1j1x80301", "username": "bob", "displayName": null },
   "kind": null,
   "text": "We are clear to ship.",
+  "files": [],
   "createdAt": "2026-12-07T12:07:00.000Z",
   "editedAt": null,
   "deletedAt": null,
@@ -705,7 +725,7 @@ Errors: `400 invalid_body`, `401 unauthenticated`, `403 forbidden`, `403 not_mem
 
 ### `DELETE /api/messages/:id`
 
-Delete a message you authored, leaving a tombstone (`deletedAt` set, `text` empty, `reactions` cleared).
+Delete a message you authored, leaving a tombstone (`deletedAt` set, `text` empty, `files` empty, `reactions` cleared).
 
 - **Auth:** User (must be a member of the message's channel and the message's author).
 - **Retry behavior:** Idempotent. Deleting an already-deleted message returns `200 OK` with the tombstone `Message`.
@@ -741,6 +761,54 @@ Remove your emoji reaction from a message.
 Sample response (`200 OK`): returns the updated `Message` object.
 
 Errors: `401 unauthenticated`, `403 not_member`, `403 read_only`, `404 message_not_found`, `422 invalid`, `429 rate_limited`.
+
+---
+
+## Files
+
+### `POST /api/files`
+
+Upload one file as the raw request body (any `Content-Type`, max 10 MB) before attaching it to a message.
+
+- **Auth:** User.
+- **Query parameters:**
+  - `name` (string, optional): display filename (trimmed to 200 characters; defaults to the saved file ID).
+- **Behavior:** Saves the file under `<data>/files/<16-char secret id>.<ext>`. Images (PNG, GIF, JPEG, WebP) get `w`, `h`, and the extension of their real image type; other files keep the extension from `name` (or `.bin`).
+- **Retry behavior:** Not idempotent; each call stores a new file with a fresh secret ID.
+
+Sample request:
+
+```text
+POST /api/files?name=roast-curve.webp
+Content-Type: image/webp
+
+<raw file bytes>
+```
+
+Sample response (`201 Created`):
+
+```json
+{
+  "file": "k7m2p4q8r3t5v6w1.webp",
+  "name": "roast-curve.webp",
+  "size": 148290,
+  "w": 1600,
+  "h": 1200
+}
+```
+
+Errors: `401 unauthenticated`, `403 read_only`, `413 too_large`, `422 invalid` (empty file), `429 rate_limited`.
+
+---
+
+### `GET /files/:file`
+
+Fetch an uploaded file by its capability URL.
+
+- **Auth:** Public (no membership check; the unguessable 16-character secret filename is the capability).
+- **Headers:** Served with `Cache-Control: public, max-age=31536000, immutable` and `X-Content-Type-Options: nosniff`. PNG, GIF, JPEG, WebP, and PDF render inline; every other type downloads with `Content-Disposition: attachment` and `Content-Security-Policy: sandbox` so uploaded HTML or SVG never runs on the site.
+
+Errors: `404`.
 
 ---
 
@@ -820,6 +888,7 @@ Sample response (`200 OK`):
         "author": { "id": "u1j1x80300", "username": "alice", "displayName": null },
         "kind": null,
         "text": "Starting the release now.",
+        "files": [],
         "createdAt": "2026-12-07T12:09:00.000Z",
         "replyTo": null,
         "reactions": []

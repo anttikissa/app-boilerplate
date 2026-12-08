@@ -1,7 +1,7 @@
 // Push notifications for new messages and the Settings test button: Web Push (RFC 8291 encryption, RFC 8292
 // VAPID) and APNs.
 import { type ClientHttp2Session, connect } from 'node:http2'
-import type { Message } from '../shared/chat'
+import { type Message, nameOf, summaryOf } from '../shared/chat'
 import { config, optionalSecret, secret } from './config'
 import { db } from './db'
 import { log } from './log'
@@ -100,7 +100,7 @@ export async function notify(m: Message) {
 	if (!targets.length) return
 	const n = {
 		title: `#${channel.name}`,
-		body: `${m.author.username}: ${m.text.slice(0, 300)}`,
+		body: `${nameOf(m.author)}: ${summaryOf(m).slice(0, 300)}`,
 		url: `/c/${m.channelId}`,
 		tag: m.channelId,
 	}

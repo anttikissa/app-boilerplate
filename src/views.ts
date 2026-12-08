@@ -1,8 +1,9 @@
 // The web client's screens: login, the channel list, a channel's timeline and composer, and the update pill.
 // Settings live in settings.ts.
-import { type Message, nameOf, systemText } from '../shared/chat'
+import { type Attachment, type Message, nameOf, systemText } from '../shared/chat'
 import { channelNameProblem, messageProblem, passwordProblem, usernameProblem } from '../shared/rules'
 import { api } from './api'
+import { upload } from './attach'
 import { copy } from './copy'
 import { deep, getOwner, snapshot } from 'solid-js'
 import { bind, dialog, h, list, scope, toast, typeToFocus } from './dom'
@@ -552,9 +553,10 @@ function messageView(id: string) {
 	const editedEl = h('span', { class: 'edited', hidden: true }, copy.edited)
 	const bodyEl = h('p', { class: 'text' })
 	const editSlot = h('div', { class: 'edit-slot', hidden: true })
+	const filesEl = h('div', { class: 'files', hidden: true })
 	const reactionsEl = h('div', { class: 'reactions', hidden: true })
 
-	el.append(replySlot, h('header', {}, nick, timeEl, editedEl), bodyEl, editSlot, reactionsEl)
+	el.append(replySlot, h('header', {}, nick, timeEl, editedEl), bodyEl, editSlot, filesEl, reactionsEl)
 
 	bind(
 		() => state.highlight === id,
@@ -620,6 +622,14 @@ function messageView(id: string) {
 		(t) => (bodyEl.textContent = t),
 	)
 	bind(
+		() => state.messages[id]?.files.map((f) => f.file).join() ?? '',
+		() => {
+			const files = state.messages[id]?.files ?? []
+			filesEl.hidden = !files.length
+			filesEl.replaceChildren(...files.map(fileView))
+		},
+	)
+	bind(
 		() => state.editing === id,
 		(editing) => {
 			bodyEl.hidden = editing
@@ -640,6 +650,31 @@ function messageView(id: string) {
 
 	return el
 }
+
+const sizeText = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} kB` : `${(n / 1e6).toFixed(1)} MB`)
+
+// An image at its own aspect ratio, so the timeline never shifts while it loads; any other file as a download link.
+function fileView(f: Attachment) {
+	const href = `/files/${f.file}`
+	if (f.w && f.h)
+		return h(
+			'a',
+			{ class: 'file-image', href, target: '_blank', rel: 'noopener' },
+			h('img', { src: href, alt: f.name, width: f.w, height: f.h, loading: 'lazy' }),
+		)
+	return h(
+		'a',
+		{ class: 'file', href, download: f.name },
+		menuIcon(fileIconPaths),
+		h('span', { class: 'file-name' }, f.name),
+		h('span', { class: 'file-size' }, sizeText(f.size)),
+	)
+}
+
+const fileIconPaths = ['M9 2.5H4.75a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h6.5a1 1 0 0 0 1-1V5.75L9 2.5Z', 'M9 2.5v3.25h3.25']
+const attachIconPaths = [
+	'M13 7.5 8.1 12.4a3 3 0 0 1-4.25-4.25l5.3-5.3a2 2 0 0 1 2.83 2.83L6.7 10.95a1 1 0 0 1-1.41-1.41L10 4.8',
+]
 
 function confirmDeleteMessage(m: Message) {
 	const cancel = h('button', { type: 'button', onclick: () => d.close() }, copy.cancel)
@@ -797,19 +832,83 @@ function composerView(channelId: string) {
 			replying.append(copy.replyingTo(name), ' ', cancel)
 		},
 	)
+	// Files upload as soon as they are picked; Send waits for the ones still on the way.
+	let pending: { name: string; done: Promise<Attachment | null> }[] = []
+	const chips = h('div', { class: 'pending-files', hidden: true })
+	const showPending = () => {
+		chips.hidden = !pending.length
+		chips.replaceChildren(
+			...pending.map((p) =>
+				h(
+					'span',
+					{ class: 'pending-file' },
+					p.name,
+					h(
+						'button',
+						{
+							type: 'button',
+							class: 'quiet',
+							'aria-label': copy.removeFile(p.name),
+							onclick: () => {
+								pending = pending.filter((x) => x !== p)
+								showPending()
+							},
+						},
+						'×',
+					),
+				),
+			),
+		)
+	}
+	const addFiles = (files: Iterable<File>) => {
+		for (const file of files) {
+			const p = {
+				name: file.name || 'file',
+				done: upload(file).catch((e) => {
+					error.textContent = (e as Error).message
+					pending = pending.filter((x) => x !== p)
+					showPending()
+					return null
+				}),
+			}
+			pending.push(p)
+		}
+		showPending()
+		input.focus({ preventScroll: true })
+	}
+	const picker = h('input', { type: 'file', multiple: true, hidden: true })
+	picker.addEventListener('change', () => {
+		addFiles(picker.files ?? [])
+		picker.value = ''
+	})
+	input.addEventListener('paste', (e) => {
+		const files = e.clipboardData?.files
+		if (!files?.length) return
+		e.preventDefault()
+		addFiles(files)
+	})
 	const submit = async () => {
 		const text = input.value
 		const problem = messageProblem(text)
-		if (problem) return (error.textContent = problem)
+		if (problem && !(pending.length && !text.trim())) return (error.textContent = problem)
 		error.textContent = ''
 		const replyTo = state.replyTo && state.messages[state.replyTo]?.channelId === channelId ? state.replyTo : null
+		const sending = pending
+		pending = []
+		showPending()
 		input.value = ''
 		setState((s) => void (s.replyTo = null))
 		try {
-			await send(channelId, text, replyTo)
+			button.disabled = true
+			if (sending.length) button.textContent = copy.uploading
+			const files = (await Promise.all(sending.map((p) => p.done))).filter((f) => f !== null)
+			if (text.trim() || files.length) await send(channelId, text, files, replyTo)
 		} catch (e) {
 			input.value ||= text
 			error.textContent = (e as Error).message
+		} finally {
+			button.disabled = false
+			button.textContent = copy.send
 		}
 	}
 	input.addEventListener('keydown', (e) => {
@@ -819,7 +918,26 @@ function composerView(channelId: string) {
 		}
 	})
 	const button = h('button', { type: 'button', class: 'primary', onclick: submit }, copy.send)
-	return h('div', { class: 'composer' }, replying, h('div', { class: 'composer-row' }, input, button), error)
+	const attach = h(
+		'button',
+		{ type: 'button', class: 'attach', 'aria-label': copy.attach, title: copy.attach, onclick: () => picker.click() },
+		menuIcon(attachIconPaths),
+	)
+	const composer = h(
+		'div',
+		{ class: 'composer' },
+		replying,
+		chips,
+		h('div', { class: 'composer-row' }, attach, picker, input, button),
+		error,
+	)
+	composer.addEventListener('dragover', (e) => e.preventDefault())
+	composer.addEventListener('drop', (e) => {
+		if (!e.dataTransfer?.files.length) return
+		e.preventDefault()
+		addFiles(e.dataTransfer.files)
+	})
+	return composer
 }
 
 // ( Update app | What's new? | X ) when the server runs a newer version than this page.

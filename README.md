@@ -2,7 +2,7 @@
 
 A starting point for apps with a Bun + SQLite server, a web client, a native iOS client, external agent guides (`/llms.txt` and `/api.md`), and shared coding guidance (`AGENTS.md`, `DECISIONS.md`, `STYLE.md`, `design/`).
 
-The repository ships with **Hello**, a real-time chat app like Slack that is public and free for anyone to join. Hello covers signup, sign-in, public channels, membership, inline replies, edits and deletes, emoji reactions, live SSE updates with catch-up, device sessions, push notification hooks, and external agent pairing.
+The repository ships with **Hello**, a real-time chat app like Slack that is public and free for anyone to join. Hello covers signup, sign-in, public channels, membership, inline replies, edits and deletes, emoji reactions, image and file attachments, live SSE updates with catch-up, device sessions, push notification hooks, and external agent pairing.
 
 ## Public crawlability vs. private apps
 

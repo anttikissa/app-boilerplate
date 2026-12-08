@@ -253,6 +253,7 @@ public struct ChannelTimelineView: View {
                                     isHighlighted: highlightedMessageId == message.id,
                                     isReadOnly: !channel.joined,
                                     isOwnMessage: message.author.id == store.currentUser?.id,
+                                    fileBase: store.baseURL,
                                     onReply: {
                                         store.replyingTo = message
                                     },
@@ -347,9 +348,17 @@ public struct ChannelTimelineView: View {
                         editingMessage = lastOwn
                         return true
                     },
-                    onSend: { text in
+                    onUpload: { data, name in
                         do {
-                            try await store.sendMessage(text: text)
+                            return try await store.uploadFile(data: data, name: name)
+                        } catch {
+                            actionError = error.localizedDescription
+                            return nil
+                        }
+                    },
+                    onSend: { text, files in
+                        do {
+                            try await store.sendMessage(text: text, files: files)
                             return true
                         } catch {
                             actionError = error.localizedDescription

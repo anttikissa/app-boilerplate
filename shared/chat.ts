@@ -15,6 +15,13 @@ export function systemText(kind: MessageKind, text: string) {
 	return `renamed the channel to #${text}`
 }
 
+// A file attached to a message, at /files/<file>. Images have their size in pixels.
+export type Attachment = { file: string; name: string; size: number; w?: number; h?: number }
+
+// The text a message stands for where only text fits (a reply quote, a push): its text, else its file names.
+export const summaryOf = (m: { text: string; files: Attachment[] }) =>
+	m.text || m.files.map((f) => `📎 ${f.name}`).join(' ')
+
 export type Channel = {
 	id: string
 	name: string
@@ -29,6 +36,7 @@ export type Message = {
 	author: User
 	kind: MessageKind | null
 	text: string
+	files: Attachment[]
 	createdAt: string
 	editedAt: string | null
 	deletedAt: string | null

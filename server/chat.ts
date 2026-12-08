@@ -1,5 +1,6 @@
 // The example app: channels, membership, messages, replies and reactions. Every write adds to the change log.
-import type { Channel, Message, MessageKind } from '../shared/chat'
+import { type Attachment, type Channel, type Message, type MessageKind, summaryOf } from '../shared/chat'
+import { parse, stringify } from '../shared/ason'
 import { tid } from '../shared/tid'
 import { iso } from './auth'
 import { db } from './db'
@@ -110,6 +111,7 @@ type MessageRow = {
 	display_name: string | null
 	kind: MessageKind | null
 	text: string
+	files: string | null
 	created_at: number
 	edited_at: number | null
 	deleted_at: number | null
@@ -120,7 +122,7 @@ type MessageRow = {
 	reply_text: string | null
 }
 
-const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, m.kind, m.text, m.created_at,
+const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, m.kind, m.text, m.files, m.created_at,
 	m.edited_at, m.deleted_at, r.id AS reply_id, r.user_id AS reply_user_id, ru.username AS reply_username,
 	ru.display_name AS reply_display_name,
 	coalesce(m.reply_excerpt, r.text) AS reply_text
@@ -140,6 +142,7 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 		author: { id: m.user_id, username: m.username, displayName: m.display_name },
 		kind: m.kind,
 		text: m.deleted_at ? '' : m.text,
+		files: m.deleted_at || !m.files ? [] : (parse(m.files) as Attachment[]),
 		createdAt: iso(m.created_at),
 		editedAt: m.edited_at ? iso(m.edited_at) : null,
 		deletedAt: m.deleted_at ? iso(m.deleted_at) : null,
@@ -178,7 +181,14 @@ export function history(channelId: string, viewer: string, before: string | null
 }
 
 // Posts a message once per (author, nonce): a retry with the same nonce returns the first message.
-export function post(channelId: string, viewer: string, text: string, replyTo: string | null, nonce: string) {
+export function post(
+	channelId: string,
+	viewer: string,
+	text: string,
+	files: Attachment[],
+	replyTo: string | null,
+	nonce: string,
+) {
 	const existing = db
 		.query<{ id: string }, [string, string]>('SELECT id FROM messages WHERE user_id = ? AND nonce = ?')
 		.get(viewer, nonce)
@@ -187,21 +197,34 @@ export function post(channelId: string, viewer: string, text: string, replyTo: s
 	let replyExcerpt: string | null = null
 	if (replyTo) {
 		const original = db
-			.query<{ channel_id: string; kind: string | null; text: string; deleted_at: number | null }, [string]>(
-				'SELECT channel_id, kind, text, deleted_at FROM messages WHERE id = ?',
-			)
+			.query<
+				{ channel_id: string; kind: string | null; text: string; files: string | null; deleted_at: number | null },
+				[string]
+			>('SELECT channel_id, kind, text, files, deleted_at FROM messages WHERE id = ?')
 			.get(replyTo)
 		if (original?.channel_id !== channelId)
 			fail(422, 'invalid', 'replyTo must be the id of a message in the same channel.', { field: 'replyTo' })
 		if (original.kind) fail(409, 'system_message', 'System messages cannot be replied to.')
 		if (original.deleted_at) fail(409, 'deleted', 'Deleted messages cannot be replied to.')
-		replyExcerpt = excerpt(original.text)
+		replyExcerpt = excerpt(
+			summaryOf({ text: original.text, files: original.files ? (parse(original.files) as Attachment[]) : [] }),
+		)
 	}
 	const id = tid('m')
 	db.transaction(() => {
 		db.query(
-			'INSERT INTO messages (id, channel_id, user_id, text, reply_to, reply_excerpt, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-		).run(id, channelId, viewer, text, replyTo, replyExcerpt, nonce, Date.now())
+			'INSERT INTO messages (id, channel_id, user_id, text, files, reply_to, reply_excerpt, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+		).run(
+			id,
+			channelId,
+			viewer,
+			text,
+			files.length ? stringify(files, 'short') : null,
+			replyTo,
+			replyExcerpt,
+			nonce,
+			Date.now(),
+		)
 		record('message', id, channelId)
 	})()
 	return { message: message(id, viewer), created: true }
@@ -228,7 +251,10 @@ export function deleteMessage(messageId: string, viewer: string) {
 	if (m.kind) fail(409, 'system_message', 'System messages cannot be deleted.')
 	if (m.deletedAt) return m
 	db.transaction(() => {
-		db.query("UPDATE messages SET text = '', edited_at = NULL, deleted_at = ? WHERE id = ?").run(Date.now(), messageId)
+		db.query("UPDATE messages SET text = '', files = NULL, edited_at = NULL, deleted_at = ? WHERE id = ?").run(
+			Date.now(),
+			messageId,
+		)
 		db.query('DELETE FROM reactions WHERE message_id = ?').run(messageId)
 		record('message', messageId, m.channelId)
 	})()

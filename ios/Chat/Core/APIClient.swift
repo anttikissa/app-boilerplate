@@ -118,7 +118,8 @@ public protocol ChatAPI: Sendable {
     func joinChannel(baseURL: URL, token: String, id: String) async throws -> Channel
     func leaveChannel(baseURL: URL, token: String, id: String) async throws -> Channel
     func getMessages(baseURL: URL, token: String, channelId: String, before: String?, limit: Int) async throws -> HistoryResponse
-    func postMessage(baseURL: URL, token: String, channelId: String, text: String, replyTo: String?, nonce: String) async throws -> Message
+    func uploadFile(baseURL: URL, token: String, data: Data, name: String) async throws -> Attachment
+    func postMessage(baseURL: URL, token: String, channelId: String, text: String, files: [Attachment], replyTo: String?, nonce: String) async throws -> Message
     func editMessage(baseURL: URL, token: String, messageId: String, text: String) async throws -> Message
     func deleteMessage(baseURL: URL, token: String, messageId: String) async throws -> Message
     func putReaction(baseURL: URL, token: String, messageId: String, emoji: String) async throws -> Message
@@ -287,11 +288,30 @@ public final class LiveChatAPI: ChatAPI {
         )
     }
 
+    public func uploadFile(baseURL: URL, token: String, data: Data, name: String) async throws -> Attachment {
+        let response = try await perform(
+            baseURL: baseURL,
+            method: "POST",
+            path: "/api/files",
+            queryItems: [URLQueryItem(name: "name", value: name)],
+            token: token,
+            bodyData: data,
+            contentType: "application/octet-stream",
+            retrySafe: false
+        )
+        do {
+            return try ASON.decode(Attachment.self, from: response)
+        } catch {
+            throw APIError.decoding(error.localizedDescription)
+        }
+    }
+
     public func postMessage(
         baseURL: URL,
         token: String,
         channelId: String,
         text: String,
+        files: [Attachment],
         replyTo: String?,
         nonce: String
     ) async throws -> Message {
@@ -302,7 +322,7 @@ public final class LiveChatAPI: ChatAPI {
             method: "POST",
             path: "/api/channels/\(encoded)/messages",
             token: token,
-            body: PostMessageRequest(text: text, replyTo: replyTo, nonce: nonce),
+            body: PostMessageRequest(text: text, files: files, replyTo: replyTo, nonce: nonce),
             retrySafe: true
         )
     }
@@ -556,6 +576,7 @@ public final class LiveChatAPI: ChatAPI {
         queryItems: [URLQueryItem],
         token: String?,
         bodyData: Data?,
+        contentType: String = "application/ason",
         retrySafe: Bool
     ) async throws -> Data {
         guard let url = buildURL(baseURL: baseURL, path: path, queryItems: queryItems) else {
@@ -574,7 +595,7 @@ public final class LiveChatAPI: ChatAPI {
                 req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             }
             if let bodyData {
-                req.setValue("application/ason", forHTTPHeaderField: "Content-Type")
+                req.setValue(contentType, forHTTPHeaderField: "Content-Type")
                 req.httpBody = bodyData
             }
 

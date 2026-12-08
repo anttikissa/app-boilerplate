@@ -8,6 +8,8 @@ public struct MessageRowView: View {
     let isHighlighted: Bool
     var isReadOnly: Bool = false
     var isOwnMessage: Bool = false
+    /// The server origin that serves /files/<file>.
+    var fileBase: URL? = nil
     let onReply: () -> Void
     var onEdit: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
@@ -69,11 +71,18 @@ public struct MessageRowView: View {
                     .foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(message.text)
-                    .font(.body)
-                    .foregroundStyle(Theme.primaryText)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !message.text.isEmpty {
+                    Text(message.text)
+                        .font(.body)
+                        .foregroundStyle(Theme.primaryText)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let fileBase {
+                    ForEach(message.files, id: \.file) { file in
+                        fileView(file, url: fileBase.appendingPathComponent("files/\(file.file)"))
+                    }
+                }
             }
 
             if !message.isDeleted && !message.reactions.isEmpty {
@@ -139,6 +148,41 @@ public struct MessageRowView: View {
                         onToggleReaction(emoji)
                     }
                 }
+            }
+        }
+    }
+
+    /// An image keeps its aspect ratio while loading, so rows never jump; other files open in the browser.
+    @ViewBuilder
+    private func fileView(_ file: Attachment, url: URL) -> some View {
+        if let w = file.w, let h = file.h {
+            Link(destination: url) {
+                AsyncImage(url: url) { image in
+                    image.resizable()
+                } placeholder: {
+                    Theme.surfaceBackground
+                }
+                .aspectRatio(CGFloat(w) / CGFloat(max(h, 1)), contentMode: .fit)
+                .frame(maxWidth: min(260, CGFloat(w)), maxHeight: 260, alignment: .leading)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius))
+            }
+            .accessibilityLabel(file.name)
+        } else {
+            Link(destination: url) {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc")
+                    Text(file.name)
+                        .lineLimit(1)
+                        .foregroundStyle(Theme.primaryText)
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file))
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(Theme.surfaceBackground)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius))
             }
         }
     }

@@ -1,12 +1,12 @@
 // A channel's history, newest page first, and posting to it.
 import * as chat from '../../../chat'
-import { body, fail, pub } from '../../../http'
+import { attachment } from '../../../files'
+import { body, fail, privateText, pub } from '../../../http'
 import { log } from '../../../log'
 import * as push from '../../../push'
 import { ok, route, rule } from '../../../route'
 import { v } from '../../../validate'
-import { nonceProblem } from '../../../../shared/rules'
-import { MessageText } from '../../messages/[id]'
+import { messageProblem, nonceProblem } from '../../../../shared/rules'
 
 export const GET = route('user', (c) => {
 	const q = c.url.searchParams
@@ -17,14 +17,24 @@ export const GET = route('user', (c) => {
 })
 
 const NewMessage = body({
-	text: MessageText,
+	text: privateText(v.string('text must be a string.').default('')),
+	files: pub(
+		v
+			.array(v.object({ file: v.string('file must be a string.'), name: v.string('name must be a string.') }))
+			.max(10, 'Attach at most 10 files.')
+			.default([]),
+	),
 	nonce: pub(rule(nonceProblem)),
 	replyTo: pub(v.string('replyTo must be a message id.').optional()),
 })
 
 export const POST = route('user', NewMessage, (c) => {
-	const { text, nonce, replyTo } = c.body
-	const { message: m, created } = chat.post(c.params.id, c.auth.user.id, text, replyTo ?? null, nonce)
+	const { text, files, nonce, replyTo } = c.body
+	// A message needs text or a file.
+	const problem = messageProblem(text)
+	if (problem && (!files.length || text.trim())) fail(422, 'invalid', problem, { field: 'text' })
+	const attached = files.map((f) => attachment(f.file, f.name))
+	const { message: m, created } = chat.post(c.params.id, c.auth.user.id, text, attached, replyTo ?? null, nonce)
 	if (created) push.notify(m).catch((e) => log(`push ${m.id} failed: ${e.message}`))
 	return ok(m, created ? 201 : 200)
 })

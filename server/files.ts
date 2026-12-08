@@ -1,0 +1,89 @@
+// Files people attach to messages. Each is saved once as config.files/<secret id>.<ext>; its unguessable
+// name is the only key, so any client can show it with a plain URL, as in Ping.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import type { Attachment } from '../shared/chat'
+import { secretId } from '../shared/tid'
+import { config } from './config'
+import { fail } from './http'
+
+export const maxFileBytes = 10_000_000
+const fileName = /^[0-9a-z]{16}\.[0-9a-z]{1,8}$/
+
+// The size and extension of a PNG, GIF, JPEG or WebP image, or null for any other file.
+export function imageInfo(b: Uint8Array): { w: number; h: number; ext: string } | null {
+	const d = new DataView(b.buffer, b.byteOffset, b.byteLength)
+	const ascii = (at: number, n: number) => String.fromCharCode(...b.subarray(at, at + n))
+	if (b.length < 30) return null
+	if (ascii(1, 3) === 'PNG') return { w: d.getUint32(16), h: d.getUint32(20), ext: 'png' }
+	if (ascii(0, 3) === 'GIF') return { w: d.getUint16(6, true), h: d.getUint16(8, true), ext: 'gif' }
+	if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') {
+		const chunk = ascii(12, 4)
+		const u24 = (at: number) => b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16)
+		if (chunk === 'VP8 ') return { w: d.getUint16(26, true) & 0x3fff, h: d.getUint16(28, true) & 0x3fff, ext: 'webp' }
+		if (chunk === 'VP8L') {
+			const n = d.getUint32(21, true)
+			return { w: (n & 0x3fff) + 1, h: ((n >> 14) & 0x3fff) + 1, ext: 'webp' }
+		}
+		if (chunk === 'VP8X') return { w: u24(24) + 1, h: u24(27) + 1, ext: 'webp' }
+		return null
+	}
+	if (b[0] !== 0xff || b[1] !== 0xd8) return null
+	// A JPEG: walk the segments to the frame header (SOF0 to SOF15 but DHT, JPG and DAC).
+	for (let i = 2; i + 9 < b.length; i += 2 + d.getUint16(i + 2)) {
+		if (b[i] !== 0xff) return null
+		const marker = b[i + 1]!
+		if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
+			return { w: d.getUint16(i + 7), h: d.getUint16(i + 5), ext: 'jpg' }
+	}
+	return null
+}
+
+function describe(file: string, name: string, data: Uint8Array): Attachment {
+	const image = imageInfo(data)
+	return { file, name, size: data.length, ...(image && { w: image.w, h: image.h }) }
+}
+
+// Saves an upload; an image gets the extension of its real type, any other file the one in its name.
+export function saveFile(data: Uint8Array, name: string): Attachment {
+	if (!data.length) fail(422, 'invalid', 'The file is empty.')
+	if (data.length > maxFileBytes) fail(413, 'too_large', 'Files are at most 10 MB.')
+	const ext = imageInfo(data)?.ext ?? /\.([0-9a-z]{1,8})$/i.exec(name)?.[1]!.toLowerCase() ?? 'bin'
+	const file = `${secretId(16)}.${ext}`
+	mkdirSync(config.files, { recursive: true })
+	writeFileSync(`${config.files}/${file}`, data)
+	return describe(file, name.trim().slice(0, 200) || file, data)
+}
+
+// An attachment the client names by its saved file, rebuilt from the bytes so a client cannot fake its size.
+export function attachment(file: string, name: string): Attachment {
+	let data: Uint8Array | null = null
+	if (fileName.test(file))
+		try {
+			data = readFileSync(`${config.files}/${file}`)
+		} catch {}
+	if (!data) fail(422, 'invalid', 'Upload each file first with POST /api/files.', { field: 'files' })
+	return describe(file, name.trim().slice(0, 200) || file, data)
+}
+
+// Inline types; every other file downloads, so an uploaded HTML or SVG file never runs on this site.
+const inline: Record<string, string> = {
+	png: 'image/png',
+	gif: 'image/gif',
+	jpg: 'image/jpeg',
+	webp: 'image/webp',
+	pdf: 'application/pdf',
+}
+
+export async function serveFile(path: string) {
+	const name = path.slice('/files/'.length)
+	const file = Bun.file(`${config.files}/${name}`)
+	if (!fileName.test(name) || !(await file.exists())) return new Response('Not found', { status: 404 })
+	const type = inline[name.split('.')[1]!]
+	const headers: Record<string, string> = {
+		'content-type': type ?? 'application/octet-stream',
+		'cache-control': 'public, max-age=31536000, immutable',
+		'x-content-type-options': 'nosniff',
+	}
+	if (!type) Object.assign(headers, { 'content-disposition': 'attachment', 'content-security-policy': 'sandbox' })
+	return new Response(file, { headers })
+}

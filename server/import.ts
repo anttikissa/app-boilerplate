@@ -12,17 +12,20 @@
 //   09:12 mikko: Huomenta!                a message; HH:MM:SS also works
 //     second line of the same message     indented lines continue the message above
 //     + 👍 sanna anna 😂 mikko             reactions to the message above: an emoji, then who reacted
+//     📎 menu.pdf                         attaches files/menu.pdf from the history directory; a
+//                                         message with files may leave its text empty ("09:12 mikko:")
 //   09:13 sanna > mikko 09:12: joo        a reply to mikko's message at 09:12 in this channel
 //   09:14 anna (edited 09:20): text       edited at 09:20 the same day
 //   09:15 anna (deleted)                  a deleted message
 //
 // Blank lines are skipped. Messages in the same minute get ascending random seconds.
-import { parse } from '../shared/ason'
+import { parse, stringify } from '../shared/ason'
 import { tidAt } from '../shared/tid'
 import { emojiProblem } from '../shared/rules'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { db } from './db'
+import { saveFile } from './files'
 
 type Event = {
 	where: string
@@ -35,6 +38,7 @@ type Event = {
 	edited?: number
 	deleted?: boolean
 	reactions: { emoji: string; user: string }[]
+	files: string[]
 }
 
 // Milliseconds since the epoch for a wall-clock time in Helsinki.
@@ -70,6 +74,7 @@ function parseChannel(dir: string, files: string[], problems: string[]) {
 				const last = events.at(-1)
 				if (!last || last.kind !== 'message') return bad('an indented line must follow a message')
 				const body = line.trim()
+				if (body.startsWith('📎 ')) return void last.files.push(body.slice(3).trim())
 				if (!body.startsWith('+ ')) return void (last.text += '\n' + line.replace(/^ {1,2}/, ''))
 				let emoji = ''
 				for (const token of body.slice(2).trim().split(/\s+/)) {
@@ -91,6 +96,7 @@ function parseChannel(dir: string, files: string[], problems: string[]) {
 				kind: 'message',
 				text: '',
 				reactions: [],
+				files: [],
 			}
 			const system = /^ (created|joined|left)$|^ renamed ([\w-]{1,40})$/.exec(rest)
 			if (system) {
@@ -98,10 +104,9 @@ function parseChannel(dir: string, files: string[], problems: string[]) {
 				event.text = system[2] ?? ''
 				return void events.push(event)
 			}
-			const msg = /^(?: > (\w+) (\d\d):(\d\d))?(?: \((?:edited (\d\d):(\d\d)|(deleted))\))?(?:: (.*))?$/.exec(rest)
+			const msg = /^(?: > (\w+) (\d\d):(\d\d))?(?: \((?:edited (\d\d):(\d\d)|(deleted))\))?(?:: ?(.*))?$/.exec(rest)
 			if (!msg) return bad('expected ": text", " > user HH:MM: text", "(edited HH:MM)" or "(deleted)"')
 			const [, replyUser, rh, rm, eh, em, deleted, text] = msg
-			if (!deleted && !text?.trim()) return bad('a message needs text')
 			if (replyUser) event.reply = { user: replyUser, minute: helsinki(date, +rh, +rm, 0) }
 			if (eh) {
 				event.edited = helsinki(date, +eh, +em, 0)
@@ -159,6 +164,9 @@ export function importHistory(dir: string) {
 			} else if (!members.has(e.user)) return bad(`${e.user} must join before this`)
 			if (e.kind === 'left') members.delete(e.user)
 			if (e.kind === 'renamed') name = e.text
+			if (e.kind === 'message' && !e.deleted && !e.text.trim() && !e.files.length)
+				return bad('a message needs text or a file')
+			for (const f of e.files) if (!existsSync(join(dir, 'files', f))) bad(`files/${f} does not exist`)
 			let replyTo: string | null = null
 			let excerpt: string | null = null
 			if (e.reply) {
@@ -169,7 +177,8 @@ export function importHistory(dir: string) {
 				if (!target) return bad(`no message from ${user} at that minute to reply to`)
 				if (target.deleted) return bad('a deleted message cannot be replied to')
 				replyTo = target.id
-				excerpt = target.text.length > 100 ? target.text.slice(0, 99).trimEnd() + '…' : target.text
+				const summary = target.text || target.files.map((f) => `📎 ${basename(f)}`).join(' ')
+				excerpt = summary.length > 100 ? summary.slice(0, 99).trimEnd() + '…' : summary
 			}
 			for (const r of e.reactions) {
 				if (!known.has(r.user)) bad(`${r.user} is not in users.ason`)
@@ -204,8 +213,8 @@ export function importHistory(dir: string) {
 		const channel = db.query('INSERT INTO channels (id, name, created_at) VALUES (?, ?, ?)')
 		const member = db.query('INSERT INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)')
 		const message = db.query(
-			`INSERT INTO messages (id, channel_id, user_id, kind, text, reply_to, reply_excerpt, nonce, created_at, edited_at, deleted_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO messages (id, channel_id, user_id, kind, text, files, reply_to, reply_excerpt, nonce, created_at, edited_at, deleted_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		)
 		const reaction = db.query('INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)')
 		for (const c of channels) {
@@ -219,6 +228,12 @@ export function importHistory(dir: string) {
 					userIds.get(m.user)!,
 					m.kind === 'message' ? null : m.kind,
 					m.deleted ? '' : m.text,
+					m.deleted || !m.files.length
+						? null
+						: stringify(
+								m.files.map((f) => saveFile(readFileSync(join(dir, 'files', f)), basename(f))),
+								'short',
+							),
 					m.replyTo,
 					m.excerpt,
 					m.id,

@@ -1,7 +1,7 @@
 // Settings for the selected environment (dev, or prod with --prod) and its secrets from .env.dev or
 // .env.prod. Secrets never enter process.env.
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { parseEnv } from 'node:util'
 
 function flag(name: string, fallback: string) {
@@ -52,6 +52,8 @@ export const config = {
 	hostname: flag('hostname', '127.0.0.1'),
 	data,
 	db: test ? flag('smoke-copy', ':memory:') : `${data}/app.sqlite`,
+	// Attached files, named by their secret ids.
+	files: test ? `${tmpdir()}/app-boilerplate-test-files` : `${data}/files`,
 	logs: test ? '' : prod ? '/var/log/app-boilerplate' : `${data}/logs`,
 	// The origin people and agents use; push messages, canonical links, and sitemaps name it.
 	origin: flag('origin', prod ? 'https://app.example.com' : 'http://localhost:6810'),

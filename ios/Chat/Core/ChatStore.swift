@@ -488,12 +488,17 @@ public final class ChatStore {
         persistCache()
     }
 
-    public func sendMessage(text: String) async throws {
+    public func uploadFile(data: Data, name: String) async throws -> Attachment {
+        guard let baseURL, let token else { throw APIError.network("Sign in first.") }
+        return try await api.uploadFile(baseURL: baseURL, token: token, data: data, name: name)
+    }
+
+    public func sendMessage(text: String, files: [Attachment] = []) async throws {
         guard let baseURL, let token, let channelId = selectedChannelId else {
             throw APIError.network("Select a channel first.")
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty || !files.isEmpty else { return }
 
         isSending = true
         defer { isSending = false }
@@ -505,6 +510,7 @@ public final class ChatStore {
             token: token,
             channelId: channelId,
             text: trimmed,
+            files: files,
             replyTo: replyId,
             nonce: nonce
         )

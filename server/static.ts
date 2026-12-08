@@ -1,5 +1,6 @@
 // Serves the web client build, robots.txt, sitemap.xml, public HTML/Markdown fallbacks, agent guides, and 404s.
 import { config } from './config'
+import { serveFile } from './files'
 import { infoPage, privatePage, publicPage, publicUrls } from './public'
 
 const root = config.dist
@@ -95,6 +96,7 @@ function sitemapXml() {
 }
 
 export async function serveStatic(req: Request, path: string) {
+	if (path.startsWith('/files/')) return serveFile(path)
 	if (path === '/robots.txt') return robotsTxt()
 	if (path === '/sitemap.xml') return config.crawlable ? sitemapXml() : notFound(req, path)
 	if (path === '/') {

@@ -1,7 +1,7 @@
 // The web client's state: one Solid store keyed by id, the actions that change it and the live sync that
 // keeps it current. Views only read it and call actions.
 import { createStore, reconcile } from 'solid-js'
-import type { Change, Channel, Message, Session, User } from '../shared/chat'
+import type { Attachment, Change, Channel, Message, Session, User } from '../shared/chat'
 import { tid } from '../shared/tid'
 import { api } from './api'
 
@@ -261,11 +261,11 @@ export async function leave(id: string) {
 // --- Messages ---
 
 // Sends a message. A retry after a lost answer reuses the nonce, so the server keeps one copy.
-export async function send(channelId: string, text: string, replyTo: string | null) {
+export async function send(channelId: string, text: string, files: Attachment[], replyTo: string | null) {
 	const nonce = tid('n', 4)
 	for (let attempt = 0; ; attempt++) {
 		try {
-			const m = await api<Message>('POST', `/api/channels/${channelId}/messages`, { text, replyTo, nonce })
+			const m = await api<Message>('POST', `/api/channels/${channelId}/messages`, { text, files, replyTo, nonce })
 			setState((s) => applyDraft(s, { seq: 0, type: 'message', message: m }))
 			return
 		} catch (e) {

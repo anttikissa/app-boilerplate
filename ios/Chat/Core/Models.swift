@@ -58,6 +58,25 @@ public struct Reaction: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// An uploaded file on a message; images carry their pixel size. Served at /files/<file>.
+public struct Attachment: Codable, Equatable, Hashable, Sendable {
+    public let file: String
+    public let name: String
+    public let size: Int
+    public let w: Int?
+    public let h: Int?
+
+    public var isImage: Bool { w != nil && h != nil }
+
+    public init(file: String, name: String, size: Int, w: Int? = nil, h: Int? = nil) {
+        self.file = file
+        self.name = name
+        self.size = size
+        self.w = w
+        self.h = h
+    }
+}
+
 public struct Message: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let channelId: String
@@ -65,6 +84,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     /// created, joined, left or renamed for a system message; nil for a normal message.
     public let kind: String?
     public let text: String
+    public let files: [Attachment]
     public let createdAt: String
     public let editedAt: String?
     public let deletedAt: String?
@@ -91,6 +111,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         author: User,
         kind: String? = nil,
         text: String,
+        files: [Attachment] = [],
         createdAt: String,
         editedAt: String? = nil,
         deletedAt: String? = nil,
@@ -102,6 +123,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         self.author = author
         self.kind = kind
         self.text = text
+        self.files = files
         self.createdAt = createdAt
         self.editedAt = editedAt
         self.deletedAt = deletedAt
@@ -110,7 +132,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, channelId, author, kind, text, createdAt, editedAt, deletedAt, replyTo, reactions
+        case id, channelId, author, kind, text, files, createdAt, editedAt, deletedAt, replyTo, reactions
     }
 
     public init(from decoder: Decoder) throws {
@@ -120,6 +142,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         author = try c.decode(User.self, forKey: .author)
         kind = try c.decodeIfPresent(String.self, forKey: .kind)
         text = try c.decode(String.self, forKey: .text)
+        files = try c.decodeIfPresent([Attachment].self, forKey: .files) ?? []
         createdAt = try c.decode(String.self, forKey: .createdAt)
         editedAt = try c.decodeIfPresent(String.self, forKey: .editedAt)
         deletedAt = try c.decodeIfPresent(String.self, forKey: .deletedAt)
@@ -280,6 +303,7 @@ public struct EditMessageRequest: Codable, Sendable {
 
 public struct PostMessageRequest: Codable, Sendable {
     public let text: String
+    public let files: [Attachment]
     public let replyTo: String?
     public let nonce: String
 }
