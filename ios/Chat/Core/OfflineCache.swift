@@ -40,7 +40,7 @@ public protocol OfflineCaching: Sendable {
 }
 
 public final class OfflineCache: OfflineCaching {
-    public static let defaultServerURL = "http://127.0.0.1:6810"
+    public static let defaultServerURL = "http://127.0.0.1:4040"
     private let fileURL: URL
 
     public init(fileURL: URL? = nil) {

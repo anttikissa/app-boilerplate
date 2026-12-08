@@ -10,7 +10,7 @@ This spec describes how users create an account and sign in across the web and i
 - **Sign in and create account:** Both clients provide a clean switch between signing in to an existing account and creating a new one.
 - **Recognizable device labels:** When signing in or creating an account, each client sends a human-readable `label` (for example, `iOS App 0.1 on iPhone 17` or `Safari on macOS`) so the session is recognizable in Settings.
 - **Token storage:** The web client uses an `HttpOnly` session cookie. The iOS client stores its bearer token in the iOS Keychain and sends it in the `Authorization: Bearer <token>` header.
-- **Local server setting (iOS):** The sign-in screen includes a collapsible server address field defaulting to `http://127.0.0.1:6810` for local simulator testing.
+- **Local server setting (iOS):** The sign-in screen includes a collapsible server address field defaulting to `http://127.0.0.1:4040` for local simulator testing.
 
 ## Form validation
 

@@ -33,7 +33,7 @@ Start the dev server and live web client build:
 ./dev
 ```
 
-The web app and HTTP API listen at `http://localhost:6810`.
+The web app and HTTP API listen at `http://localhost:4040`.
 
 Useful local CLI commands for builders (pass `--data <dir>` for an isolated checkout or test database):
 
@@ -54,10 +54,10 @@ The native iOS client lives in `ios/Chat.xcodeproj` with two shared schemes:
 
 ### Run in Xcode
 
-1. Start the local server with `./dev` (listening on `http://127.0.0.1:6810`).
+1. Start the local server with `./dev` (listening on `http://127.0.0.1:4040`).
 2. Open `ios/Chat.xcodeproj` in Xcode.
 3. Select the `Chat` scheme and an installed iPhone simulator (for example, `iPhone 17`).
-4. Run the app. The default server address is `http://127.0.0.1:6810` and can be changed under **Server address** on the sign-in screen or in **Settings**.
+4. Run the app. The default server address is `http://127.0.0.1:4040` and can be changed under **Server address** on the sign-in screen or in **Settings**.
 
 ### Run from the command line
 
@@ -71,7 +71,7 @@ xcodebuild -project ios/Chat.xcodeproj -scheme Chat \
 Run the live simulator UI test against a seeded local server:
 
 ```sh
-TEST_RUNNER_CHAT_SERVER_URL=http://127.0.0.1:6810 \
+TEST_RUNNER_CHAT_SERVER_URL=http://127.0.0.1:4040 \
 TEST_RUNNER_CHAT_USERNAME=bob \
 TEST_RUNNER_CHAT_PASSWORD=local-chat-demo \
 TEST_RUNNER_CHAT_CHANNEL=builds \
@@ -95,7 +95,7 @@ Capture the web client using Google Chrome headless mode:
 ```sh
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   --headless --screenshot=/tmp/web-chat.png --window-size=1280,900 \
-  http://localhost:6810
+  http://localhost:4040
 ```
 
 ## Verification and smoke tests

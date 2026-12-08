@@ -48,7 +48,7 @@ export const config = {
 	test,
 	name,
 	dist: path(prod ? 'dist-prod' : 'dist-dev'),
-	port: Number(flag('port', prod ? '6800' : '6810')),
+	port: Number(flag('port', prod ? '6800' : '4040')),
 	// Loopback only: Caddy on the same host serves prod, and dev accounts are disposable.
 	hostname: flag('hostname', '127.0.0.1'),
 	data,
@@ -57,7 +57,7 @@ export const config = {
 	files: test ? `${tmpdir()}/${name}-test-files` : `${data}/files`,
 	logs: test ? '' : prod ? `/var/log/${name}` : `${data}/logs`,
 	// The origin people and agents use; push messages, canonical links, and sitemaps name it.
-	origin: flag('origin', prod ? 'https://app.example.com' : 'http://localhost:6810'),
+	origin: flag('origin', prod ? 'https://app.example.com' : 'http://localhost:4040'),
 	// Public crawlability (robots.txt, sitemap.xml, server-rendered HTML/Markdown). Set false for private apps.
 	crawlable: true,
 	// Operator details shown on /about, /contact, /privacy, and publisher metadata.

@@ -145,7 +145,7 @@ public struct AuthView: View {
 
                     DisclosureGroup("Server address", isExpanded: $showServerField) {
                         VStack(alignment: .leading, spacing: 6) {
-                            TextField("http://127.0.0.1:6810", text: $serverURL)
+                            TextField("http://127.0.0.1:4040", text: $serverURL)
                                 .keyboardType(.URL)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()

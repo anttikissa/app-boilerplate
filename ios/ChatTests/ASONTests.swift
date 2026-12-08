@@ -118,9 +118,9 @@ final class ASONTests: XCTestCase {
     }
 
     func testBuildURLDoesNotDoubleEncodeEmojiPathSegments() throws {
-        let base = try XCTUnwrap(URL(string: "http://127.0.0.1:6810"))
+        let base = try XCTUnwrap(URL(string: "http://127.0.0.1:4040"))
         let encodedEmoji = LiveChatAPI.encodePathSegment("👍")
         let url = try XCTUnwrap(LiveChatAPI.buildURL(baseURL: base, path: "/api/messages/m1/reactions/\(encodedEmoji)"))
-        XCTAssertEqual(url.absoluteString, "http://127.0.0.1:6810/api/messages/m1/reactions/%F0%9F%91%8D")
+        XCTAssertEqual(url.absoluteString, "http://127.0.0.1:4040/api/messages/m1/reactions/%F0%9F%91%8D")
     }
 }

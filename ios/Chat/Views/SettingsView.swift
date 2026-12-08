@@ -178,7 +178,7 @@ public struct SettingsView: View {
                 }
 
                 Section("Server") {
-                    TextField("http://127.0.0.1:6810", text: $serverURLDraft)
+                    TextField("http://127.0.0.1:4040", text: $serverURLDraft)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
