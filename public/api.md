@@ -48,8 +48,8 @@ Common status codes:
 - `404 not_found` / `channel_not_found` / `message_not_found` / `user_not_found` — resource or route does not exist (also returned for private channels the caller does not belong to).
 - `405 method_not_allowed` — wrong HTTP method for a known path.
 - `409 taken` — username or channel name is already in use.
-- `409 deleted` — message was deleted and cannot be edited, replied to, or reacted to.
-- `409 system_message` — system messages cannot be replied to, edited, or deleted.
+- `409 deleted` — message was deleted and cannot be edited, replied to, pinned, or reacted to.
+- `409 system_message` — system messages cannot be replied to, edited, deleted, or pinned.
 - `413 too_large` — uploaded file exceeds the 10 MB limit.
 - `422 invalid` — field validation failed (includes `field`).
 - `429 rate_limited` — rate limit exceeded; includes `Retry-After` header (seconds).
@@ -110,11 +110,12 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
   "createdAt": "2026-12-07T12:00:00.000Z",
   "memberCount": 3,
   "joined": true,
-  "private": false
+  "private": false,
+  "pinCount": 0
 }
 ```
 
-When `private` is `true`, only channel members can see or read the channel; private channels are chosen at creation time and cannot be converted between open and private afterward.
+When `private` is `true`, only channel members can see or read the channel; private channels are chosen at creation time and cannot be converted between open and private afterward. `pinCount` is the number of currently pinned messages in the channel.
 
 ### Attachment
 
@@ -129,6 +130,17 @@ When `private` is `true`, only channel members can see or read the channel; priv
 ```
 
 `file` is `<16-char secret id>.<ext>`, served at `/files/<file>`. `name` is the display filename and `size` is the byte count. Images (PNG, GIF, JPEG, WebP) include pixel dimensions `w` and `h` and use the extension of their real image type.
+
+### Pin
+
+```json
+{
+  "by": { "id": "u1j1x80300", "username": "alice", "displayName": null },
+  "at": "2026-12-07T12:08:00.000Z"
+}
+```
+
+`by` identifies the member who pinned the message (`id`, `username`, `displayName`) and `at` is the ISO 8601 UTC timestamp when it was pinned.
 
 ### Message
 
@@ -153,11 +165,12 @@ When `private` is `true`, only channel members can see or read the channel; priv
   ],
   "mentions": [
     { "id": "u1j1x80300", "username": "alice" }
-  ]
+  ],
+  "pinned": null
 }
 ```
 
-`kind` is `null` for regular messages, or `"created"`, `"joined"`, `"left"`, `"renamed"`, or `"added"` for system messages recorded when `author` creates, joins, leaves, or renames the channel or adds another user. For system messages, `text` is empty except for `"renamed"`, where it holds the new channel name, and `"added"`, where it holds the added user's display name (or username) at that moment. Members can react to system messages, while replying, editing, or deleting one returns `409 system_message`. System messages do not trigger push notifications. `files` is an array of `Attachment` objects (always empty on deleted messages). `mentions` lists the real users mentioned as `@username` in the message text (`{ id, username }[]`, always empty on deleted messages). When replying to a file-only message, `replyTo.excerpt` (and push notifications) summarize attachments as `📎 <name>` per file.
+`kind` is `null` for regular messages, or `"created"`, `"joined"`, `"left"`, `"renamed"`, `"added"`, `"pinned"`, or `"unpinned"` for system messages recorded when `author` creates, joins, leaves, or renames the channel, adds another user, or pins or unpins a message. For system messages, `text` is empty except for `"renamed"`, where it holds the new channel name, and `"added"`, where it holds the added user's display name (or username) at that moment. Members can react to system messages, while replying, editing, deleting, or pinning one returns `409 system_message`. System messages do not trigger push notifications. `files` is an array of `Attachment` objects (always empty on deleted messages). `mentions` lists the real users mentioned as `@username` in the message text (`{ id, username }[]`, always empty on deleted messages). `pinned` is a `Pin` object when the message is pinned, or `null` when unpinned or deleted. When replying to a file-only message, `replyTo.excerpt` (and push notifications) summarize attachments as `📎 <name>` per file.
 
 ### Session
 
@@ -608,7 +621,8 @@ Sample response (`200 OK`):
       "createdAt": "2026-12-07T12:00:00.000Z",
       "memberCount": 3,
       "joined": true,
-      "private": false
+      "private": false,
+      "pinCount": 0
     }
   ]
 }
@@ -644,7 +658,8 @@ Sample response (`201 Created`):
   "createdAt": "2026-12-07T12:00:00.000Z",
   "memberCount": 1,
   "joined": true,
-  "private": false
+  "private": false,
+  "pinCount": 0
 }
 ```
 
@@ -667,7 +682,8 @@ Sample response (`200 OK`):
   "createdAt": "2026-12-07T12:00:00.000Z",
   "memberCount": 3,
   "joined": true,
-  "private": false
+  "private": false,
+  "pinCount": 0
 }
 ```
 
@@ -761,7 +777,8 @@ Sample response (`200 OK`):
   "createdAt": "2026-12-07T12:00:00.000Z",
   "memberCount": 3,
   "joined": true,
-  "private": false
+  "private": false,
+  "pinCount": 0
 }
 ```
 
@@ -785,11 +802,49 @@ Sample response (`200 OK`):
   "createdAt": "2026-12-07T12:00:00.000Z",
   "memberCount": 2,
   "joined": false,
-  "private": false
+  "private": false,
+  "pinCount": 0
 }
 ```
 
 Errors: `401 unauthenticated`, `403 read_only`, `404 channel_not_found`, `429 rate_limited`.
+
+---
+
+### `GET /api/channels/:id/pins`
+
+List all pinned messages in a visible channel, ordered newest pin first (`pinned_at DESC, id DESC`). Open channels are readable by previewers and guests on public servers; private channels return `404 channel_not_found` to non-members and guests.
+
+- **Auth:** Optional on public servers (`crawlable: true`, open channels only); required (`User`) on private servers.
+
+Sample response (`200 OK`):
+
+```json
+{
+  "messages": [
+    {
+      "id": "m1j1x80300",
+      "channelId": "c1j1x80301",
+      "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "photo": null, "status": null },
+      "kind": null,
+      "text": "Build 418 passed the smoke tests on staging.",
+      "files": [],
+      "createdAt": "2026-12-07T12:02:00.000Z",
+      "editedAt": null,
+      "deletedAt": null,
+      "replyTo": null,
+      "reactions": [],
+      "mentions": [],
+      "pinned": {
+        "by": { "id": "u1j1x80300", "username": "alice", "displayName": null },
+        "at": "2026-12-07T12:08:00.000Z"
+      }
+    }
+  ]
+}
+```
+
+Errors: `401 unauthenticated`, `404 channel_not_found`.
 
 ---
 
@@ -820,7 +875,8 @@ Sample response (`200 OK`):
       "reactions": [
         { "emoji": "👍", "count": 1, "mine": false }
       ],
-      "mentions": []
+      "mentions": [],
+      "pinned": null
     }
   ],
   "before": null
@@ -873,7 +929,8 @@ Sample response (`201 Created`, or `200 OK` on nonce retry):
     "excerpt": "Build 418 passed the smoke tests on staging."
   },
   "reactions": [],
-  "mentions": []
+  "mentions": [],
+  "pinned": null
 }
 ```
 
@@ -918,7 +975,7 @@ Errors: `400 invalid_body`, `401 unauthenticated`, `403 forbidden`, `403 not_mem
 
 ### `DELETE /api/messages/:id`
 
-Delete a message you authored, leaving a tombstone (`deletedAt` set, `text` empty, `files` empty, `mentions` empty, `reactions` cleared).
+Delete a message you authored, leaving a tombstone (`deletedAt` set, `text` empty, `files` empty, `mentions` empty, `pinned` cleared, `reactions` cleared). If the deleted message was pinned, the server also emits a `channel` change so `pinCount` decrements without adding an `"unpinned"` system message.
 
 - **Auth:** User (must be a member of the message's channel and the message's author).
 - **Retry behavior:** Idempotent. Deleting an already-deleted message returns `200 OK` with the tombstone `Message`.
@@ -926,6 +983,32 @@ Delete a message you authored, leaving a tombstone (`deletedAt` set, `text` empt
 Sample response (`200 OK`): returns the tombstone `Message` object.
 
 Errors: `401 unauthenticated`, `403 forbidden`, `403 not_member`, `403 read_only`, `404 message_not_found`, `409 system_message`, `429 rate_limited`.
+
+---
+
+### `PUT /api/messages/:id/pin`
+
+Pin a normal non-deleted message in a channel you have joined. Records a `message` change, a `channel` change (updating `pinCount`), and a `"pinned"` system message in the channel timeline (no push notification).
+
+- **Auth:** User (must be a member of the message's channel).
+- **Retry behavior:** Idempotent. Pinning an already-pinned message returns `200 OK` with the current `Message` without adding a duplicate system message.
+
+Sample response (`200 OK`): returns the updated `Message` object with `pinned` set.
+
+Errors: `401 unauthenticated`, `403 not_member`, `403 read_only`, `404 message_not_found`, `409 deleted`, `409 system_message`, `429 rate_limited`.
+
+---
+
+### `DELETE /api/messages/:id/pin`
+
+Unpin a message in a channel you have joined. Records a `message` change, a `channel` change (updating `pinCount`), and an `"unpinned"` system message in the channel timeline (no push notification).
+
+- **Auth:** User (must be a member of the message's channel).
+- **Retry behavior:** Idempotent. Unpinning a message that is not pinned returns `200 OK` with the current `Message` without adding a system message.
+
+Sample response (`200 OK`): returns the updated `Message` object with `pinned` set to `null`.
+
+Errors: `401 unauthenticated`, `403 not_member`, `403 read_only`, `404 message_not_found`, `429 rate_limited`.
 
 ---
 
@@ -1085,7 +1168,8 @@ Sample response (`200 OK`):
         "createdAt": "2026-12-07T12:09:00.000Z",
         "replyTo": null,
         "reactions": [],
-        "mentions": []
+        "mentions": [],
+        "pinned": null
       }
     }
   ],

@@ -67,13 +67,26 @@ obvious.
   messages stay in place as a `Message deleted` tombstone with cleared
   text, files, and reactions so history and change-log catch-up stay
   intact.
-- Creating, joining, leaving, renaming a channel, or adding a member
-  each record a system message (`created`, `joined`, `left`, `renamed`,
-  or `added`) authored by the acting user and rendered with muted body
+- Creating, joining, leaving, renaming a channel, adding a member, or
+  pinning or unpinning a message each record a system message
+  (`created`, `joined`, `left`, `renamed`, `added`, `pinned`, or
+  `unpinned`) authored by the acting user and rendered with muted body
   text (`added` stores the added user's display name or username at that
-  moment). Members can react to system messages, but cannot reply to,
-  edit, or delete them, and system messages do not send push
-  notifications.
+  moment; `pinned` and `unpinned` have empty `text`). Members can react
+  to system messages, but cannot reply to, edit, delete, or pin them,
+  and system messages do not send push notifications.
+- Pinned messages (`db/migrations/0005_pins.sql`): joined members can
+  pin or unpin normal non-deleted messages (`PUT`/`DELETE
+  /api/messages/:id/pin`, idempotent), and `GET /api/channels/:id/pins`
+  returns a channel's pinned messages newest pin first (guest-readable
+  on open channels on public servers, `404` for non-members and guests
+  on private channels). Pinning or unpinning records `message` and
+  `channel` changes (updating `Channel.pinCount`) and a `pinned` or
+  `unpinned` system message with no push notification; deleting a pinned
+  message clears its pin and decrements `pinCount` via a `channel`
+  change without adding an `unpinned` system message. There is no cap on
+  pinned messages, and pins are omitted from static public HTML and
+  Markdown channel pages.
 - Private channels (`db/migrations/0007_private.sql`): a channel is
   private only from its creation (`POST /api/channels` with `private:
   true`), with no conversion between open and private afterward. Making
@@ -425,14 +438,14 @@ component; later uses reuse it.
   `./cli password <username>`) or, alone, opens a REPL with help and
   tab completion. `./cli import` validates a written company history
   directory (including `📎 <name>` file attachments from `files/`,
-  private channel lines `HH:MM user created private` and `HH:MM user
-  added <username>` while rejecting `joined` in a private channel,
-  `@username` mention recording, and optional active `status` and
-  `photo` paths in `users.ason`) and loads it into an empty database
-  with its original timestamps; imported users have no password and
-  cannot sign in until one is set with `./cli password <username>`
-  (which prompts without echo). `sqlite` opens `sqlite3` on the
-  configured database.
+  indented `📌 <username>` pin lines under messages, private channel
+  lines `HH:MM user created private` and `HH:MM user added <username>`
+  while rejecting `joined` in a private channel, `@username` mention
+  recording, and optional active `status` and `photo` paths in
+  `users.ason`) and loads it into an empty database with its original
+  timestamps; imported users have no password and cannot sign in until
+  one is set with `./cli password <username>` (which prompts without
+  echo). `sqlite` opens `sqlite3` on the configured database.
 - Coding agents can run and verify the app alone locally: start the
   server, seed test data, sign in to disposable accounts without
   production secrets, inspect database state and logs, and capture
