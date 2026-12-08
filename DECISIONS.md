@@ -168,10 +168,11 @@ component; later uses reuse it.
 
 - No browser validation: every form has `novalidate`, and the app
   shows its own message under each field.
-- With more than one form, use one validation helper, such as
-  `validate.ts` from https://github.com/anttikissa/building-blocks
-  (copy the file). Define each schema once and use it on the server and
-  the client, so the rules match. The server always validates again.
+- Validate with one shared helper: `server/validate.ts` (copied from
+  https://github.com/anttikissa/building-blocks) checks every API
+  request body using the shared field rules in `shared/rules.ts`.
+  Clients reuse those same rules for instant feedback, and the server
+  always validates again.
 - Show errors when they help:
   - While the user types, unfinished values get no error. "Too short"
     after one character is wrong. Check when the user leaves the field,
@@ -264,11 +265,26 @@ component; later uses reuse it.
 
 ## Logs
 
-- Plain lines with ISO timestamps, one file per day in
-  `/var/log/<app>/`. A log service with a viewer and search comes
-  later.
-- At start, without delaying it, the server logs its sizes: logs,
-  database, stored files, server code and client bundles.
+- The server writes plain log lines with local timestamps
+  (`2026-12-08 13:54:28.181`, without `T` or `Z`) to stdout and to one
+  daily file in `/var/log/<app>/`. Log files are kept forever for now; a
+  log service with a viewer and search comes later.
+- Every API request logs two lines linked by a base-36 request number:
+  `<n> > <ip or local> <user id> [agent] GET /api/x <body>` when it
+  starts, and `<n> < GET /api/x 200 3ms [error code and field] [slow]`
+  when it finishes (marking non-streaming requests over 500 ms as
+  `slow`, and logging event streams when they close). Static files are
+  not logged.
+- Every request body field carries a privacy tag in its
+  `server/validate.ts` schema: public fields log as sent (with long
+  strings truncated), private text logs only its character length,
+  secrets are omitted, and undeclared fields never reach the log.
+- At start, without delaying listening, the server logs disk sizes for
+  logs, the database, server code, and client bundles.
+- While running, the server logs `thread blocked N ms` whenever the
+  event loop stalls for over 1 s, and writes an hourly `stats:` line
+  with request count, server errors, slow requests, open event streams,
+  and resident memory.
 
 ## Tooling
 
