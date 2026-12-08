@@ -52,19 +52,22 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   `server/api/sessions/current.ts`,
   `server/api/sessions/current/push.ts`, `server/api/me.ts`,
   `server/api/me/password.ts`, `server/api/pairing-codes.ts`,
-  `server/api/agent-tokens.ts`, `server/api/version.ts`,
-  `server/api/changelog.ts`, `server/api/changes.ts`,
-  `server/api/events.ts`, and `server/api/push/key.ts`.
+  `server/api/agent-tokens.ts`, `server/api/files.ts`,
+  `server/api/version.ts`, `server/api/changelog.ts`,
+  `server/api/changes.ts`, `server/api/events.ts`, and
+  `server/api/push/key.ts`.
 - **Server core:** `server/app.ts` (route dispatch, access checks,
   request log), `server/route.ts`, `server/http.ts`, `server/validate.ts`,
-  `server/auth.ts`, `server/limits.ts`, `server/log.ts`, `server/push.ts`,
-  `server/db.ts`, `server/config.ts`, `server/static.ts`,
+  `server/auth.ts`, `server/files.ts`, `server/limits.ts`,
+  `server/log.ts`, `server/push.ts`, `server/db.ts`, `server/config.ts`
+  (including `config.files`), `server/static.ts` (including `/files/`),
   `server/version.ts`, `server/index.ts`, and the stream and cursor
   machinery in `server/sync.ts`.
 - **Shared utilities:** `shared/ason.ts`, `shared/tid.ts`, and the
   account and label rules in `shared/rules.ts`.
 - **Web and iOS shells:** `src/main.ts`, `src/dom.ts`, `src/api.ts`,
-  `src/form.ts`, `src/settings.ts`, `src/sw.ts`, and `src/index.html`;
+  `src/attach.ts` (file uploads with photo shrinking), `src/form.ts`,
+  `src/settings.ts`, `src/sw.ts`, and `src/index.html`;
   `ios/Chat/Core/ASON.swift`, `Crockford.swift`, `KeychainStore.swift`,
   and `TimeFormatting.swift`; and `ios/Chat/Views/AuthView.swift`,
   `SettingsView.swift`, and `RootView.swift`.

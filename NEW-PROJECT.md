@@ -39,8 +39,8 @@ most apps built from it are chats and chat features are easy to get wrong
   your product name, and adapt its features and visual design instead of
   rebuilding chat from scratch.
 - **If the new project is not a chat app:** remove the chat-specific files
-  listed in `AGENTS.md` while keeping accounts, sessions, pairing, push,
-  sync, logging, secrets, and deployment:
+  listed in `AGENTS.md` while keeping accounts, sessions, pairing, file
+  uploads, push, sync, logging, secrets, and deployment:
   1. Delete the chat API routes (`server/api/channels*` and
      `server/api/messages*`), `server/chat.ts`, `server/import.ts`,
      `shared/chat.ts`, `shared/fixtures/conversation.json`,
