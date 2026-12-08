@@ -1,10 +1,11 @@
 // Starts the server: checks the web build, listens, logs its sizes, and on SIGTERM stops taking requests,
 // lets open ones finish and exits.
-import { counts, fetch, version } from './app'
+import { counts, fetch } from './app'
 import { config } from './config'
 import { log, watchStalls } from './log'
 import { requireBuild } from './static'
 import { closeAll, openStreams } from './sync'
+import { version } from './version'
 
 await requireBuild()
 

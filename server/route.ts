@@ -1,0 +1,75 @@
+// What every API route file shares: route() to declare a method's access, body schema and handler, the
+// body field schemas, and the helpers for answers, rate limits and logins.
+import { type Auth, clearCookie, createSession, sessionCookie } from './auth'
+import { type BodySchema, fail, HttpError, pub } from './http'
+import { take } from './limits'
+import { Schema, v } from './validate'
+import { labelProblem } from '../shared/rules'
+
+export type Ctx<B> = {
+	req: Request
+	url: URL
+	// The path's [name] parts, decoded.
+	params: Record<string, string>
+	auth: Auth
+	ip: string
+	// The request body, checked by the route's schema.
+	body: B
+	// A response that stays open (the event stream) calls this when it ends, for the log.
+	ended(): void
+}
+export type Result = Response | { status?: number; body?: unknown; headers?: Record<string, string> }
+type Handler<B> = (c: Ctx<B>) => Result | Promise<Result>
+// public: no login; user: any login; owner: a device login, never an agent token.
+export type Access = 'public' | 'user' | 'owner'
+export type Route = { access: Access; schema?: BodySchema<any>; handle: Handler<any> }
+
+// A file under server/api/ answers its URL path; each method it handles is an export, such as
+// `export const GET = route('user', (c) => ...)`.
+export function route(access: Access, handle: Handler<{}>): Route
+export function route<B>(access: Access, schema: BodySchema<B>, handle: Handler<B>): Route
+export function route(access: Access, a: any, b?: any): Route {
+	return { access, schema: b && a, handle: b ?? a }
+}
+
+// A text field checked by its shared rule; a missing one gets the rule's message for an empty value.
+export const rule = (problem: (s: string) => string) => v.string(problem('')).refine((s) => !problem(s), problem)
+export const given = (field: string) => v.string(`Add the "${field}" field.`)
+export const Label = pub(rule(labelProblem).transform((s) => s.trim()))
+export const Cookie = pub(v.boolean('cookie must be true or false.').default(false))
+export const Anything = new Schema((x) => x)
+
+export const ok = (body: unknown, status = 200): Result => ({ status, body })
+
+export function limited(key: string, n: number, windowMs: number, reason: string) {
+	const seconds = take(key, n, windowMs)
+	if (seconds) throw tooMany(seconds, reason)
+}
+
+export function tooMany(seconds: number, reason: string) {
+	const e = new HttpError(429, 'rate_limited', `${reason} Wait ${seconds} s and try again.`)
+	e.headers['retry-after'] = String(seconds)
+	return e
+}
+
+// Signup, login and pairing share 10 requests a minute per IP.
+export const authLimit = (ip: string) =>
+	limited(`auth:${ip}`, 10, 60_000, 'Too many sign-in attempts from this address.')
+
+export function logIn(user: { id: string; username: string }, label: string, cookie: boolean, status: number): Result {
+	const { token } = createSession(user.id, 'device', label)
+	if (cookie) return { status, body: { user }, headers: { 'set-cookie': sessionCookie(token) } }
+	return { status, body: { user, token } }
+}
+
+export const logoutHeaders = (c: Ctx<unknown>): Record<string, string> =>
+	c.auth.session.cookie ? { 'set-cookie': clearCookie } : {}
+
+// A change-log cursor from ?since= or Last-Event-ID.
+export function cursor(value: string | null) {
+	if (value === null) return null
+	const n = Number(value)
+	if (!Number.isInteger(n) || n < 0)
+		fail(422, 'invalid', 'since must be a seq number from an earlier answer.', { field: 'since' })
+	return n
+}
