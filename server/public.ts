@@ -1,5 +1,6 @@
 // Public crawlable HTML and Markdown views for Hello's homepage, info pages, and public channels.
 // Private apps set config.crawlable = false and replace or remove this module.
+import { nameOf, systemText } from '../shared/chat'
 import { iso } from './auth'
 import * as chat from './chat'
 import { config } from './config'
@@ -242,13 +243,17 @@ function channelPage(id: string): PublicPage | null {
 		? `<ol>${messages
 				.map((m) => {
 					const reply = m.replyTo
-						? `<blockquote>Replying to ${esc(m.replyTo.author.username)}: ${esc(m.replyTo.excerpt)}</blockquote>`
+						? `<blockquote>Replying to ${esc(nameOf(m.replyTo.author))}: ${esc(m.replyTo.excerpt)}</blockquote>`
 						: ''
-					const text = m.deletedAt ? '<em>Message deleted</em>' : `<p>${esc(m.text)}</p>`
+					const text = m.kind
+						? `<p><em>${esc(systemText(m.kind, m.text))}</em></p>`
+						: m.deletedAt
+							? '<em>Message deleted</em>'
+							: `<p>${esc(m.text)}</p>`
 					const reactions = m.reactions.length
 						? `<p>${m.reactions.map((r) => `${esc(r.emoji)} ${r.count}`).join(' ')}</p>`
 						: ''
-					return `<li><article><header><strong>${esc(m.author.username)}</strong> <time datetime="${esc(m.createdAt)}">${esc(m.createdAt)}</time></header>${reply}${text}${reactions}</article></li>`
+					return `<li><article><header><strong>${esc(nameOf(m.author))}</strong> <time datetime="${esc(m.createdAt)}">${esc(m.createdAt)}</time></header>${reply}${text}${reactions}</article></li>`
 				})
 				.join('')}</ol>`
 		: '<p>No messages yet. Create a free account and join this channel to start the conversation.</p>'
@@ -262,11 +267,11 @@ function channelPage(id: string): PublicPage | null {
 	const msgMd = messages.length
 		? messages
 				.map((m) => {
-					const text = m.deletedAt ? '_Message deleted_' : m.text
+					const text = m.kind ? `_${systemText(m.kind, m.text)}_` : m.deletedAt ? '_Message deleted_' : m.text
 					const reactions = m.reactions.length
 						? `\nReactions: ${m.reactions.map((r) => `${r.emoji} ${r.count}`).join(' ')}`
 						: ''
-					return `### ${m.author.username} (${m.createdAt})\n\n${text}${reactions}`
+					return `### ${nameOf(m.author)} (${m.createdAt})\n\n${text}${reactions}`
 				})
 				.join('\n\n')
 		: 'No messages yet.'

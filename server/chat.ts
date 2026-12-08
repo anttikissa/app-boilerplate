@@ -1,5 +1,5 @@
 // The example app: channels, membership, messages, replies and reactions. Every write adds to the change log.
-import type { Channel, Message } from '../shared/chat'
+import type { Channel, Message, MessageKind } from '../shared/chat'
 import { tid } from '../shared/tid'
 import { iso } from './auth'
 import { db } from './db'
@@ -44,6 +44,7 @@ export function createChannel(viewer: string, name: string) {
 		db.query('INSERT INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)').run(id, viewer, Date.now())
 		record('channel', id, id)
 		record('member', id, id, viewer)
+		system(id, viewer, 'created')
 	})()
 	return channel(id, viewer)
 }
@@ -57,6 +58,7 @@ export function join(id: string, viewer: string) {
 		if (!added.changes) return
 		record('channel', id, id)
 		record('member', id, id, viewer)
+		system(id, viewer, 'joined')
 	})()
 	return channel(id, viewer)
 }
@@ -67,6 +69,7 @@ export function leave(id: string, viewer: string) {
 		if (!db.query('DELETE FROM members WHERE channel_id = ? AND user_id = ?').run(id, viewer).changes) return
 		record('channel', id, id)
 		record('member', id, id, viewer)
+		system(id, viewer, 'left')
 	})()
 	return channel(id, viewer)
 }
@@ -79,6 +82,7 @@ export function renameChannel(id: string, viewer: string, name: string) {
 	db.transaction(() => {
 		db.query('UPDATE channels SET name = ? WHERE id = ?').run(name, id)
 		record('channel', id, id)
+		system(id, viewer, 'renamed', name)
 	})()
 	return channel(id, viewer)
 }
@@ -89,11 +93,22 @@ export function requireMember(channelId: string, viewer: string) {
 	return c
 }
 
+// Adds a system message that says what the user did in the channel.
+function system(channelId: string, userId: string, kind: MessageKind, text = '') {
+	const id = tid('m')
+	db.query(
+		'INSERT INTO messages (id, channel_id, user_id, kind, text, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+	).run(id, channelId, userId, kind, text, id, Date.now())
+	record('message', id, channelId)
+}
+
 type MessageRow = {
 	id: string
 	channel_id: string
 	user_id: string
 	username: string
+	display_name: string | null
+	kind: MessageKind | null
 	text: string
 	created_at: number
 	edited_at: number | null
@@ -101,11 +116,13 @@ type MessageRow = {
 	reply_id: string | null
 	reply_user_id: string | null
 	reply_username: string | null
+	reply_display_name: string | null
 	reply_text: string | null
 }
 
-const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, m.text, m.created_at, m.edited_at, m.deleted_at,
-	r.id AS reply_id, r.user_id AS reply_user_id, ru.username AS reply_username,
+const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, m.kind, m.text, m.created_at,
+	m.edited_at, m.deleted_at, r.id AS reply_id, r.user_id AS reply_user_id, ru.username AS reply_username,
+	ru.display_name AS reply_display_name,
 	coalesce(m.reply_excerpt, r.text) AS reply_text
 	FROM messages m JOIN users u ON u.id = m.user_id
 	LEFT JOIN messages r ON r.id = m.reply_to LEFT JOIN users ru ON ru.id = r.user_id`
@@ -120,7 +137,8 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 	return rows.map((m) => ({
 		id: m.id,
 		channelId: m.channel_id,
-		author: { id: m.user_id, username: m.username },
+		author: { id: m.user_id, username: m.username, displayName: m.display_name },
+		kind: m.kind,
 		text: m.deleted_at ? '' : m.text,
 		createdAt: iso(m.created_at),
 		editedAt: m.edited_at ? iso(m.edited_at) : null,
@@ -128,7 +146,7 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 		replyTo: m.reply_id
 			? {
 					id: m.reply_id,
-					author: { id: m.reply_user_id!, username: m.reply_username! },
+					author: { id: m.reply_user_id!, username: m.reply_username!, displayName: m.reply_display_name },
 					excerpt: excerpt(m.reply_text ?? ''),
 				}
 			: null,
@@ -169,12 +187,13 @@ export function post(channelId: string, viewer: string, text: string, replyTo: s
 	let replyExcerpt: string | null = null
 	if (replyTo) {
 		const original = db
-			.query<{ channel_id: string; text: string; deleted_at: number | null }, [string]>(
-				'SELECT channel_id, text, deleted_at FROM messages WHERE id = ?',
+			.query<{ channel_id: string; kind: string | null; text: string; deleted_at: number | null }, [string]>(
+				'SELECT channel_id, kind, text, deleted_at FROM messages WHERE id = ?',
 			)
 			.get(replyTo)
 		if (original?.channel_id !== channelId)
 			fail(422, 'invalid', 'replyTo must be the id of a message in the same channel.', { field: 'replyTo' })
+		if (original.kind) fail(409, 'system_message', 'System messages cannot be replied to.')
 		if (original.deleted_at) fail(409, 'deleted', 'Deleted messages cannot be replied to.')
 		replyExcerpt = excerpt(original.text)
 	}
@@ -192,6 +211,7 @@ export function editMessage(messageId: string, viewer: string, text: string) {
 	const m = message(messageId, viewer)
 	requireMember(m.channelId, viewer)
 	if (m.author.id !== viewer) fail(403, 'forbidden', 'Only the message author can edit it.')
+	if (m.kind) fail(409, 'system_message', 'System messages cannot be edited.')
 	if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be edited.')
 	if (m.text === text) return m
 	db.transaction(() => {
@@ -205,6 +225,7 @@ export function deleteMessage(messageId: string, viewer: string) {
 	const m = message(messageId, viewer)
 	requireMember(m.channelId, viewer)
 	if (m.author.id !== viewer) fail(403, 'forbidden', 'Only the message author can delete it.')
+	if (m.kind) fail(409, 'system_message', 'System messages cannot be deleted.')
 	if (m.deletedAt) return m
 	db.transaction(() => {
 		db.query("UPDATE messages SET text = '', edited_at = NULL, deleted_at = ? WHERE id = ?").run(Date.now(), messageId)

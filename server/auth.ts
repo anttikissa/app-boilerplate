@@ -32,17 +32,19 @@ export function sessionCookie(token: string) {
 }
 export const clearCookie = `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${config.prod ? '; Secure' : ''}`
 
+const userSql = 'SELECT id, username, display_name AS displayName FROM users'
+
 export function userById(id: string) {
-	return db.query<User, [string]>('SELECT id, username FROM users WHERE id = ?').get(id)
+	return db.query<User, [string]>(`${userSql} WHERE id = ?`).get(id)
 }
 
 export function userByName(username: string) {
-	return db.query<User, [string]>('SELECT id, username FROM users WHERE username = ?').get(username)
+	return db.query<User, [string]>(`${userSql} WHERE username = ?`).get(username)
 }
 
 export async function signup(username: string, password: string) {
 	if (userByName(username)) fail(409, 'taken', 'This username is taken. Pick another one.', { field: 'username' })
-	const user = { id: tid('u'), username }
+	const user: User = { id: tid('u'), username, displayName: null }
 	db.query('INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)').run(
 		user.id,
 		username,
@@ -56,11 +58,11 @@ export async function signup(username: string, password: string) {
 export async function checkPassword(username: string, password: string) {
 	const row = db
 		.query<User & { password_hash: string }, [string]>(
-			'SELECT id, username, password_hash FROM users WHERE username = ?',
+			`SELECT id, username, display_name AS displayName, password_hash FROM users WHERE username = ?`,
 		)
 		.get(username)
 	if (!row?.password_hash || !(await Bun.password.verify(password, row.password_hash))) return null
-	return { id: row.id, username: row.username }
+	return { id: row.id, username: row.username, displayName: row.displayName }
 }
 
 export async function setPassword(userId: string, password: string) {
@@ -93,8 +95,8 @@ export function authenticate(req: Request): Auth | null {
 	const token = bearer ?? cookie
 	if (!token) return null
 	const row = db
-		.query<SessionRow & { username: string }, [string]>(
-			`SELECT s.*, u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
+		.query<SessionRow & { username: string; display_name: string | null }, [string]>(
+			`SELECT s.*, u.username, u.display_name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
 		)
 		.get(hash(token))
 	if (!row)
@@ -110,7 +112,7 @@ export function authenticate(req: Request): Auth | null {
 		fail(401, 'token_expired', 'This token has expired. Ask the account owner for a new pairing code.')
 	if (now - row.last_used_at > 60_000) db.query('UPDATE sessions SET last_used_at = ? WHERE id = ?').run(now, row.id)
 	return {
-		user: { id: row.user_id, username: row.username },
+		user: { id: row.user_id, username: row.username, displayName: row.display_name },
 		session: { id: row.id, kind: row.kind, readOnly: !!row.read_only, cookie: !bearer, expiresAt: row.expires_at },
 	}
 }

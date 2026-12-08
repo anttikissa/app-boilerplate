@@ -63,7 +63,7 @@ describe('membership boundary', () => {
 
 		const preview = await call('GET', `/api/channels/${channel.id}/messages`, bob.token)
 		expect(preview.status).toBe(200)
-		expect(preview.body.messages.map((m: Message) => m.text)).toEqual(['hi'])
+		expect(preview.body.messages.map((m: Message) => m.kind ?? m.text)).toEqual(['created', 'hi'])
 		expect(preview.body.before).toBe(null)
 		expect((await call('GET', `/api/messages/${posted.body.id}`, bob.token)).status).toBe(200)
 
@@ -85,6 +85,35 @@ describe('membership boundary', () => {
 		expect(
 			(await call('PUT', `/api/messages/${posted.body.id}/reactions/${encodeURIComponent('👍')}`, bob.token)).status,
 		).toBe(200)
+	})
+
+	test('joins, leaves and renames add system messages that take reactions but not replies or edits', async () => {
+		const alice = await account()
+		const bob = await account()
+		const c: Channel = (await call('POST', '/api/channels', alice.token, { name: 'arrivals' })).body
+		await call('PUT', `/api/channels/${c.id}/members/me`, bob.token)
+		await call('PATCH', `/api/channels/${c.id}`, alice.token, { name: 'arrivals-2' })
+		await call('DELETE', `/api/channels/${c.id}/members/me`, bob.token)
+		const messages: Message[] = (await call('GET', `/api/channels/${c.id}/messages`, alice.token)).body.messages
+		expect(messages.map((m) => [m.author.username, m.kind, m.text])).toEqual([
+			[alice.username, 'created', ''],
+			[bob.username, 'joined', ''],
+			[alice.username, 'renamed', 'arrivals-2'],
+			[bob.username, 'left', ''],
+		])
+		const joined = messages[1]
+		expect(
+			(await call('PUT', `/api/messages/${joined.id}/reactions/${encodeURIComponent('👋')}`, alice.token)).status,
+		).toBe(200)
+		const reply = await call('POST', `/api/channels/${c.id}/messages`, alice.token, {
+			text: 'hi',
+			nonce: 's1',
+			replyTo: joined.id,
+		})
+		expect(reply.body.error).toBe('system_message')
+		expect((await call('PATCH', `/api/messages/${messages[0].id}`, alice.token, { text: 'x' })).body.error).toBe(
+			'system_message',
+		)
 	})
 
 	test('requests without a valid login get 401', async () => {
@@ -109,7 +138,7 @@ describe('writes', () => {
 		})
 		expect(reply.body.replyTo).toEqual({
 			id: first.body.id,
-			author: { id: alice.id, username: alice.username },
+			author: { id: alice.id, username: alice.username, displayName: null },
 			excerpt: 'once',
 		})
 	})

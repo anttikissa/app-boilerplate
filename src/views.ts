@@ -1,6 +1,6 @@
 // The web client's screens: login, the channel list, a channel's timeline and composer, and the update pill.
 // Settings live in settings.ts.
-import type { Message } from '../shared/chat'
+import { type Message, nameOf, systemText } from '../shared/chat'
 import { channelNameProblem, messageProblem, passwordProblem, usernameProblem } from '../shared/rules'
 import { api } from './api'
 import { copy } from './copy'
@@ -206,7 +206,7 @@ export function appView() {
 			const ids = state.timelines[id]?.ids ?? []
 			for (let i = ids.length - 1; i >= 0; i--) {
 				const m = state.messages[ids[i]]
-				if (m && !m.deletedAt && m.author.id === state.me?.id) {
+				if (m && !m.deletedAt && !m.kind && m.author.id === state.me?.id) {
 					setState((s) => void (s.editing = m.id))
 					return true
 				}
@@ -581,7 +581,7 @@ function messageView(id: string) {
 				h(
 					'button',
 					{ type: 'button', class: 'reply-to', onclick: () => showOriginal(m.channelId, replyId) },
-					h('span', { class: 'nick' }, m.replyTo.author.username),
+					h('span', { class: 'nick' }, nameOf(m.replyTo.author)),
 					' ',
 					m.replyTo.excerpt,
 				),
@@ -589,8 +589,15 @@ function messageView(id: string) {
 		},
 	)
 	bind(
-		() => state.messages[id]?.author.username ?? '',
+		() => {
+			const m = state.messages[id]
+			return m ? nameOf(m.author) : ''
+		},
 		(u) => (nick.textContent = u),
+	)
+	bind(
+		() => !!state.messages[id]?.kind,
+		(system) => el.classList.toggle('system', system),
 	)
 	bind(
 		() => [state.messages[id]?.createdAt, state.clock] as const,
@@ -605,7 +612,11 @@ function messageView(id: string) {
 		(edited) => (editedEl.hidden = !edited),
 	)
 	bind(
-		() => (state.messages[id]?.deletedAt ? copy.messageDeleted : (state.messages[id]?.text ?? '')),
+		() => {
+			const m = state.messages[id]
+			if (!m) return ''
+			return m.kind ? systemText(m.kind, m.text) : m.deletedAt ? copy.messageDeleted : m.text
+		},
 		(t) => (bodyEl.textContent = t),
 	)
 	bind(
@@ -676,21 +687,23 @@ function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y
 			e,
 		),
 	)
-	const replyButton = h(
-		'button',
-		{
-			type: 'button',
-			class: 'menu-item',
-			onclick: () => {
-				d.close()
-				setState((s) => void (s.replyTo = m.id))
-				document.querySelector<HTMLTextAreaElement>(`#composer-${m.channelId}`)?.focus()
-			},
-		},
-		replyIcon(),
-		h('span', {}, copy.reply),
-	)
-	const isOwn = m.author.id === state.me?.id
+	const replyButton = m.kind
+		? null
+		: h(
+				'button',
+				{
+					type: 'button',
+					class: 'menu-item',
+					onclick: () => {
+						d.close()
+						setState((s) => void (s.replyTo = m.id))
+						document.querySelector<HTMLTextAreaElement>(`#composer-${m.channelId}`)?.focus()
+					},
+				},
+				replyIcon(),
+				h('span', {}, copy.reply),
+			)
+	const isOwn = !m.kind && m.author.id === state.me?.id
 	const editButton = isOwn
 		? h(
 				'button',
@@ -723,9 +736,9 @@ function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y
 		: null
 	const d = h(
 		'dialog',
-		{ class: 'message-menu', tabindex: -1, 'aria-label': `${m.author.username} message actions` },
+		{ class: 'message-menu', tabindex: -1, 'aria-label': `${nameOf(m.author)} message actions` },
 		h('div', { class: 'menu-reactions', role: 'group', 'aria-label': copy.react }, reactionButtons),
-		h('div', { class: 'menu-divider', role: 'separator' }),
+		replyButton && h('div', { class: 'menu-divider', role: 'separator' }),
 		replyButton,
 		editButton,
 		deleteButton,
@@ -756,7 +769,7 @@ function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y
 		d.style.top = `${top}px`
 	}
 	if (point) d.focus({ preventScroll: true })
-	else replyButton.focus()
+	else (replyButton ?? reactionButtons[0]).focus()
 }
 
 function composerView(channelId: string) {
@@ -771,7 +784,7 @@ function composerView(channelId: string) {
 	bind(
 		() => {
 			const r = state.replyTo && state.messages[state.replyTo]
-			return r && r.channelId === channelId ? r.author.username : null
+			return r && r.channelId === channelId ? nameOf(r.author) : null
 		},
 		(name) => {
 			replying.replaceChildren()

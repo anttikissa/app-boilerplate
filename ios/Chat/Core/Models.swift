@@ -5,10 +5,15 @@ import Foundation
 public struct User: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let username: String
+    public let displayName: String?
 
-    public init(id: String, username: String) {
+    /// The name shown for a user: the display name, else the username.
+    public var name: String { displayName ?? username }
+
+    public init(id: String, username: String, displayName: String? = nil) {
         self.id = id
         self.username = username
+        self.displayName = displayName
     }
 }
 
@@ -57,6 +62,8 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let channelId: String
     public let author: User
+    /// created, joined, left or renamed for a system message; nil for a normal message.
+    public let kind: String?
     public let text: String
     public let createdAt: String
     public let editedAt: String?
@@ -66,11 +73,23 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
 
     public var isDeleted: Bool { deletedAt != nil }
     public var isEdited: Bool { editedAt != nil && deletedAt == nil }
+    public var isSystem: Bool { kind != nil }
+
+    /// What a system message says after the author's name, as in shared/chat.ts.
+    public var systemText: String {
+        switch kind {
+        case "created": return "created the channel"
+        case "joined": return "joined the channel"
+        case "left": return "left the channel"
+        default: return "renamed the channel to #\(text)"
+        }
+    }
 
     public init(
         id: String,
         channelId: String,
         author: User,
+        kind: String? = nil,
         text: String,
         createdAt: String,
         editedAt: String? = nil,
@@ -81,6 +100,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         self.id = id
         self.channelId = channelId
         self.author = author
+        self.kind = kind
         self.text = text
         self.createdAt = createdAt
         self.editedAt = editedAt
@@ -90,7 +110,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, channelId, author, text, createdAt, editedAt, deletedAt, replyTo, reactions
+        case id, channelId, author, kind, text, createdAt, editedAt, deletedAt, replyTo, reactions
     }
 
     public init(from decoder: Decoder) throws {
@@ -98,6 +118,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         id = try c.decode(String.self, forKey: .id)
         channelId = try c.decode(String.self, forKey: .channelId)
         author = try c.decode(User.self, forKey: .author)
+        kind = try c.decodeIfPresent(String.self, forKey: .kind)
         text = try c.decode(String.self, forKey: .text)
         createdAt = try c.decode(String.self, forKey: .createdAt)
         editedAt = try c.decodeIfPresent(String.self, forKey: .editedAt)

@@ -49,6 +49,7 @@ Common status codes:
 - `405 method_not_allowed` — wrong HTTP method for a known path.
 - `409 taken` — username or channel name is already in use.
 - `409 deleted` — message was deleted and cannot be edited, replied to, or reacted to.
+- `409 system_message` — system messages cannot be replied to, edited, or deleted.
 - `422 invalid` — field validation failed (includes `field`).
 - `429 rate_limited` — rate limit exceeded; includes `Retry-After` header (seconds).
 - `503` — server is restarting during a deploy; includes `Retry-After` header (seconds).
@@ -79,8 +80,10 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 ### User
 
 ```json
-{ "id": "u1j1x80300", "username": "alice" }
+{ "id": "u1j1x80300", "username": "alice", "displayName": null }
 ```
+
+`displayName` is an optional display name (`string | null`). Clients show `displayName` when it is non-null and fall back to `username`.
 
 ### Channel
 
@@ -100,14 +103,15 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 {
   "id": "m1j1x80302",
   "channelId": "c1j1x80301",
-  "author": { "id": "u1j1x80301", "username": "bob" },
+  "author": { "id": "u1j1x80301", "username": "bob", "displayName": null },
+  "kind": null,
   "text": "We are clear to ship.",
   "createdAt": "2026-12-07T12:07:00.000Z",
   "editedAt": null,
   "deletedAt": null,
   "replyTo": {
     "id": "m1j1x80300",
-    "author": { "id": "u1j1x80300", "username": "alice" },
+    "author": { "id": "u1j1x80300", "username": "alice", "displayName": null },
     "excerpt": "Build 418 passed the smoke tests on staging..."
   },
   "reactions": [
@@ -115,6 +119,8 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
   ]
 }
 ```
+
+`kind` is `null` for regular messages, or `"created"`, `"joined"`, `"left"`, or `"renamed"` for system messages recorded when `author` creates, joins, leaves, or renames the channel. For system messages, `text` is empty except for `"renamed"`, where it holds the new channel name. Members can react to system messages, while replying, editing, or deleting one returns `409 system_message`. System messages do not trigger push notifications.
 
 ### Session
 
@@ -157,7 +163,7 @@ Sample response (`201 Created`):
 
 ```json
 {
-  "user": { "id": "u1j1x80301", "username": "bob" },
+  "user": { "id": "u1j1x80301", "username": "bob", "displayName": null },
   "token": "7k4m2p9q8r3t5v6w1x0y2z4a5",
   "session": {
     "id": "s1j1x80399",
@@ -200,7 +206,7 @@ Sample response (`201 Created`):
 
 ```json
 {
-  "user": { "id": "u1j1x80301", "username": "bob" },
+  "user": { "id": "u1j1x80301", "username": "bob", "displayName": null },
   "token": "9a8b7c6d5e4f3g2h1j0k2m3n4"
 }
 ```
@@ -246,7 +252,7 @@ Sample response (`200 OK`):
 
 ```json
 {
-  "user": { "id": "u1j1x80301", "username": "bob" },
+  "user": { "id": "u1j1x80301", "username": "bob", "displayName": null },
   "token": "9a8b7c6d5e4f3g2h1j0k2m3n4"
 }
 ```
@@ -265,7 +271,7 @@ Sample response (`200 OK`):
 
 ```json
 {
-  "user": { "id": "u1j1x80301", "username": "bob" },
+  "user": { "id": "u1j1x80301", "username": "bob", "displayName": null },
   "session": {
     "id": "s1j1x80399",
     "kind": "agent",
@@ -598,7 +604,8 @@ Sample response (`200 OK`):
     {
       "id": "m1j1x80300",
       "channelId": "c1j1x80301",
-      "author": { "id": "u1j1x80300", "username": "alice" },
+      "author": { "id": "u1j1x80300", "username": "alice", "displayName": null },
+      "kind": null,
       "text": "Build 418 passed the smoke tests on staging.",
       "createdAt": "2026-12-07T12:02:00.000Z",
       "replyTo": null,
@@ -643,21 +650,22 @@ Sample response (`201 Created`, or `200 OK` on nonce retry):
 {
   "id": "m1j1x80302",
   "channelId": "c1j1x80301",
-  "author": { "id": "u1j1x80301", "username": "bob" },
+  "author": { "id": "u1j1x80301", "username": "bob", "displayName": null },
+  "kind": null,
   "text": "We are clear to ship.",
   "createdAt": "2026-12-07T12:07:00.000Z",
   "editedAt": null,
   "deletedAt": null,
   "replyTo": {
     "id": "m1j1x80300",
-    "author": { "id": "u1j1x80300", "username": "alice" },
+    "author": { "id": "u1j1x80300", "username": "alice", "displayName": null },
     "excerpt": "Build 418 passed the smoke tests on staging."
   },
   "reactions": []
 }
 ```
 
-Errors: `400 invalid_body`, `401 unauthenticated`, `403 not_member`, `403 read_only`, `404 channel_not_found`, `422 invalid`, `429 rate_limited`.
+Errors: `400 invalid_body`, `401 unauthenticated`, `403 not_member`, `403 read_only`, `404 channel_not_found`, `409 deleted`, `409 system_message`, `422 invalid`, `429 rate_limited`.
 
 ---
 
@@ -691,7 +699,7 @@ Sample request:
 
 Sample response (`200 OK`): returns the updated `Message` object with `editedAt` set.
 
-Errors: `400 invalid_body`, `401 unauthenticated`, `403 forbidden`, `403 not_member`, `403 read_only`, `404 message_not_found`, `409 deleted`, `422 invalid`, `429 rate_limited`.
+Errors: `400 invalid_body`, `401 unauthenticated`, `403 forbidden`, `403 not_member`, `403 read_only`, `404 message_not_found`, `409 deleted`, `409 system_message`, `422 invalid`, `429 rate_limited`.
 
 ---
 
@@ -704,7 +712,7 @@ Delete a message you authored, leaving a tombstone (`deletedAt` set, `text` empt
 
 Sample response (`200 OK`): returns the tombstone `Message` object.
 
-Errors: `401 unauthenticated`, `403 forbidden`, `403 not_member`, `403 read_only`, `404 message_not_found`, `429 rate_limited`.
+Errors: `401 unauthenticated`, `403 forbidden`, `403 not_member`, `403 read_only`, `404 message_not_found`, `409 system_message`, `429 rate_limited`.
 
 ---
 
@@ -809,7 +817,8 @@ Sample response (`200 OK`):
       "message": {
         "id": "m1j1x80303",
         "channelId": "c1j1x80301",
-        "author": { "id": "u1j1x80300", "username": "alice" },
+        "author": { "id": "u1j1x80300", "username": "alice", "displayName": null },
+        "kind": null,
         "text": "Starting the release now.",
         "createdAt": "2026-12-07T12:09:00.000Z",
         "replyTo": null,

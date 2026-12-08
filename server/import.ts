@@ -1,0 +1,239 @@
+// Imports a written company history (users, channels, messages, reactions) into an empty database with
+// its original timestamps, so a demo can open on months of realistic chat. It checks the whole history
+// first and lists every problem with its file and line.
+//
+// A history directory holds users.ason, a list of { username, name }, and chat/<channel>/*.txt, one
+// folder per channel named as it was created; files are read in name order. Times are local to
+// Europe/Helsinki. A channel file looks like this:
+//
+//   # 2026-06-15                          a date; times below are on this day
+//   09:00 mikko created                   creates the channel; the first line of its first file
+//   09:05 sanna joined                    also: left, renamed <new-name>
+//   09:12 mikko: Huomenta!                a message; HH:MM:SS also works
+//     second line of the same message     indented lines continue the message above
+//     + 👍 sanna anna 😂 mikko             reactions to the message above: an emoji, then who reacted
+//   09:13 sanna > mikko 09:12: joo        a reply to mikko's message at 09:12 in this channel
+//   09:14 anna (edited 09:20): text       edited at 09:20 the same day
+//   09:15 anna (deleted)                  a deleted message
+//
+// Blank lines are skipped. Messages in the same minute get ascending random seconds.
+import { parse } from '../shared/ason'
+import { tidAt } from '../shared/tid'
+import { emojiProblem } from '../shared/rules'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { db } from './db'
+
+type Event = {
+	where: string
+	ms: number
+	seconds: boolean
+	user: string
+	kind: 'message' | 'created' | 'joined' | 'left' | 'renamed'
+	text: string
+	reply?: { user: string; minute: number }
+	edited?: number
+	deleted?: boolean
+	reactions: { emoji: string; user: string }[]
+}
+
+// Milliseconds since the epoch for a wall-clock time in Helsinki.
+function helsinki(date: string, h: number, m: number, s: number) {
+	const guess = Date.parse(`${date}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`) + s * 1000
+	const parts = new Intl.DateTimeFormat('en-US', {
+		timeZone: 'Europe/Helsinki',
+		hourCycle: 'h23',
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit',
+		hour: '2-digit',
+		minute: '2-digit',
+		second: '2-digit',
+	}).formatToParts(guess)
+	const p = Object.fromEntries(parts.map((x) => [x.type, x.value]))
+	const shown = Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}Z`)
+	return guess - (shown - guess)
+}
+
+function parseChannel(dir: string, files: string[], problems: string[]) {
+	const events: Event[] = []
+	let date = ''
+	for (const file of files) {
+		const lines = readFileSync(join(dir, file), 'utf8').split('\n')
+		lines.forEach((line, i) => {
+			const where = `${join(dir, file)}:${i + 1}`
+			const bad = (why: string) => problems.push(`${where}: ${why}`)
+			if (!line.trim()) return
+			const day = /^# (\d{4}-\d\d-\d\d)\b/.exec(line)
+			if (day) return void (date = day[1])
+			if (/^\s/.test(line)) {
+				const last = events.at(-1)
+				if (!last || last.kind !== 'message') return bad('an indented line must follow a message')
+				const body = line.trim()
+				if (!body.startsWith('+ ')) return void (last.text += '\n' + line.replace(/^ {1,2}/, ''))
+				let emoji = ''
+				for (const token of body.slice(2).trim().split(/\s+/)) {
+					if (!emojiProblem(token)) emoji = token
+					else if (!emoji) return bad(`a reaction needs an emoji before ${token}`)
+					else last.reactions.push({ emoji, user: token })
+				}
+				return
+			}
+			const m = /^(\d\d):(\d\d)(?::(\d\d))? (\w+)(.*)$/.exec(line)
+			if (!m) return bad('expected "HH:MM user: text", a system line or "# YYYY-MM-DD"')
+			if (!date) return bad('a time needs a "# YYYY-MM-DD" line above it')
+			const [, hh, mm, ss, user, rest] = m
+			const event: Event = {
+				where,
+				ms: helsinki(date, +hh, +mm, +(ss ?? 0)),
+				seconds: ss !== undefined,
+				user,
+				kind: 'message',
+				text: '',
+				reactions: [],
+			}
+			const system = /^ (created|joined|left)$|^ renamed ([\w-]{1,40})$/.exec(rest)
+			if (system) {
+				event.kind = system[2] ? 'renamed' : (system[1] as Event['kind'])
+				event.text = system[2] ?? ''
+				return void events.push(event)
+			}
+			const msg = /^(?: > (\w+) (\d\d):(\d\d))?(?: \((?:edited (\d\d):(\d\d)|(deleted))\))?(?:: (.*))?$/.exec(rest)
+			if (!msg) return bad('expected ": text", " > user HH:MM: text", "(edited HH:MM)" or "(deleted)"')
+			const [, replyUser, rh, rm, eh, em, deleted, text] = msg
+			if (!deleted && !text?.trim()) return bad('a message needs text')
+			if (replyUser) event.reply = { user: replyUser, minute: helsinki(date, +rh, +rm, 0) }
+			if (eh) {
+				event.edited = helsinki(date, +eh, +em, 0)
+				if (event.edited < event.ms) return bad('an edit must come after the message')
+			}
+			event.deleted = !!deleted
+			event.text = text ?? ''
+			events.push(event)
+		})
+	}
+	// Same-minute events without seconds get ascending random seconds, in their written order.
+	for (let i = 0; i < events.length;) {
+		let j = i
+		while (j < events.length && events[j].ms === events[i].ms && !events[j].seconds) j++
+		const offsets = Array.from({ length: j - i }, () => Math.floor(Math.random() * 60_000)).sort((a, b) => a - b)
+		offsets.forEach((o, k) => (events[i + k].ms += o))
+		i = Math.max(j, i + 1)
+	}
+	return events
+}
+
+export function importHistory(dir: string) {
+	const problems: string[] = []
+	const users = parse(readFileSync(join(dir, 'users.ason'), 'utf8')) as { username: string; name: string }[]
+	const known = new Set(users.map((u) => u.username))
+	const userIds = new Map<string, string>()
+	const firstSeen = new Map<string, number>()
+	const channels: {
+		id: string
+		name: string
+		createdAt: number
+		members: Map<string, number>
+		messages: (Event & { id: string; replyTo: string | null; excerpt: string | null })[]
+	}[] = []
+	const chatDir = join(dir, 'chat')
+	for (const folder of readdirSync(chatDir).sort()) {
+		const files = readdirSync(join(chatDir, folder))
+			.filter((f) => f.endsWith('.txt'))
+			.sort()
+		const events = parseChannel(join(chatDir, folder), files, problems)
+		const members = new Map<string, number>()
+		const messages: (typeof channels)[number]['messages'] = []
+		let name = folder
+		let last = 0
+		events.forEach((e, i) => {
+			const bad = (why: string) => problems.push(`${e.where}: ${why}`)
+			if (!known.has(e.user)) return bad(`${e.user} is not in users.ason`)
+			if (e.ms < last) return bad('this line is earlier than the line before it')
+			last = e.ms = Math.max(e.ms, last + 1)
+			if (!firstSeen.has(e.user) || firstSeen.get(e.user)! > e.ms) firstSeen.set(e.user, e.ms)
+			if ((i === 0) !== (e.kind === 'created')) return bad('"created" must be the channel\'s first line, once')
+			if (e.kind === 'created' || e.kind === 'joined') {
+				if (members.has(e.user)) return bad(`${e.user} is already a member`)
+				members.set(e.user, e.ms)
+			} else if (!members.has(e.user)) return bad(`${e.user} must join before this`)
+			if (e.kind === 'left') members.delete(e.user)
+			if (e.kind === 'renamed') name = e.text
+			let replyTo: string | null = null
+			let excerpt: string | null = null
+			if (e.reply) {
+				const { user, minute } = e.reply
+				const target = messages.findLast(
+					(m) => m.kind === 'message' && m.user === user && m.ms >= minute && m.ms < minute + 60_000,
+				)
+				if (!target) return bad(`no message from ${user} at that minute to reply to`)
+				if (target.deleted) return bad('a deleted message cannot be replied to')
+				replyTo = target.id
+				excerpt = target.text.length > 100 ? target.text.slice(0, 99).trimEnd() + '…' : target.text
+			}
+			for (const r of e.reactions) {
+				if (!known.has(r.user)) bad(`${r.user} is not in users.ason`)
+				else if (!members.has(r.user)) bad(`${r.user} must join before reacting`)
+			}
+			if (new Set(e.reactions.map((r) => r.emoji + ' ' + r.user)).size < e.reactions.length)
+				bad('the same person reacts twice with the same emoji')
+			messages.push({ ...e, id: tidAt('m', e.ms), replyTo, excerpt })
+		})
+		if (events.length) channels.push({ id: tidAt('c', events[0].ms), name, createdAt: events[0].ms, members, messages })
+	}
+	const names = new Set<string>()
+	for (const c of channels) {
+		if (names.has(c.name.toLowerCase())) problems.push(`${chatDir}: two channels end up named #${c.name}`)
+		names.add(c.name.toLowerCase())
+	}
+	if (problems.length) throw new Error(`${problems.length} problems:\n${problems.slice(0, 100).join('\n')}`)
+
+	db.transaction(() => {
+		if (db.query('SELECT 1 FROM users LIMIT 1').get())
+			throw new Error('This database already has users. Choose an empty directory with --data.')
+		const user = db.query(
+			'INSERT INTO users (id, username, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+		)
+		for (const u of users) {
+			const at = firstSeen.get(u.username)
+			if (at === undefined) continue
+			const id = tidAt('u', at - 60_000)
+			userIds.set(u.username, id)
+			user.run(id, u.username, u.name, '', at - 60_000)
+		}
+		const channel = db.query('INSERT INTO channels (id, name, created_at) VALUES (?, ?, ?)')
+		const member = db.query('INSERT INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)')
+		const message = db.query(
+			`INSERT INTO messages (id, channel_id, user_id, kind, text, reply_to, reply_excerpt, nonce, created_at, edited_at, deleted_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		)
+		const reaction = db.query('INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)')
+		for (const c of channels) {
+			channel.run(c.id, c.name, c.createdAt)
+			for (const [u, at] of c.members) member.run(c.id, userIds.get(u)!, at)
+			for (const m of c.messages) {
+				const deletedAt = m.deleted ? m.ms + 30_000 + Math.floor(Math.random() * 600_000) : null
+				message.run(
+					m.id,
+					c.id,
+					userIds.get(m.user)!,
+					m.kind === 'message' ? null : m.kind,
+					m.deleted ? '' : m.text,
+					m.replyTo,
+					m.excerpt,
+					m.id,
+					m.ms,
+					m.edited === undefined ? null : Math.max(m.edited, m.ms + 60_000),
+					deletedAt,
+				)
+				if (m.deleted) continue
+				for (const r of m.reactions) {
+					const delay = 5_000 + Math.floor(Math.random() * Math.random() * 3_600_000)
+					reaction.run(m.id, userIds.get(r.user)!, r.emoji, m.ms + delay)
+				}
+			}
+		}
+	}).immediate()
+	const count = channels.reduce((n, c) => n + c.messages.length, 0)
+	return `Imported ${firstSeen.size} users, ${channels.length} channels and ${count} messages.`
+}

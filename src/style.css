@@ -759,6 +759,9 @@ dialog.message-menu.anchored::backdrop {
 	color: var(--muted);
 	font-style: italic;
 }
+.message.system .text {
+	color: var(--muted);
+}
 .message .edited {
 	color: var(--muted);
 	font-size: 0.75rem;

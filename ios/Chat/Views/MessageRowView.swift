@@ -24,7 +24,7 @@ public struct MessageRowView: View {
                         RoundedRectangle(cornerRadius: 2)
                             .fill(Theme.accent)
                             .frame(width: 3, height: 18)
-                        Text(reply.author.username)
+                        Text(reply.author.name)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Theme.primaryText)
                         Text(reply.excerpt)
@@ -39,11 +39,11 @@ public struct MessageRowView: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Reply to \(reply.author.username): \(reply.excerpt). Activate to jump to original message.")
+                .accessibilityLabel("Reply to \(reply.author.name): \(reply.excerpt). Activate to jump to original message.")
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(message.author.username)
+                Text(message.author.name)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.primaryText)
 
@@ -60,7 +60,12 @@ public struct MessageRowView: View {
                 Spacer()
             }
 
-            if message.isDeleted {
+            if message.isSystem {
+                Text(message.systemText)
+                    .font(.body)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if message.isDeleted {
                 Text("Message deleted")
                     .font(.body)
                     .italic()
@@ -106,12 +111,14 @@ public struct MessageRowView: View {
         .accessibilityIdentifier("message.row.\(message.id)")
         .contextMenu {
             if !isReadOnly && !message.isDeleted {
-                Button {
-                    onReply()
-                } label: {
-                    Label("Reply", systemImage: "arrowshape.turn.up.left")
+                if !message.isSystem {
+                    Button {
+                        onReply()
+                    } label: {
+                        Label("Reply", systemImage: "arrowshape.turn.up.left")
+                    }
                 }
-                if isOwnMessage {
+                if isOwnMessage && !message.isSystem {
                     if let onEdit {
                         Button {
                             onEdit()
@@ -127,7 +134,9 @@ public struct MessageRowView: View {
                         }
                     }
                 }
-                Divider()
+                if !message.isSystem {
+                    Divider()
+                }
                 ForEach(Theme.quickReactions, id: \.self) { emoji in
                     Button("React \(emoji)") {
                         onToggleReaction(emoji)

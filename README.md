@@ -35,10 +35,11 @@ Start the dev server and live web client build:
 
 The web app and HTTP API listen at `http://localhost:6810`.
 
-Useful local inspection commands for builders (pass `--data <dir>` for an isolated checkout or test database):
+Useful local CLI commands for builders (pass `--data <dir>` for an isolated checkout or test database):
 
 ```sh
 ./cli                                  # interactive REPL with help and tab completion
+./cli import <dir>                     # validate and load a written company history into an empty database
 ./cli sqlite 'select name from channels'
 ./cli logs
 ```

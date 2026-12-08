@@ -52,6 +52,11 @@ obvious.
   joined channels. Edited messages show an `(edited)` label; deleted
   messages stay in place as a `Message deleted` tombstone with cleared
   text and reactions so history and change-log catch-up stay intact.
+- Creating, joining, leaving, and renaming a channel each record a
+  system message (`created`, `joined`, `left`, or `renamed`) authored by
+  the acting user and rendered with muted body text. Members can react
+  to system messages, but cannot reply to, edit, or delete them, and
+  system messages do not send push notifications.
 - Show a count for each emoji reaction inside rounded pills (matching
   Slack and iOS). Selecting the same pill again removes the user's own
   reaction.
@@ -61,13 +66,16 @@ obvious.
 - The web app, native iOS app and documented API support the same
   chat actions. STYLE.md defines one distinctive look for both apps;
   use native navigation and text sizing on iOS.
-- Direct messages and attachments are outside the example's scope.
+- Direct messages are outside the example's scope. Attachments are
+  planned because the seed company history needs images and PDFs.
 
 ## Accounts
 
 - Signup is open to anyone by default. Gating only when the user asks.
-- Sign in with a username and password. The username is the nick
-  shown beside messages. No separate display names or profile photos.
+- Sign in with a username and password. Users have an optional display
+  name; clients show the display name when set and fall back to the
+  username. Signup does not set a display name yet (only the history
+  importer sets it for now). Profile photos are still out.
 - Changing a password does not log out other devices or revoke agent
   tokens. Settings lists every logged-in device and active agent token
   with a recognizable label (such as "iOS App 0.6.1 on iPhone 15 Pro"
@@ -267,9 +275,12 @@ component; later uses reuse it.
 - For a web app, `./dev` and `./run` print the address to open when
   the server starts, such as `http://localhost:4711/`, so the user can
   open it directly from the output.
-- `./cli` runs one command (`./cli seed`) or, alone, opens a REPL with
-  help and tab completion. `sqlite` opens `sqlite3` on the configured
-  database.
+- `./cli` runs one command (`./cli seed`, `./cli import <dir>`) or,
+  alone, opens a REPL with help and tab completion. `./cli import`
+  validates a written company history directory and loads it into an
+  empty database with its original timestamps; imported users have no
+  password and cannot sign in. `sqlite` opens `sqlite3` on the
+  configured database.
 - Coding agents can run and verify the app alone locally: start the
   server, seed test data, sign in to disposable accounts without
   production secrets, inspect database state and logs, and capture

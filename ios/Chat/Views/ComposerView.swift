@@ -36,7 +36,7 @@ public struct ComposerView: View {
             if let reply = replyingTo {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Replying to \(reply.author.username)")
+                        Text("Replying to \(reply.author.name)")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(Theme.accent)
                         Text(reply.text)

@@ -341,7 +341,7 @@ public struct ChannelTimelineView: View {
                     onCancelReply: { store.replyingTo = nil },
                     onEditLastOwn: {
                         guard editingMessage == nil,
-                              let lastOwn = messages.last(where: { !$0.isDeleted && $0.author.id == store.currentUser?.id })
+                              let lastOwn = messages.last(where: { !$0.isDeleted && !$0.isSystem && $0.author.id == store.currentUser?.id })
                         else { return false }
                         editDraft = lastOwn.text
                         editingMessage = lastOwn
