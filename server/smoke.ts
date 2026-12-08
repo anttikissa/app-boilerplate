@@ -51,8 +51,8 @@ try {
 	})
 	const preview = await call<{ messages: import('../shared/chat').Message[] }>(messages, 'GET', token)
 	assert.deepEqual(
-		preview.messages.map((m) => m.id),
-		[original],
+		preview.messages.map((m) => m.kind ?? m.id),
+		['created', original],
 	)
 	assert.equal((await request(messages, 'POST', token, { text: 'Early.', nonce: tid('n', 4) })).status, 403)
 	await call(`/api/channels/${id}/members/me`, 'PUT', token)
@@ -62,11 +62,12 @@ try {
 	await call(`/api/messages/${original}/reactions/${encodeURIComponent('👍')}`, 'PUT', token)
 	const { messages: history } = await call<{ messages: import('../shared/chat').Message[] }>(messages, 'GET', alice)
 	assert.deepEqual(
-		history.map((m) => m.id),
-		[original, receipt.id],
+		history.map((m) => m.kind ?? m.id),
+		['created', original, 'joined', receipt.id],
 	)
-	assert.equal(history[1].replyTo?.id, original)
-	assert.deepEqual(history[0].reactions, [{ emoji: '👍', count: 1, mine: false }])
+	const [first, second] = history.filter((m) => !m.kind)
+	assert.equal(second.replyTo?.id, original)
+	assert.deepEqual(first.reactions, [{ emoji: '👍', count: 1, mine: false }])
 	assert.equal((await request('/api/sessions', 'GET', token)).status, 403)
 	assert.equal((await request(`/api/sessions/${session.id}`, 'DELETE', bob)).status, 204)
 	assert.equal((await request(messages, 'GET', token)).status, 401)

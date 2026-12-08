@@ -144,7 +144,9 @@ or other path parameters.
 ## Tests
 
 `./test` runs `bun check` beside `bun test --parallel`; run it for
-every change.
+every change. Run `./test --all` before committing changes to shared
+routes, payloads, or client flows so the smoke and browser checks stay
+green.
 
 Tests are maintenance debt; add one only if it catches a plausible
 regression worth its cost. Keep full suites for self-contained modules
