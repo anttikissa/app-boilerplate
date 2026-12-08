@@ -1,12 +1,15 @@
-// Settings: clock, notifications, logged-in devices and agent tokens, agent pairing, password, update and
-// account controls.
+// Settings: profile photo, clock, notifications, logged-in devices and agent tokens, agent pairing, password,
+// update and account controls.
 import type { Session } from '../shared/chat'
 import { passwordProblem } from '../shared/rules'
 import { api } from './api'
 import { copy } from './copy'
 import { bind, dialog, h, replace, toast } from './dom'
 import { field, form } from './form'
-import { buildVersion, type Clock, setClock, setState, state } from './state'
+import { upload } from './attach'
+import { avatar, paintAvatar } from './avatar'
+import { cropPhoto } from './crop'
+import { buildVersion, type Clock, removePhoto, setClock, setPhoto, setState, state } from './state'
 import { showChangelog } from './views'
 
 const when = (iso: string) =>
@@ -112,6 +115,30 @@ export function settingsView() {
 		},
 	)
 
+	const photo = avatar('large')
+	const picker = h('input', { type: 'file', accept: 'image/*', hidden: true })
+	const changePhoto = h('button', { type: 'button', onclick: () => picker.click() }, copy.changePhoto)
+	const removeButton = h('button', { type: 'button' }, copy.removePhoto)
+	picker.addEventListener('change', async () => {
+		const file = picker.files?.[0]
+		picker.value = ''
+		if (!file) return
+		try {
+			const cropped = await cropPhoto(file)
+			if (cropped) await setPhoto((await upload(cropped)).file)
+		} catch (e) {
+			toast((e as Error).message)
+		}
+	})
+	removeButton.addEventListener('click', () => removePhoto().catch((e) => toast(e.message)))
+	bind(
+		() => [state.me?.photo, state.me?.username, state.me?.displayName] as const,
+		() => {
+			if (state.me) paintAvatar(photo, state.me)
+			removeButton.hidden = !state.me?.photo
+		},
+	)
+
 	const logOut = h('button', { type: 'button' }, copy.logOut)
 	logOut.addEventListener('click', () => api('DELETE', '/api/sessions/current').finally(() => location.assign('/')))
 	const del = h('button', { type: 'button', class: 'danger' }, copy.deleteAccount)
@@ -128,6 +155,16 @@ export function settingsView() {
 			h(
 				'div',
 				{ class: 'settings-content' },
+				section(
+					copy.profilePhoto,
+					h(
+						'div',
+						{ class: 'profile-photo' },
+						photo,
+						h('div', { class: 'actions' }, changePhoto, removeButton),
+						picker,
+					),
+				),
 				section(copy.clock, h('label', { for: 'clock', class: 'visually-hidden' }, copy.clock), clock),
 				section(copy.notifications, pushStatus, h('div', { class: 'actions' }, pushButton)),
 				section(copy.devices, sessions, h('div', { class: 'actions' }, logOutOthers)),

@@ -10,6 +10,7 @@ import {
 } from '../shared/rules'
 import { api } from './api'
 import { upload } from './attach'
+import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { deep, getOwner, snapshot } from 'solid-js'
 import { bind, dialog, h, list, scope, toast, typeToFocus } from './dom'
@@ -640,6 +641,8 @@ function messageView(id: string) {
 	})
 
 	const replySlot = h('div', { class: 'reply-slot', hidden: true })
+	const avatarEl = avatar()
+	const gutterTime = h('time', { class: 'gutter-time' })
 	const nick = h('span', { class: 'nick' })
 	const statusEl = h('button', { type: 'button', class: 'status-emoji', hidden: true })
 	const timeEl = h('time', {})
@@ -649,7 +652,35 @@ function messageView(id: string) {
 	const filesEl = h('div', { class: 'files', hidden: true })
 	const reactionsEl = h('div', { class: 'reactions', hidden: true })
 
-	el.append(replySlot, h('header', {}, nick, statusEl, timeEl, editedEl), bodyEl, editSlot, filesEl, reactionsEl)
+	el.append(
+		replySlot,
+		h(
+			'div',
+			{ class: 'message-row' },
+			h('div', { class: 'gutter' }, avatarEl, gutterTime),
+			h(
+				'div',
+				{ class: 'message-main' },
+				h('header', {}, nick, statusEl, timeEl, editedEl),
+				bodyEl,
+				editSlot,
+				filesEl,
+				reactionsEl,
+			),
+		),
+	)
+
+	bind(
+		() => {
+			const a = state.messages[id]?.author
+			return a ? ([a.photo, a.username, a.displayName] as const) : null
+		},
+		(v) => v && paintAvatar(avatarEl, state.messages[id]!.author),
+	)
+	bind(
+		() => continues(id),
+		(c) => el.classList.toggle('continued', c),
+	)
 
 	bind(
 		() => state.highlight === id,
@@ -714,7 +745,7 @@ function messageView(id: string) {
 		([createdAt, clock]) => {
 			if (!createdAt) return
 			timeEl.setAttribute('datetime', createdAt)
-			timeEl.textContent = time(createdAt, clock)
+			timeEl.textContent = gutterTime.textContent = time(createdAt, clock)
 		},
 	)
 	bind(
@@ -760,6 +791,18 @@ function messageView(id: string) {
 	)
 
 	return el
+}
+
+// Whether a message continues its author's group: the same person posted the message above it within 5
+// minutes on the same day. System messages and replies always start a group.
+function continues(id: string) {
+	const m = state.messages[id]
+	if (!m || m.kind || m.replyTo) return false
+	const ids = state.timelines[m.channelId]?.ids ?? []
+	const p = state.messages[ids[ids.indexOf(id) - 1] ?? '']
+	if (!p || p.kind || p.author.id !== m.author.id) return false
+	const [a, b] = [new Date(p.createdAt), new Date(m.createdAt)]
+	return b.getTime() - a.getTime() < 5 * 60_000 && a.toDateString() === b.toDateString()
 }
 
 const sizeText = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} kB` : `${(n / 1e6).toFixed(1)} MB`)

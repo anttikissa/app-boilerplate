@@ -180,7 +180,8 @@ function applyDraft(s: State, c: Change) {
 		}
 		return
 	}
-	if (c.type === 'user') return applyStatus(s, c.user.id, c.user.status ?? null)
+	if (c.type === 'user')
+		return (applyStatus(s, c.user.id, c.user.status ?? null), applyPhoto(s, c.user.id, c.user.photo ?? null))
 	upsertChannel(s, c.channel)
 }
 
@@ -339,6 +340,23 @@ export async function setStatus(text: string, emoji: string, expiresAt: string |
 export async function clearStatus() {
 	await api('DELETE', '/api/me/status')
 	setState((s) => applyStatus(s, s.me!.id, null))
+}
+
+// --- Profile photo ---
+
+function applyPhoto(s: State, userId: string, photo: string | null) {
+	if (s.me?.id === userId) s.me.photo = photo
+	for (const m of Object.values(s.messages)) if (m.author.id === userId) m.author.photo = photo
+}
+
+export async function setPhoto(file: string) {
+	await api('PUT', '/api/me/photo', { file })
+	setState((s) => applyPhoto(s, s.me!.id, file))
+}
+
+export async function removePhoto() {
+	await api('DELETE', '/api/me/photo')
+	setState((s) => applyPhoto(s, s.me!.id, null))
 }
 
 export function setClock(clock: Clock) {

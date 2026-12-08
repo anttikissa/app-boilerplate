@@ -674,6 +674,133 @@ main {
 .nick {
 	font-weight: var(--fw-semibold);
 }
+.avatar {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	overflow: hidden;
+	color: #fff;
+	font-size: 0.8125rem;
+	font-weight: var(--fw-semibold);
+	line-height: 1;
+	user-select: none;
+}
+.avatar img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.avatar.large {
+	width: 88px;
+	height: 88px;
+	font-size: 2rem;
+}
+.message-row {
+	display: grid;
+	grid-template-columns: 32px minmax(0, 1fr);
+	column-gap: 10px;
+}
+.message-main {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-width: 0;
+}
+.message > .reply-slot > .reply-to {
+	margin-left: 42px;
+}
+.gutter {
+	display: flex;
+	justify-content: center;
+}
+.gutter-time {
+	display: none;
+}
+.message.continued {
+	padding-top: 2px;
+	margin-top: -6px;
+}
+.message.continued .avatar,
+.message.continued header > :not(.edited),
+.message.continued header:has(> .edited[hidden]) {
+	display: none;
+}
+.message.continued .message-main {
+	flex-flow: row wrap;
+	align-items: baseline;
+	column-gap: var(--space-2);
+}
+.message.continued .message-main > *,
+.message.continued .edit-slot > * {
+	flex-basis: 100%;
+	order: 2;
+}
+.message.continued .message-main > .text {
+	flex-basis: auto;
+	order: 0;
+	min-width: 0;
+}
+.message.continued .message-main > header {
+	flex-basis: auto;
+	order: 1;
+}
+.message.continued .gutter-time {
+	display: block;
+	visibility: hidden;
+	font-size: 0.6875rem;
+	line-height: 1.45rem;
+	white-space: nowrap;
+}
+.message.continued:hover .gutter-time,
+.message.continued.menu-open .gutter-time {
+	visibility: visible;
+}
+.profile-photo {
+	display: flex;
+	align-items: center;
+	gap: var(--space-4);
+}
+.crop-area {
+	position: relative;
+	width: 280px;
+	height: 280px;
+	margin: 0 auto;
+	overflow: hidden;
+	border-radius: var(--radius-md);
+	background: #000;
+	touch-action: none;
+	cursor: grab;
+}
+.crop-area canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+.crop-area::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	box-shadow: 0 0 0 999px rgb(0 0 0 / 0.55);
+	pointer-events: none;
+}
+.crop-area:focus-visible,
+dialog.crop input[type='range']:focus-visible {
+	box-shadow: 0 0 0 3.5px var(--focus-halo);
+}
+dialog.crop input[type='range'] {
+	width: 100%;
+	height: auto;
+	margin: var(--space-4) 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: none;
+	box-shadow: none;
+}
 .status-emoji {
 	align-self: center;
 	min-height: 0;
