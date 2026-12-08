@@ -122,33 +122,45 @@ Run the headless Chrome two-account browser check (`--expensive`), or run fast c
 
 ## Deployment
 
-Deployment artifacts live in `ops/app-boilerplate.service`, `ops/app-boilerplate-dev.service`, `ops/Caddyfile`, and `./deploy`.
+Deployment artifacts live in `ops/hello.service`, `ops/hello-dev.service`, `ops/Caddyfile`, and `./deploy`. Both `server/config.ts` and `./deploy` read the app name (`hello`) from `package.json`, keeping it separate from the repository name (`app-boilerplate`).
 
 ### One-time host setup
 
 1. Install Bun at `~/.bun/bin/bun` and `sqlite3`.
-2. Create a writable daily log directory at `/var/log/app-boilerplate`.
-3. Create the service root and secrets file (`mode 600`) at `~/app-boilerplate/.env.prod` using `.env.example` as a template. (For an optional dev service, also create `~/app-boilerplate-dev/.env.dev`.)
-4. Install `ops/app-boilerplate.service` as `~/.config/systemd/user/app-boilerplate.service` (and optionally `ops/app-boilerplate-dev.service` for dev), then run:
+2. Enable user lingering so systemd user units stay running after SSH closes:
+
+   ```sh
+   loginctl enable-linger <user>
+   ```
+
+3. Create a writable daily log directory at `/var/log/hello` (for other projects, `/var/log/<name>`).
+4. Create the deploy root and secrets file (`mode 600`) at `~/hello-prod/.env.prod` using `.env.example` as a template. Using the `-prod` suffix prevents collisions with a working checkout at `~/hello`. (For an optional dev service, also create `~/hello-dev/.env.dev`.)
+5. Install `ops/hello.service` as `~/.config/systemd/user/hello.service` (and optionally `ops/hello-dev.service` for dev), which configures `MemoryMax=1G`, `Restart=always`, `RestartSec=1`, and `PATH` for `~/.bun/bin`, then run:
 
    ```sh
    systemctl --user daemon-reload
-   systemctl --user enable app-boilerplate.service
+   systemctl --user enable hello.service
    ```
 
-5. Configure Caddy with `ops/Caddyfile` (replacing `app.example.com` with your domain) so Caddy retries `127.0.0.1:6800` during restarts and serves JSON or HTML `503` fallback responses with `Retry-After: 1`.
+6. Configure Caddy with `ops/Caddyfile` (replacing `app.example.com` with your domain) so Caddy retries `127.0.0.1:6800` during restarts and serves JSON or HTML `503` fallback responses with `Retry-After: 1`.
+7. On a development machine, optionally set the local (uncommitted) Git config key so `./deploy` pushes `main` and runs over SSH on the server:
+
+   ```sh
+   git config deploy.host deploy@example.com
+   ```
 
 ### Deploy a release
 
-Run on the service host (use `./deploy` without `--prod` for an optional dev instance):
+Run from a development machine (with `git config deploy.host` set) or directly on the server:
 
 ```sh
-./deploy --prod
+./deploy          # deploy production (same as ./deploy --prod)
+./deploy --dev    # deploy an optional dev instance
 ```
 
-`./deploy --prod` clones `origin/main` into `~/app-boilerplate/next`, installs dependencies, runs `./test`, builds `dist-prod/`, backs up the database, verifies schema compatibility against both the new and previous releases (unless a migration starts with `-- breaking`), links `.env.prod`, runs migrations, moves `next/` to `app/`, restarts `app-boilerplate.service`, verifies `/api/version`, rolls back automatically on failure, and keeps the 5 newest previous releases in `attic/`.
+`./deploy` serializes overlapping deploys with `flock` (`~/hello-prod/.deploy.lock`), warns if `app/` has uncommitted or unpushed changes (still preserved in `attic/`), clones locally from `app/` and fetches `origin/main` into `~/hello-prod/next` (or clones `origin` on first deploy), installs with `bun install --frozen-lockfile`, runs `./test` and `./build --prod` in parallel, verifies schema compatibility on a snapshot copy of the database against both the new and previous releases (stopping the service before migrating if a new migration starts with `-- breaking`), links `.env.prod`, runs migrations, moves `app/` to `attic/` (keeping the 5 newest previous releases), moves `next/` to `app/`, restarts `hello.service`, and verifies `/api/version` matches the new commit. On failure, `./deploy` rolls back automatically and moves the failed candidate to `attic/failed-...` so `next/` never blocks future deploys.
 
-If a release containing a `-- breaking` migration fails after the migration has started, `./deploy` leaves the old service stopped on purpose so old code does not run against a changed schema. Pre-migration backups live in `~/app-boilerplate/data/backups/`. While the service remains stopped, move the suspect `app.sqlite`, `app.sqlite-wal`, and `app.sqlite-shm` files aside before restoring a backup and starting the service again.
+If a release containing a `-- breaking` migration fails after the migration has started, `./deploy` leaves the old service stopped on purpose so old code does not run against a changed schema. Pre-migration backups live in `~/hello-prod/data/backups/`. While the service remains stopped, move the suspect `app.sqlite`, `app.sqlite-wal`, and `app.sqlite-shm` files aside before restoring a backup and starting the service again.
 
 ## Project layout
 

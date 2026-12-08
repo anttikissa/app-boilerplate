@@ -10,10 +10,13 @@ tell the Hello chat layer apart from the reusable foundation.
    directory with `git archive HEAD`. Never copy a working checkout
    wholesale, because `.env*` secrets, live SQLite databases, iOS user
    settings, and build outputs must not carry over.
-2. Rename `app-boilerplate` everywhere — including `package.json`,
-   `ops/app-boilerplate.service`, `ops/app-boilerplate-dev.service`,
-   `ops/Caddyfile`, `deploy`, and the iOS bundle identifier
-   `com.example.chat`.
+2. Rename `"name"` in `package.json` to your app name (separate from the
+   repository name; `server/config.ts` and `./deploy` read it
+   automatically to set `~/<name>-prod`, `/var/log/<name>`, and the
+   `<name>.service` unit). Also rename `ops/hello.service` and
+   `ops/hello-dev.service` (updating their paths and description),
+   update `ops/Caddyfile` with your domain, and replace the iOS bundle
+   identifier `com.example.chat`.
 3. Run `git init`, run `./install`, and create the new GitHub repository.
 4. Replace the opening paragraph of `AGENTS.md` with a short description
    of what the new app is.

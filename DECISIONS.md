@@ -10,8 +10,10 @@ obvious.
   only when a change needs testing outside production, at
   `dev.<service>.<root domain>`. A `/dev` path is out: absolute URLs,
   cookie paths and the service worker scope break.
-- One flag, `--prod`, for every command; without it everything runs
-  as dev.
+- One flag, `--prod`, for local commands (`./dev`, `./run`, `./build`,
+  `./cli`); without it they run as dev. `./deploy` defaults to
+  production (`./deploy` or `./deploy --prod`) and uses `--dev` for an
+  optional dev instance.
 - Dev builds must not pass for production at a glance. They keep the
   production theme and add orange markers; `STYLE.md` lists them.
 - Data and secrets live in the home folder, or on a mounted disk when
@@ -278,13 +280,35 @@ component; later uses reuse it.
 
 ## Deployment
 
+- `package.json` holds the app name (for Hello: `hello`), separate from
+  the repository name (`app-boilerplate`). Both `server/config.ts` and
+  `./deploy` read it automatically: production lives at `~/<name>-prod`
+  (holding `app/`, `next/`, `attic/`, `data/`, and `.env.prod`), an
+  optional dev instance lives at `~/<name>-dev`, production logs live
+  in `/var/log/<name>`, and the systemd user unit lives at
+  `~/.config/systemd/user/<name>.service` (configured with
+  `MemoryMax=1G`, `Restart=always`, `RestartSec=1`, `PATH` for
+  `~/.bun/bin`, and user lingering enabled via
+  `loginctl enable-linger <user>`). The `-prod` suffix avoids colliding
+  with a working checkout at `~/<name>`.
 - One process, zero downtime without two servers: Caddy retries the
   closed port (`lb_try_duration 30s`) while the app restarts, then
   shows a bundled 503 page. On SIGTERM the app closes its port, lets
   open requests finish, and exits; systemd kills it after 10 s.
-- Build and smoke-test in `next/`, move `app/` to
-  `attic/app-<commit>`, move `next/` to `app/`, migrate, start. Keep
-  the 5 newest folders in the attic. Roll back on failure.
+- `./deploy` runs either from a development machine (when local
+  `git config deploy.host` is set, pushing `main` and running over SSH)
+  or directly on the server. It queues overlapping runs with `flock`
+  (`~/<name>-<env>/.deploy.lock`), warns if `app/` has uncommitted or
+  unpushed changes, clones locally from `app/` and fetches `origin/main`
+  into `next/` (or clones `origin` on first deploy), installs with
+  `bun install --frozen-lockfile`, runs `./test` and `./build --prod` in
+  parallel, verifies schema compatibility on a snapshot copy against
+  both new and old releases (stopping before `-- breaking` migrations),
+  links `.env.<env>`, migrates, moves `app/` to `attic/` and `next/` to
+  `app/`, restarts the unit, verifies `/api/version`, keeps the 5 newest
+  releases in `attic/`, and rolls back on failure by moving the failed
+  candidate to `attic/failed-...` so `next/` never blocks future
+  deploys.
 - The 503 page reloads every 0.5 s. API requests get JSON with status
   503 and `Retry-After`; every client obeys it.
 
