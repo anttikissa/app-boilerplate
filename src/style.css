@@ -1124,7 +1124,6 @@ dialog.dialog-changelog[open] {
 .changelog-item.is-new {
 	background: var(--accent-tint);
 	border-color: var(--accent);
-	border-left-width: 3px;
 }
 .changelog-item.is-current {
 	background: var(--surface);
