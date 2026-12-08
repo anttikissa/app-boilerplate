@@ -33,7 +33,7 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   shell) plus the chat parts of `src/state.ts`, `src/copy.ts`, and
   `src/style.css`.
 - **iOS client:** `ios/Chat/Views/` (channel list, timeline, composer,
-  message row, and new-channel sheet), the chat parts of
+  message row, image viewer, and new-channel sheet), the chat parts of
   `ios/Chat/Core/` (`Models.swift`, `APIClient.swift`, `ChatStore.swift`,
   `OfflineCache.swift`, and `Validation.swift`), and the chat tests in
   `ios/ChatTests/` and `ios/ChatUITests/`.
@@ -66,8 +66,9 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
 - **Shared utilities:** `shared/ason.ts`, `shared/tid.ts`, and the
   account and label rules in `shared/rules.ts`.
 - **Web and iOS shells:** `src/main.ts`, `src/dom.ts`, `src/api.ts`,
-  `src/attach.ts` (file uploads with photo shrinking), `src/form.ts`,
-  `src/settings.ts`, `src/sw.ts`, and `src/index.html`;
+  `src/attach.ts` (file uploads with photo shrinking), `src/viewer.ts`
+  (full-screen image viewer), `src/form.ts`, `src/settings.ts`,
+  `src/sw.ts`, and `src/index.html`;
   `ios/Chat/Core/ASON.swift`, `Crockford.swift`, `KeychainStore.swift`,
   and `TimeFormatting.swift`; and `ios/Chat/Views/AuthView.swift`,
   `SettingsView.swift`, and `RootView.swift`.
