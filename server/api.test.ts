@@ -3,6 +3,7 @@ import { describe, expect, setSystemTime, test } from 'bun:test'
 import { parse } from '../shared/ason'
 import type { Change, Channel, Message } from '../shared/chat'
 import { fetch } from './app'
+import { out } from './log'
 type Json = any
 
 // Each signup comes from its own address, so the per-address limits never trip.
@@ -416,5 +417,27 @@ describe('client address', () => {
 		for (let i = 0; i < 5; i++) expect(await signup('127.0.0.1', '198.51.100.7')).toBe(201)
 		expect(await signup('127.0.0.1', '198.51.100.7')).toBe(429)
 		expect(await signup('127.0.0.1', '198.51.100.8')).toBe(201)
+	})
+})
+
+describe('request log', () => {
+	test('never holds passwords, tokens, pairing codes or message text', async () => {
+		const lines: string[] = []
+		const write = out.write
+		out.write = (line) => void lines.push(line)
+		try {
+			const alice = await account()
+			const channel: Channel = (await call('POST', '/api/channels', alice.token, { name: 'logged' })).body
+			await call('POST', `/api/channels/${channel.id}/messages`, alice.token, { text: 'meet at noon', nonce: 'n1' })
+			const { body } = await call('POST', '/api/pairing-codes', alice.token, {})
+			await call('POST', '/api/agent-tokens', undefined, { code: body.code, label: 'agent', extra: 'unlisted' }, ip())
+			const log = lines.join('\n')
+			for (const hidden of ['password1', alice.token, body.code, 'meet at noon', 'unlisted'])
+				expect(log).not.toContain(hidden)
+			expect(log).toContain("text: '<12 chars>'")
+			expect(log).toContain(`${alice.id} POST /api/channels/${channel.id}/messages`)
+		} finally {
+			out.write = write
+		}
 	})
 })

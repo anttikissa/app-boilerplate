@@ -166,8 +166,8 @@ async function signup(p: Page, username: string) {
 	await p.until(`document.querySelector('.sidebar .me')?.textContent === ${JSON.stringify(username)}`, 'signup')
 }
 
-// The messages in the open timeline as "author: text [reactions]".
-const timeline = `[...document.querySelectorAll('.timeline .message')].map((m) =>
+// The people's messages in the open timeline as "author: text [reactions]"; system lines are left out.
+const timeline = `[...document.querySelectorAll('.timeline .message:not(.system)')].map((m) =>
 	m.querySelector('.nick').textContent + ': ' + m.querySelector('.text').textContent +
 	[...m.querySelectorAll('.reactions .reaction')].map((r) => ' [' + r.textContent + (r.ariaPressed === 'true' ? ' mine' : '') + ']').join(''))`
 const lines = (p: Page): Promise<string[]> => p.evaluate(timeline)

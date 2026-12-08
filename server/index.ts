@@ -1,10 +1,10 @@
 // Starts the server: checks the web build, listens, logs its sizes, and on SIGTERM stops taking requests,
 // lets open ones finish and exits.
-import { fetch, version } from './app'
+import { counts, fetch, version } from './app'
 import { config } from './config'
-import { log } from './log'
+import { log, watchStalls } from './log'
 import { requireBuild } from './static'
-import { closeAll } from './sync'
+import { closeAll, openStreams } from './sync'
 
 await requireBuild()
 
@@ -19,6 +19,16 @@ setTimeout(() => {
 		`sizes: logs ${size(config.logs)}, database ${size(config.db)}, server ${size(root + 'server')}, client ${size(config.dist)}`,
 	)
 }, 1000)
+
+watchStalls()
+
+// Once an hour: the requests since the last line, the open event streams and the memory in use.
+setInterval(() => {
+	const { requests, errors, slow } = counts
+	const mb = Math.round(process.memoryUsage.rss() / 1e6)
+	log(`stats: ${requests} requests, ${errors} server errors, ${slow} slow, ${openStreams()} streams, ${mb} MB memory`)
+	Object.assign(counts, { requests: 0, errors: 0, slow: 0 })
+}, 3_600_000).unref()
 
 process.on('SIGTERM', async () => {
 	log('SIGTERM: stopping')

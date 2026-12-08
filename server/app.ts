@@ -20,12 +20,27 @@ import {
 } from './auth'
 import * as chat from './chat'
 import { db } from './db'
-import { encode, errorResponse, fail, HttpError, readBody, respond, text, check } from './http'
+import {
+	body,
+	type BodySchema,
+	brief,
+	encode,
+	errorResponse,
+	fail,
+	HttpError,
+	invalid,
+	privateText,
+	pub,
+	readBody,
+	respond,
+	secret,
+} from './http'
 import { hit, reset, take, wait } from './limits'
 import { log } from './log'
 import * as push from './push'
 import { serveStatic } from './static'
 import { changes, closeSessions, lastSeq, stream } from './sync'
+import { Schema, v, ValidationError } from './validate'
 import {
 	channelNameProblem,
 	emojiProblem,
@@ -53,24 +68,37 @@ export function currentVersion() {
 
 export const version = currentVersion()
 
-type Ctx = {
+type Ctx<B> = {
 	req: Request
 	url: URL
 	params: string[]
 	auth: Auth
 	ip: string
-	body(): Promise<Record<string, unknown>>
+	// The request body, checked by the route's schema.
+	body: B
+	// A response that stays open (the event stream) calls this when it ends, for the log.
+	ended(): void
 }
 type Result = Response | { status?: number; body?: unknown; headers?: Record<string, string> }
+type Handler<B> = (c: Ctx<B>) => Result | Promise<Result>
 // public: no login; user: any login; owner: a device login, never an agent token.
 type Access = 'public' | 'user' | 'owner'
-type Route = { method: string; pattern: RegExp; access: Access; handle(c: Ctx): Result | Promise<Result> }
+type Route = { method: string; pattern: RegExp; access: Access; schema?: BodySchema<any>; handle: Handler<any> }
 
 const routes: Route[] = []
-function route(method: string, path: string, access: Access, handle: Route['handle']) {
+function route(method: string, path: string, access: Access, handle: Handler<{}>): void
+function route<B>(method: string, path: string, access: Access, schema: BodySchema<B>, handle: Handler<B>): void
+function route(method: string, path: string, access: Access, a: any, b?: any) {
 	const pattern = new RegExp(`^${path.replace(/:\w+/g, '([^/]+)')}$`)
-	routes.push({ method, pattern, access, handle })
+	routes.push({ method, pattern, access, schema: b && a, handle: b ?? a })
 }
+
+// A text field checked by its shared rule; a missing one gets the rule's message for an empty value.
+const rule = (problem: (s: string) => string) => v.string(problem('')).refine((s) => !problem(s), problem)
+const given = (field: string) => v.string(`Add the "${field}" field.`)
+const Label = pub(rule(labelProblem).transform((s) => s.trim()))
+const Cookie = pub(v.boolean('cookie must be true or false.').default(false))
+const Anything = new Schema((x) => x)
 
 const ok = (body: unknown, status = 200): Result => ({ status, body })
 
@@ -88,34 +116,37 @@ function tooMany(seconds: number, reason: string) {
 // Signup, login and pairing share 10 requests a minute per IP.
 const authLimit = (ip: string) => limited(`auth:${ip}`, 10, 60_000, 'Too many sign-in attempts from this address.')
 
-function logIn(c: Ctx, user: { id: string; username: string }, label: string, cookie: boolean, status: number): Result {
+function logIn(
+	c: Ctx<unknown>,
+	user: { id: string; username: string },
+	label: string,
+	cookie: boolean,
+	status: number,
+): Result {
 	const { token } = createSession(user.id, 'device', label)
 	if (cookie) return { status, body: { user }, headers: { 'set-cookie': sessionCookie(token) } }
 	return { status, body: { user, token } }
 }
 
-const logoutHeaders = (c: Ctx): Record<string, string> => (c.auth.session.cookie ? { 'set-cookie': clearCookie } : {})
-
-function label(body: Record<string, unknown>) {
-	const value = text(body, 'label')!
-	check('label', labelProblem(value))
-	return value.trim()
-}
+const logoutHeaders = (c: Ctx<unknown>): Record<string, string> =>
+	c.auth.session.cookie ? { 'set-cookie': clearCookie } : {}
 
 // --- Accounts ---
 
-route('POST', '/api/users', 'public', async (c) => {
+const Signup = body({
+	username: pub(rule(usernameProblem)),
+	password: secret(rule(passwordProblem)),
+	label: Label,
+	cookie: Cookie,
+})
+
+route('POST', '/api/users', 'public', Signup, async (c) => {
 	authLimit(c.ip)
-	const body = await c.body()
-	const username = text(body, 'username')!
-	const password = text(body, 'password')!
-	check('username', usernameProblem(username))
-	check('password', passwordProblem(password))
-	const name = label(body)
+	const { username, password, label, cookie } = c.body
 	limited(`signup:${c.ip}`, 5, 3_600_000, 'Too many new accounts from this address.')
 	const user = await signup(username, password)
 	log(`signup ${user.id} ${username}`)
-	return logIn(c, user, name, body.cookie === true, 201)
+	return logIn(c, user, label, cookie, 201)
 })
 
 route('GET', '/api/usernames/:name', 'public', (c) => {
@@ -123,12 +154,16 @@ route('GET', '/api/usernames/:name', 'public', (c) => {
 	return ok({ available: !usernameProblem(name) && !db.query('SELECT 1 FROM users WHERE username = ?').get(name) })
 })
 
-route('POST', '/api/sessions', 'public', async (c) => {
+const Login = body({
+	username: pub(given('username')),
+	password: secret(given('password')),
+	label: Label,
+	cookie: Cookie,
+})
+
+route('POST', '/api/sessions', 'public', Login, async (c) => {
 	authLimit(c.ip)
-	const body = await c.body()
-	const username = text(body, 'username')!
-	const password = text(body, 'password')!
-	const name = label(body)
+	const { username, password, label, cookie } = c.body
 	const key = `login:${username.toLowerCase()}`
 	const seconds = wait(key, 10, 15 * 60_000)
 	if (seconds) throw tooMany(seconds, 'Too many wrong passwords for this username.')
@@ -138,7 +173,7 @@ route('POST', '/api/sessions', 'public', async (c) => {
 		fail(401, 'wrong_password', 'The username or password is wrong.')
 	}
 	reset(key)
-	return logIn(c, user, name, body.cookie === true, 200)
+	return logIn(c, user, label, cookie, 200)
 })
 
 route('GET', '/api/me', 'user', (c) => ok({ user: c.auth.user, session: sessionOf(c.auth, c.auth.session.id) }))
@@ -163,22 +198,20 @@ route('DELETE', '/api/sessions', 'owner', (c) => {
 	return { status: 204 }
 })
 
-route('PUT', '/api/me/password', 'owner', async (c) => {
-	const body = await c.body()
-	const current = text(body, 'current')!
-	const password = text(body, 'password')!
+const NewPassword = body({ current: secret(given('current')), password: secret(rule(passwordProblem)) })
+
+route('PUT', '/api/me/password', 'owner', NewPassword, async (c) => {
+	const { current, password } = c.body
 	if (!(await checkPassword(c.auth.user.username, current)))
 		fail(403, 'wrong_password', 'The current password is wrong.', { field: 'current' })
-	check('password', passwordProblem(password))
 	await setPassword(c.auth.user.id, password)
 	return { status: 204 }
 })
 
 // Deleting an account keeps its messages, so others' timelines and replies stay whole, under a name that
 // cannot log in; it leaves every channel and ends every session.
-route('DELETE', '/api/me', 'owner', async (c) => {
-	const body = await c.body()
-	if (!(await checkPassword(c.auth.user.username, text(body, 'password')!)))
+route('DELETE', '/api/me', 'owner', body({ password: secret(given('password')) }), async (c) => {
+	if (!(await checkPassword(c.auth.user.username, c.body.password)))
 		fail(403, 'wrong_password', 'The password is wrong.', { field: 'password' })
 	const id = c.auth.user.id
 	const joined = db.query<{ channel_id: string }, [string]>('SELECT channel_id FROM members WHERE user_id = ?').all(id)
@@ -191,24 +224,19 @@ route('DELETE', '/api/me', 'owner', async (c) => {
 	return { status: 204, headers: logoutHeaders(c) }
 })
 
-route('POST', '/api/pairing-codes', 'owner', async (c) => {
-	const body = await c.body()
-	const days = body.expiresInDays
-	if (
-		days !== undefined &&
-		days !== null &&
-		(!Number.isInteger(days) || (days as number) < 1 || (days as number) > 365)
-	)
-		fail(422, 'invalid', 'expiresInDays must be a whole number from 1 to 365, or left out.', { field: 'expiresInDays' })
-	return ok(createPairingCode(c.auth.user.id, body.readOnly === true, (days as number) ?? null), 201)
+const days = 'expiresInDays must be a whole number from 1 to 365, or left out.'
+const NewCode = body({
+	readOnly: pub(v.boolean('readOnly must be true or false.').default(false)),
+	expiresInDays: pub(v.int(days).min(1, days).max(365, days).optional()),
 })
 
-route('POST', '/api/agent-tokens', 'public', async (c) => {
+route('POST', '/api/pairing-codes', 'owner', NewCode, (c) =>
+	ok(createPairingCode(c.auth.user.id, c.body.readOnly, c.body.expiresInDays ?? null), 201),
+)
+
+route('POST', '/api/agent-tokens', 'public', body({ code: secret(given('code')), label: Label }), (c) => {
 	authLimit(c.ip)
-	const body = await c.body()
-	const code = text(body, 'code')!
-	const name = label(body)
-	const paired = redeemPairingCode(code, name)
+	const paired = redeemPairingCode(c.body.code, c.body.label)
 	if (!paired)
 		fail(401, 'invalid_code', 'This pairing code is wrong, used or expired. Ask the account owner for a new one.')
 	log(`paired agent ${paired.id} for ${paired.user.id}`)
@@ -225,18 +253,14 @@ route('GET', '/api/channels', 'user', (c) =>
 	ok({ channels: chat.channels(c.auth.user.id, c.url.searchParams.get('q') ?? '') }),
 )
 
-route('POST', '/api/channels', 'user', async (c) => {
-	const name = text(await c.body(), 'name')!
-	check('name', channelNameProblem(name))
-	return ok(chat.createChannel(c.auth.user.id, name), 201)
-})
+const ChannelName = body({ name: pub(rule(channelNameProblem)) })
+
+route('POST', '/api/channels', 'user', ChannelName, (c) => ok(chat.createChannel(c.auth.user.id, c.body.name), 201))
 
 route('GET', '/api/channels/:id', 'user', (c) => ok(chat.channel(c.params[0], c.auth.user.id)))
-route('PATCH', '/api/channels/:id', 'user', async (c) => {
-	const name = text(await c.body(), 'name')!
-	check('name', channelNameProblem(name))
-	return ok(chat.renameChannel(c.params[0], c.auth.user.id, name))
-})
+route('PATCH', '/api/channels/:id', 'user', ChannelName, (c) =>
+	ok(chat.renameChannel(c.params[0], c.auth.user.id, c.body.name)),
+)
 route('PUT', '/api/channels/:id/members/me', 'user', (c) => ok(chat.join(c.params[0], c.auth.user.id)))
 route('DELETE', '/api/channels/:id/members/me', 'user', (c) => ok(chat.leave(c.params[0], c.auth.user.id)))
 
@@ -248,30 +272,30 @@ route('GET', '/api/channels/:id/messages', 'user', (c) => {
 	return ok(chat.history(c.params[0], c.auth.user.id, q.get('before'), limit))
 })
 
-route('POST', '/api/channels/:id/messages', 'user', async (c) => {
-	const body = await c.body()
-	const message = text(body, 'text')!
-	const nonce = text(body, 'nonce')!
-	const replyTo = text(body, 'replyTo', false) ?? null
-	check('text', messageProblem(message))
-	check('nonce', nonceProblem(nonce))
-	const { message: m, created } = chat.post(c.params[0], c.auth.user.id, message, replyTo, nonce)
+const MessageText = privateText(rule(messageProblem))
+const NewMessage = body({
+	text: MessageText,
+	nonce: pub(rule(nonceProblem)),
+	replyTo: pub(v.string('replyTo must be a message id.').optional()),
+})
+
+route('POST', '/api/channels/:id/messages', 'user', NewMessage, (c) => {
+	const { text, nonce, replyTo } = c.body
+	const { message: m, created } = chat.post(c.params[0], c.auth.user.id, text, replyTo ?? null, nonce)
 	if (created) push.notify(m).catch((e) => log(`push ${m.id} failed: ${e.message}`))
 	return ok(m, created ? 201 : 200)
 })
 
 route('GET', '/api/messages/:id', 'user', (c) => ok(chat.message(c.params[0], c.auth.user.id)))
-route('PATCH', '/api/messages/:id', 'user', async (c) => {
-	const body = await c.body()
-	const message = text(body, 'text')!
-	check('text', messageProblem(message))
-	return ok(chat.editMessage(c.params[0], c.auth.user.id, message))
-})
+route('PATCH', '/api/messages/:id', 'user', body({ text: MessageText }), (c) =>
+	ok(chat.editMessage(c.params[0], c.auth.user.id, c.body.text)),
+)
 route('DELETE', '/api/messages/:id', 'user', (c) => ok(chat.deleteMessage(c.params[0], c.auth.user.id)))
 
 for (const method of ['PUT', 'DELETE'])
 	route(method, '/api/messages/:id/reactions/:emoji', 'user', (c) => {
-		check('emoji', emojiProblem(c.params[1]))
+		const problem = emojiProblem(c.params[1])
+		if (problem) fail(422, 'invalid', problem, { field: 'emoji' })
 		return ok(chat.react(c.params[0], c.auth.user.id, c.params[1], method === 'PUT'))
 	})
 
@@ -341,8 +365,14 @@ route('GET', '/api/changes', 'user', (c) => ok(changes(cursor(c.url.searchParams
 
 route('GET', '/api/events', 'user', (c) => {
 	const since = cursor(c.req.headers.get('last-event-id') ?? c.url.searchParams.get('since'))
-	const body = stream(c.auth.user.id, c.auth.session.id, c.auth.session.expiresAt, since, currentVersion(), (v) =>
-		encode(c.req, v),
+	const body = stream(
+		c.auth.user.id,
+		c.auth.session.id,
+		c.auth.session.expiresAt,
+		since,
+		currentVersion(),
+		(v) => encode(c.req, v),
+		c.ended,
 	)
 	return new Response(body, {
 		headers: {
@@ -357,10 +387,9 @@ route('GET', '/api/events', 'user', (c) => {
 
 route('GET', '/api/push/key', 'public', async () => ok({ publicKey: await push.publicKey() }))
 
-route('PUT', '/api/sessions/current/push', 'owner', async (c) => {
-	const body = await c.body()
-	const web = body.web as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } } | undefined
-	const apns = body.apns as { token?: unknown; sandbox?: unknown } | undefined
+route('PUT', '/api/sessions/current/push', 'owner', body({ web: secret(Anything), apns: secret(Anything) }), (c) => {
+	const web = c.body.web as { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } } | undefined
+	const apns = c.body.apns as { token?: unknown; sandbox?: unknown } | undefined
 	if (web) {
 		const sub = push.validSubscription(web)
 		if (!sub)
@@ -390,15 +419,52 @@ route('POST', '/api/sessions/:id/test-push', 'owner', async (c) => {
 
 // The client's IP. A request through Caddy on this host comes from loopback with X-Forwarded-For, whose last
 // entry Caddy wrote; a direct request uses its own address, so a forged header cannot pick the IP.
+const loopback = /^(127\.|::1$|::ffff:127\.)/
+
 function ipOf(req: Request, server?: Server<unknown>) {
 	const peer = server?.requestIP(req)?.address ?? '127.0.0.1'
-	if (!/^(127\.|::1$|::ffff:127\.)/.test(peer)) return peer
+	if (!loopback.test(peer)) return peer
 	return req.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() || peer
 }
 
+// "3ms", "12s" or "2m5s".
+function duration(ms: number) {
+	if (ms < 10_000) return `${ms}ms`
+	const s = Math.round(ms / 1000)
+	return s < 120 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60}s`
+}
+
+// For the hourly stats line: requests, server errors and slow requests since the last one.
+export const counts = { requests: 0, errors: 0, slow: 0 }
+let requests = 0
+
+// Each API request logs two lines tied by its number in base 36: "<n> > <ip> <user> GET /api/x <body>" when it
+// starts, and "<n> < GET /api/x 200 3ms" when it ends; an event stream ends when it closes. A request over
+// 500 ms ends with "slow".
 export async function fetch(req: Request, server?: Server<unknown>): Promise<Response> {
 	const url = new URL(req.url)
 	if (!url.pathname.startsWith('/api/')) return serveStatic(req, url.pathname)
+	const t0 = performance.now()
+	const n = (requests++).toString(36)
+	const ip = ipOf(req, server)
+	const what = `${req.method} ${url.pathname}${url.search}`
+	let auth: Auth | null = null
+	let started = false
+	const start = (detail = '') => {
+		if (started) return
+		started = true
+		const who = auth ? ` ${auth.user.id}${auth.session.kind === 'agent' ? ' agent' : ''}` : ''
+		log(`${n} > ${loopback.test(ip) ? 'local' : ip}${who} ${what}${detail}`)
+	}
+	const done = (status: number, note = '', open = false) => {
+		start()
+		const ms = Math.round(performance.now() - t0)
+		const slow = ms > 500 && !open
+		counts.requests++
+		if (status >= 500) counts.errors++
+		if (slow) counts.slow++
+		log(`${n} < ${what} ${status} ${duration(ms)}${note}${slow ? ' slow' : ''}`)
+	}
 	try {
 		let match: RegExpExecArray | null = null
 		const found = routes.filter((r) => r.pattern.test(url.pathname))
@@ -408,7 +474,7 @@ export async function fetch(req: Request, server?: Server<unknown>): Promise<Res
 			fail(404, 'not_found', 'No API endpoint has this path. See /api.md.')
 		}
 		match = r.pattern.exec(url.pathname)!
-		const auth = r.access === 'public' ? null : authenticate(req)
+		auth = r.access === 'public' ? null : authenticate(req)
 		if (r.access !== 'public') {
 			if (!auth) fail(401, 'unauthenticated', 'Log in, or send Authorization: Bearer <token>.')
 			if (r.access === 'owner' && auth.session.kind === 'agent')
@@ -426,24 +492,38 @@ export async function fetch(req: Request, server?: Server<unknown>): Promise<Res
 				fail(403, 'forbidden', 'This request came from another site.')
 			if (write) limited(`writes:${auth.user.id}`, 60, 60_000, 'Too many changes.')
 		}
-		let body: Promise<Record<string, unknown>> | undefined
+		let input: unknown = {}
+		if (r.schema) {
+			const raw = await readBody(req)
+			start(brief(r.schema, raw))
+			input = r.schema.parse(raw)
+		}
+		start()
 		const result = await r.handle({
 			req,
 			url,
 			params: match.slice(1).map(decodeURIComponent),
 			auth: auth!,
-			ip: ipOf(req, server),
-			body: () => (body ??= readBody(req)),
+			ip,
+			body: input,
+			ended: () => done(200, '', true),
 		})
 		// Only the event stream answers with a Response; it stays open.
 		if (result instanceof Response) {
 			server?.timeout(req, 0)
 			return result
 		}
-		return respond(req, result.status ?? 200, result.body, result.headers)
-	} catch (e) {
-		if (e instanceof HttpError) return errorResponse(req, e)
-		log(`${req.method} ${url.pathname} failed: ${(e as Error).stack}`)
+		const res = respond(req, result.status ?? 200, result.body, result.headers)
+		done(res.status)
+		return res
+	} catch (thrown) {
+		const e = thrown instanceof ValidationError ? invalid(thrown) : thrown
+		if (e instanceof HttpError) {
+			done(e.status, ` ${e.code}${e.extra.field ? ` ${e.extra.field}` : ''}`)
+			return errorResponse(req, e)
+		}
+		log(`${n} failed: ${(e as Error).stack}`)
+		done(500, ' server_error')
 		return respond(req, 500, { error: 'server_error', message: 'Something went wrong on the server. Try again later.' })
 	}
 }

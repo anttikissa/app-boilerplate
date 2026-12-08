@@ -56,6 +56,8 @@ type Stream = {
 }
 const streams = new Set<Stream>()
 
+export const openStreams = () => streams.size
+
 function wake() {
 	for (const s of streams) pump(s)
 }
@@ -71,7 +73,8 @@ function pump(s: Stream) {
 }
 
 // An event stream: first a hello with the server version and the newest seq, then every visible change
-// after `since` (or after now), each with its seq as the event id. It ends when its session expires or is revoked.
+// after `since` (or after now), each with its seq as the event id. It ends when its session expires or is
+// revoked, or when the client leaves; then it calls `ended`.
 export function stream(
 	user: string,
 	session: string,
@@ -79,6 +82,7 @@ export function stream(
 	since: number | null,
 	version: string,
 	encode: (v: unknown) => string,
+	ended: () => void,
 ) {
 	let s: Stream
 	return new ReadableStream<string>({
@@ -93,6 +97,7 @@ export function stream(
 				close: () => {
 					streams.delete(s)
 					controller.close()
+					ended()
 				},
 			}
 			controller.enqueue(`retry: 2000\nevent: hello\ndata: ${encode({ version, seq: lastSeq() })}\n\n`)
@@ -102,6 +107,7 @@ export function stream(
 		},
 		cancel() {
 			streams.delete(s)
+			ended()
 		},
 	})
 }
