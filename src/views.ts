@@ -29,6 +29,8 @@ import {
 	getPins,
 	join,
 	leave,
+	loadLatest,
+	loadNewer,
 	loadOlder,
 	navigate,
 	pinMessage,
@@ -37,13 +39,14 @@ import {
 	renameChannel,
 	send,
 	setState,
-	showOriginal,
+	showMessage,
 	state,
 	toggleReaction,
 	unpinMessage,
 } from './state'
 import { settingsView } from './settings'
 import { openViewer } from './viewer'
+import { searchField, searching, searchInput, searchView } from './search'
 
 declare const BUILD_DEV: boolean
 
@@ -240,6 +243,7 @@ export function appView() {
 		)
 		sidebar.append(
 			sidebarHead,
+			searchField(),
 			h(
 				'div',
 				{ class: 'sidebar-body' },
@@ -309,6 +313,7 @@ export function appView() {
 		)
 		sidebar.append(
 			sidebarHead,
+			searchField(),
 			h(
 				'div',
 				{ class: 'sidebar-body' },
@@ -322,11 +327,15 @@ export function appView() {
 	const content = h('div', { class: 'content' })
 	const timelines = new Map<string, HTMLElement>()
 	const settings = guest ? null : settingsView()
+	const results = searchView()
 	const owner = getOwner()
 	bind(
-		() => [state.path, channelId()] as const,
-		([path, id]) => {
+		() => `${state.path} ${channelId() ?? ''} ${searching()}`,
+		() => {
+			const path = state.path
+			const id = channelId()
 			content.replaceChildren()
+			if (searching()) return content.append(results)
 			if (path === '/settings') {
 				if (settings) return content.append(settings)
 				queueMicrotask(() => openAuthModal(false, copy.guestSettingsReason))
@@ -372,6 +381,7 @@ export function appView() {
 	)
 	typeToFocus(
 		() => {
+			if (searching()) return searchInput
 			const id = channelId()
 			if (!id || !state.channels[id]?.joined) return null
 			if (state.editing) return content.querySelector<HTMLTextAreaElement>('.edit-input')
@@ -589,7 +599,7 @@ function openPins(channelId: string) {
 							class: 'pin-jump',
 							onclick: () => {
 								d.close()
-								showOriginal(channelId, m.id)
+								showMessage(channelId, m.id)
 							},
 						},
 						h(
@@ -676,7 +686,17 @@ function channelView(id: string) {
 	const scroller = h('div', { class: 'timeline' })
 	const start = h('div', { class: 'timeline-start' })
 	const items = h('div', { role: 'log', 'aria-live': 'polite' })
-	scroller.append(start, items)
+	const newest = h('button', { type: 'button', class: 'jump-newest' }, copy.jumpToNewest)
+	newest.addEventListener('click', async () => {
+		await loadLatest(id).catch((e) => toast(e.message))
+		atBottom = true
+		scroller.scrollTop = scroller.scrollHeight
+	})
+	bind(
+		() => !state.timelines[id]?.after,
+		(live) => (newest.hidden = live),
+	)
+	scroller.append(start, items, newest)
 	list(
 		items,
 		() => state.timelines[id]?.ids ?? [],
@@ -705,9 +725,12 @@ function channelView(id: string) {
 			? { el: first, next: first.nextElementSibling, top: (first as HTMLElement).offsetTop - scroller.scrollTop }
 			: null
 		if (scroller.scrollTop < 200 && state.timelines[id]?.before) loadOlder(id)
+		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 200 && state.timelines[id]?.after)
+			loadNewer(id)
 	})
 	new MutationObserver(() => {
-		if (atBottom) scroller.scrollTop = scroller.scrollHeight
+		// A timeline opened far back has newer messages below that are not loaded yet, so it never sticks.
+		if (atBottom && !state.timelines[id]?.after) scroller.scrollTop = scroller.scrollHeight
 		else if (anchor) {
 			const target = anchor.el.isConnected ? anchor.el : anchor.next?.isConnected ? anchor.next : null
 			if (target) scroller.scrollTop = (target as HTMLElement).offsetTop - anchor.top
@@ -1344,7 +1367,7 @@ function messageView(id: string) {
 			replySlot.replaceChildren(
 				h(
 					'button',
-					{ type: 'button', class: 'reply-to', onclick: () => showOriginal(m.channelId, replyId) },
+					{ type: 'button', class: 'reply-to', onclick: () => showMessage(m.channelId, replyId) },
 					h('span', { class: 'nick' }, nameOf(m.replyTo.author)),
 					' ',
 					m.replyTo.excerpt,

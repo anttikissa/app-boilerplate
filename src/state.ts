@@ -8,7 +8,10 @@ import { api } from './api'
 declare const BUILD_VERSION: string
 
 export type Clock = 'auto' | '12' | '24'
-type Timeline = { ids: string[]; before: string | null }
+// before: the cursor for older messages, after: for newer ones; null when the ids reach the first or the newest
+// message. A timeline opened far back at a message has an after cursor until the reader reaches the newest.
+type Timeline = { ids: string[]; before: string | null; after: string | null }
+type Page = { messages: Message[]; before: string | null; after: string | null }
 
 export const [state, setState] = createStore({
 	me: null as User | null,
@@ -23,6 +26,8 @@ export const [state, setState] = createStore({
 	replyTo: null as string | null,
 	editing: null as string | null,
 	highlight: null as string | null,
+	// The text in the search field; while it has words, search results replace the channel view.
+	search: '',
 	clock: (localStorage.getItem('clock') ?? 'auto') as Clock,
 	// The time, each half minute, so expired statuses disappear.
 	now: Date.now(),
@@ -202,7 +207,8 @@ function applyDraft(s: State, c: Change) {
 			return
 		}
 		if (!t) return
-		if (t.before === null || !t.ids.length || m.id > t.ids[0]) {
+		// A timeline opened far back skips newer messages; they load when the reader scrolls down to them.
+		if ((t.before === null || !t.ids.length || m.id > t.ids[0]) && (t.after === null || m.id < t.after)) {
 			s.messages[m.id] = m
 			const i = t.ids.findIndex((id) => id > m.id)
 			t.ids.splice(i === -1 ? t.ids.length : i, 0, m.id)
@@ -221,16 +227,24 @@ function applyStatus(s: State, userId: string, status: Status | null) {
 
 // --- Channels ---
 
-export async function openChannel(id: string) {
-	const channel = state.channels[id] ?? (await api<Channel>('GET', `/api/channels/${id}`).catch(() => null))
-	if (!channel) return
-	setState((s) => upsertChannel(s, channel))
-	if (channel.joined && state.timelines[id]) return
-	await loadLatest(id)
+// The channel opens in flight, so a jump to a message waits for its channel's first page.
+const opening = new Map<string, Promise<void>>()
+
+export function openChannel(id: string) {
+	const p = (async () => {
+		const channel = state.channels[id] ?? (await api<Channel>('GET', `/api/channels/${id}`).catch(() => null))
+		if (!channel) return
+		setState((s) => upsertChannel(s, channel))
+		if (channel.joined && state.timelines[id]) return
+		await loadLatest(id)
+	})().finally(() => opening.get(id) === p && opening.delete(id))
+	opening.set(id, p)
+	return p
 }
 
-async function loadLatest(id: string) {
-	const page = await api<{ messages: Message[]; before: string | null }>('GET', `/api/channels/${id}/messages`)
+// Replaces the timeline with the newest page, or with the page around message `around`.
+export async function loadLatest(id: string, around?: string) {
+	const page = await api<Page>('GET', `/api/channels/${id}/messages${around ? `?around=${around}` : ''}`)
 	setState((s) => {
 		for (const m of page.messages) upsertMessage(s, m)
 		const ids = page.messages.map((m) => m.id)
@@ -238,8 +252,9 @@ async function loadLatest(id: string) {
 		if (existing) {
 			reconcile(ids)(existing.ids)
 			existing.before = page.before
+			existing.after = page.after
 		} else {
-			s.timelines[id] = { ids, before: page.before }
+			s.timelines[id] = { ids, before: page.before, after: page.after }
 		}
 	})
 }
@@ -253,12 +268,12 @@ export async function loadOlder(id: string) {
 	loadingOlder.add(id)
 	try {
 		const q = t ? `?before=${t.before}` : ''
-		const page = await api<{ messages: Message[]; before: string | null }>('GET', `/api/channels/${id}/messages${q}`)
+		const page = await api<Page>('GET', `/api/channels/${id}/messages${q}`)
 		setState((s) => {
 			for (const m of page.messages) upsertMessage(s, m)
 			const old = s.timelines[id]
 			if (!old) {
-				s.timelines[id] = { ids: page.messages.map((m) => m.id), before: page.before }
+				s.timelines[id] = { ids: page.messages.map((m) => m.id), before: page.before, after: page.after }
 				return
 			}
 			const have = new Set(old.ids)
@@ -272,11 +287,34 @@ export async function loadOlder(id: string) {
 	}
 }
 
+const loadingNewer = new Set<string>()
+
+// Loads the next newer page of a timeline opened far back. False when it reached the newest message.
+export async function loadNewer(id: string) {
+	const after = state.timelines[id]?.after
+	if (!after || loadingNewer.has(id)) return false
+	loadingNewer.add(id)
+	try {
+		const page = await api<Page>('GET', `/api/channels/${id}/messages?after=${after}`)
+		setState((s) => {
+			const t = s.timelines[id]
+			if (t?.after !== after) return
+			for (const m of page.messages) upsertMessage(s, m)
+			const have = new Set(t.ids)
+			t.ids.push(...page.messages.map((m) => m.id).filter((x) => !have.has(x)))
+			t.after = page.after
+		})
+		return page.after !== null
+	} finally {
+		loadingNewer.delete(id)
+	}
+}
+
 export async function createChannel(name: string, isPrivate: boolean) {
 	const c = await api<Channel>('POST', '/api/channels', { name, private: isPrivate })
 	setState((s) => {
 		upsertChannel(s, c)
-		s.timelines[c.id] = { ids: [], before: null }
+		s.timelines[c.id] = { ids: [], before: null, after: null }
 	})
 	navigate(`/c/${c.id}`)
 }
@@ -314,6 +352,8 @@ export async function send(channelId: string, text: string, files: Attachment[],
 	for (let attempt = 0; ; attempt++) {
 		try {
 			const m = await api<Message>('POST', `/api/channels/${channelId}/messages`, { text, files, replyTo, nonce })
+			// Sending from far back returns to the newest messages, where the new one shows.
+			if (state.timelines[channelId]?.after) await loadLatest(channelId)
 			setState((s) => applyDraft(s, { seq: 0, type: 'message', message: m }))
 			return
 		} catch (e) {
@@ -379,9 +419,10 @@ export async function toggleReaction(m: Message, emoji: string) {
 	setState((s) => upsertMessage(s, updated))
 }
 
-// Shows the original of a reply: loads older pages until it is in the timeline, then highlights it.
-export async function showOriginal(channelId: string, id: string) {
-	while (!state.timelines[channelId]?.ids.includes(id) && (await loadOlder(channelId))) {}
+// Shows a message in its channel's timeline and highlights it; one far back opens the page around it.
+export async function showMessage(channelId: string, id: string) {
+	await opening.get(channelId)
+	if (!state.timelines[channelId]?.ids.includes(id)) await loadLatest(channelId, id)
 	setState((s) => void (s.highlight = id))
 	setTimeout(() => setState((s) => void (s.highlight = s.highlight === id ? null : s.highlight)), 2000)
 }
