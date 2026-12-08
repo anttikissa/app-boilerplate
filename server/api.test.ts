@@ -1,7 +1,7 @@
 // The API contract and its trust boundaries: membership, agent tokens, idempotent writes and sync visibility.
 import { describe, expect, setSystemTime, test } from 'bun:test'
 import { parse } from '../shared/ason'
-import type { Change, Channel, Message } from '../shared/chat'
+import type { Attachment, Change, Channel, Message } from '../shared/chat'
 import { fetch } from './app'
 import { out } from './log'
 type Json = any
@@ -115,6 +115,70 @@ describe('membership boundary', () => {
 		expect((await call('PATCH', `/api/messages/${messages[0].id}`, alice.token, { text: 'x' })).body.error).toBe(
 			'system_message',
 		)
+	})
+
+	test('only members see a private channel, its messages, changes and files; members add others', async () => {
+		const alice = await account()
+		const bob = await account()
+		const c: Channel = (await call('POST', '/api/channels', alice.token, { name: 'secret', private: true })).body
+		expect(c.private).toBe(true)
+		const png = new Uint8Array(40)
+		png.set([
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1,
+		])
+		const file: Attachment = JSON.parse(
+			await (
+				await fetch(
+					new Request('http://localhost/api/files?name=a.png', {
+						method: 'POST',
+						headers: { authorization: `Bearer ${alice.token}` },
+						body: png,
+					}),
+				)
+			).text(),
+		)
+		const open = (token?: string) =>
+			fetch(
+				new Request(
+					`http://localhost/files/${file.file}`,
+					token ? { headers: { authorization: `Bearer ${token}` } } : {},
+				),
+			).then((r) => r.status)
+		expect([await open(alice.token), await open(bob.token)]).toEqual([200, 404])
+		const posted = await call('POST', `/api/channels/${c.id}/messages`, alice.token, { files: [file], nonce: 'p1' })
+
+		const hidden = async () => {
+			expect((await call('GET', '/api/channels', bob.token)).body.channels.some((x: Channel) => x.id === c.id)).toBe(
+				false,
+			)
+			for (const path of [`/api/channels/${c.id}`, `/api/channels/${c.id}/messages`, `/api/messages/${posted.body.id}`])
+				expect((await call('GET', path, bob.token)).status).toBe(404)
+			expect((await call('PUT', `/api/channels/${c.id}/members/me`, bob.token)).status).toBe(404)
+			expect([await open(bob.token), await open()]).toEqual([404, 404])
+		}
+		await hidden()
+		const seen = (await call('GET', '/api/changes?since=0', bob.token)).body.changes as Change[]
+		const about = (x: Change) => (x.type === 'message' ? x.message.channelId : x.type === 'user' ? null : x.channel.id)
+		expect(seen.some((x) => about(x) === c.id)).toBe(false)
+
+		expect((await call('POST', `/api/channels/${c.id}/members`, bob.token, { username: bob.username })).status).toBe(
+			404,
+		)
+		const added = await call('POST', `/api/channels/${c.id}/members`, alice.token, { username: bob.username })
+		expect(added.body.memberCount).toBe(2)
+		expect(await open(bob.token)).toBe(200)
+		const messages: Message[] = (await call('GET', `/api/channels/${c.id}/messages`, bob.token)).body.messages
+		expect(messages.map((m) => [m.kind, m.text])).toEqual([
+			['created', ''],
+			[null, ''],
+			['added', bob.username],
+		])
+
+		expect((await call('DELETE', `/api/channels/${c.id}/members/me`, bob.token)).body).toMatchObject({
+			joined: false,
+			private: true,
+		})
+		await hidden()
 	})
 
 	test('requests without a valid login get 401', async () => {

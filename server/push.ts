@@ -95,8 +95,9 @@ export async function notify(m: Message) {
 	const targets = db
 		.query<Target, [string, string, string]>(
 			`${targetSql} WHERE user_id != ? AND (push_endpoint IS NOT NULL OR apns_token IS NOT NULL)
-			AND (user_id IN (SELECT user_id FROM members WHERE channel_id = ?)
-				OR user_id IN (SELECT user_id FROM mentions WHERE message_id = ?))`,
+			AND (user_id IN (SELECT user_id FROM members WHERE channel_id = ?2)
+				OR (user_id IN (SELECT user_id FROM mentions WHERE message_id = ?3)
+					AND NOT (SELECT private FROM channels WHERE id = ?2)))`,
 		)
 		.all(m.author.id, m.channelId, m.id)
 	const mentioned = new Set(m.mentions.map((u) => u.id))

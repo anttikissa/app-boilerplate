@@ -153,6 +153,16 @@ addEventListener('online', () => {
 addEventListener('loggedout', () => state.me && location.assign('/'))
 
 function upsertChannel(s: State, c: Channel) {
+	// A private channel the viewer left is gone for them.
+	if (c.private && !c.joined) {
+		delete s.channels[c.id]
+		delete s.timelines[c.id]
+		if (channelOf(s.path) === c.id) {
+			history.replaceState(null, '', '/')
+			s.path = '/'
+		}
+		return
+	}
 	if (s.channels[c.id]) reconcile(c)(s.channels[c.id])
 	else s.channels[c.id] = c
 }
@@ -243,8 +253,8 @@ export async function loadOlder(id: string) {
 	}
 }
 
-export async function createChannel(name: string) {
-	const c = await api<Channel>('POST', '/api/channels', { name })
+export async function createChannel(name: string, isPrivate: boolean) {
+	const c = await api<Channel>('POST', '/api/channels', { name, private: isPrivate })
 	setState((s) => {
 		upsertChannel(s, c)
 		s.timelines[c.id] = { ids: [], before: null }
@@ -254,6 +264,11 @@ export async function createChannel(name: string) {
 
 export async function renameChannel(id: string, name: string) {
 	const c = await api<Channel>('PATCH', `/api/channels/${id}`, { name })
+	setState((s) => upsertChannel(s, c))
+}
+
+export async function addMember(id: string, username: string) {
+	const c = await api<Channel>('POST', `/api/channels/${id}/members`, { username })
 	setState((s) => upsertChannel(s, c))
 }
 

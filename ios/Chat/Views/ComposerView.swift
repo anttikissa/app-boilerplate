@@ -291,7 +291,7 @@ public struct ComposerView: View {
 
     @ViewBuilder
     private var composerField: some View {
-        let field = TextField("Message #\(channelName)", text: $draft, axis: .vertical)
+        let field = TextField("Message \(channelName)", text: $draft, axis: .vertical)
             .accessibilityIdentifier("composer.input")
             .lineLimit(1...5)
             .padding(.horizontal, 12)

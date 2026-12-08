@@ -112,7 +112,7 @@ public struct ChannelListView: View {
     private func joinedChannelLabel(_ channel: Channel) -> some View {
         let unread = store.unreadNewCountByChannel[channel.id] ?? 0
         HStack {
-            Text("#\(channel.name)")
+            channelTitle(channel)
                 .font(unread > 0 ? .body.weight(.semibold) : .body)
                 .foregroundStyle(Theme.primaryText)
 
@@ -132,5 +132,20 @@ public struct ChannelListView: View {
                     .foregroundStyle(Theme.secondaryText)
             }
         }
+    }
+}
+
+/// "#name", or a lock and the name for a private channel.
+@ViewBuilder
+func channelTitle(_ channel: Channel) -> some View {
+    if channel.isPrivate {
+        HStack(spacing: 4) {
+            Image(systemName: "lock.fill")
+                .imageScale(.small)
+                .accessibilityLabel("Private")
+            Text(channel.name)
+        }
+    } else {
+        Text("#\(channel.name)")
     }
 }

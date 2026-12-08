@@ -62,8 +62,11 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
     }
     func clearStatus(baseURL: URL, token: String) async throws {}
     func getChannels(baseURL: URL, token: String, query: String?) async throws -> [Channel] { channels }
-    func createChannel(baseURL: URL, token: String, name: String) async throws -> Channel {
-        Channel(id: "c_new", name: name, createdAt: "2026-12-07T12:10:00Z", memberCount: 1, joined: true)
+    func createChannel(baseURL: URL, token: String, name: String, isPrivate: Bool) async throws -> Channel {
+        Channel(id: "c_new", name: name, createdAt: "2026-12-07T12:10:00Z", memberCount: 1, joined: true, isPrivate: isPrivate)
+    }
+    func addMember(baseURL: URL, token: String, channelId: String, username: String) async throws -> Channel {
+        Channel(id: channelId, name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 3, joined: true, isPrivate: true)
     }
     func renameChannel(baseURL: URL, token: String, id: String, name: String) async throws -> Channel {
         Channel(id: id, name: name, createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
@@ -93,12 +96,13 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
             reactions: []
         )
     }
-    func editMessage(baseURL: URL, token: String, messageId: String, text: String) async throws -> Message {
+    func editMessage(baseURL: URL, token: String, messageId: String, text: String, files: [Attachment]) async throws -> Message {
         Message(
             id: messageId,
             channelId: "c1",
             author: me.user,
             text: text,
+            files: files,
             createdAt: "2026-12-07T12:11:00Z",
             editedAt: "2026-12-07T12:12:00Z",
             replyTo: nil,
@@ -261,5 +265,37 @@ final class ChatStoreTests: XCTestCase {
         XCTAssertEqual(store.messagesByChannel["c1"]?[0].text, "v2")
         XCTAssertEqual(store.messagesByChannel["c1"]?[0].isEdited, true)
         XCTAssertEqual(store.messagesByChannel["c1"]?[1].isDeleted, true)
+    }
+
+    @MainActor
+    func testEditMessageConvertsBetweenImageOnlyTextOnlyAndReorders() async throws {
+        let api = StubChatAPI()
+        let alice = User(id: "u1", username: "alice")
+        let builds = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 1, joined: true)
+        let img1 = Attachment(file: "aaaaaaaaaaaaaaaa.png", name: "one.png", size: 40, w: 3, h: 2)
+        let img2 = Attachment(file: "bbbbbbbbbbbbbbbb.png", name: "two.png", size: 40, w: 4, h: 3)
+        let mImg = Message(id: "m1", channelId: "c1", author: alice, text: "", files: [img1], createdAt: "2026-12-07T12:02:00Z", replyTo: nil, reactions: [])
+        let mTxt = Message(id: "m2", channelId: "c1", author: alice, text: "plain", files: [], createdAt: "2026-12-07T12:03:00Z", replyTo: nil, reactions: [])
+        api.channels = [builds]
+        api.history = HistoryResponse(messages: [mImg, mTxt], before: nil)
+
+        let tokenStore = MemoryTokenStore()
+        tokenStore.token = "tok_test"
+        let store = ChatStore(api: api, tokenStore: tokenStore, cache: MemoryCache())
+        await store.syncAndConnect()
+        store.stopEventStream()
+
+        try await store.editMessage("m1", text: "now text", files: [])
+        XCTAssertEqual(store.messagesByChannel["c1"]?[0].text, "now text")
+        XCTAssertEqual(store.messagesByChannel["c1"]?[0].files, [])
+        XCTAssertEqual(store.messagesByChannel["c1"]?[0].isEdited, true)
+
+        try await store.editMessage("m2", text: "", files: [img1, img2])
+        XCTAssertEqual(store.messagesByChannel["c1"]?[1].text, "")
+        XCTAssertEqual(store.messagesByChannel["c1"]?[1].files, [img1, img2])
+        XCTAssertEqual(store.messagesByChannel["c1"]?[1].isEdited, true)
+
+        try await store.editMessage("m2", text: "", files: [img2, img1])
+        XCTAssertEqual(store.messagesByChannel["c1"]?[1].files, [img2, img1])
     }
 }

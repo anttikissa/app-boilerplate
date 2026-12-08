@@ -7,6 +7,7 @@ public struct NewChannelSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var name: String = ""
+    @State private var isPrivate: Bool = false
     @State private var errorMessage: String?
     @State private var isCreating: Bool = false
     @FocusState private var isFocused: Bool
@@ -40,6 +41,11 @@ public struct NewChannelSheet: View {
                         Text("Use up to 40 letters, digits, dashes, or underscores.")
                     }
                 }
+                Section {
+                    Toggle("Private", isOn: $isPrivate)
+                } footer: {
+                    Text("Only people you add can see the channel.")
+                }
             }
             .navigationTitle("New channel")
             .navigationBarTitleDisplayMode(.inline)
@@ -69,7 +75,7 @@ public struct NewChannelSheet: View {
         isCreating = true
         defer { isCreating = false }
         do {
-            _ = try await store.createChannel(name: trimmed)
+            _ = try await store.createChannel(name: trimmed, isPrivate: isPrivate)
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

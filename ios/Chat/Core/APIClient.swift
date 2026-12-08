@@ -113,7 +113,8 @@ public protocol ChatAPI: Sendable {
     func changePassword(baseURL: URL, token: String, current: String, password: String) async throws
     func createPairingCode(baseURL: URL, token: String, readOnly: Bool, expiresInDays: Int?) async throws -> PairingCodeResponse
     func getChannels(baseURL: URL, token: String, query: String?) async throws -> [Channel]
-    func createChannel(baseURL: URL, token: String, name: String) async throws -> Channel
+    func createChannel(baseURL: URL, token: String, name: String, isPrivate: Bool) async throws -> Channel
+    func addMember(baseURL: URL, token: String, channelId: String, username: String) async throws -> Channel
     func renameChannel(baseURL: URL, token: String, id: String, name: String) async throws -> Channel
     func joinChannel(baseURL: URL, token: String, id: String) async throws -> Channel
     func leaveChannel(baseURL: URL, token: String, id: String) async throws -> Channel
@@ -121,7 +122,7 @@ public protocol ChatAPI: Sendable {
     func getMembers(baseURL: URL, token: String, channelId: String) async throws -> [User]
     func uploadFile(baseURL: URL, token: String, data: Data, name: String) async throws -> Attachment
     func postMessage(baseURL: URL, token: String, channelId: String, text: String, files: [Attachment], replyTo: String?, nonce: String) async throws -> Message
-    func editMessage(baseURL: URL, token: String, messageId: String, text: String) async throws -> Message
+    func editMessage(baseURL: URL, token: String, messageId: String, text: String, files: [Attachment]) async throws -> Message
     func deleteMessage(baseURL: URL, token: String, messageId: String) async throws -> Message
     func putReaction(baseURL: URL, token: String, messageId: String, emoji: String) async throws -> Message
     func deleteReaction(baseURL: URL, token: String, messageId: String, emoji: String) async throws -> Message
@@ -258,14 +259,26 @@ public final class LiveChatAPI: ChatAPI {
         return resp.channels
     }
 
-    public func createChannel(baseURL: URL, token: String, name: String) async throws -> Channel {
+    public func createChannel(baseURL: URL, token: String, name: String, isPrivate: Bool) async throws -> Channel {
         try await request(
             baseURL: baseURL,
             method: "POST",
             path: "/api/channels",
             token: token,
-            body: CreateChannelRequest(name: name),
+            body: CreateChannelRequest(name: name, private: isPrivate),
             retrySafe: false
+        )
+    }
+
+    public func addMember(baseURL: URL, token: String, channelId: String, username: String) async throws -> Channel {
+        let encoded = encodePathSegment(channelId)
+        return try await request(
+            baseURL: baseURL,
+            method: "POST",
+            path: "/api/channels/\(encoded)/members",
+            token: token,
+            body: AddMemberRequest(username: username),
+            retrySafe: true
         )
     }
 
@@ -360,14 +373,14 @@ public final class LiveChatAPI: ChatAPI {
         )
     }
 
-    public func editMessage(baseURL: URL, token: String, messageId: String, text: String) async throws -> Message {
+    public func editMessage(baseURL: URL, token: String, messageId: String, text: String, files: [Attachment]) async throws -> Message {
         let encoded = encodePathSegment(messageId)
         return try await request(
             baseURL: baseURL,
             method: "PATCH",
             path: "/api/messages/\(encoded)",
             token: token,
-            body: EditMessageRequest(text: text),
+            body: EditMessageRequest(text: text, files: files),
             retrySafe: true
         )
     }

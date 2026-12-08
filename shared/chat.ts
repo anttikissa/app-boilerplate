@@ -17,14 +17,16 @@ export const nameOf = (u: User) => u.displayName ?? u.username
 // An @username in message text: not inside a word or an email address. Group 1 is the username.
 export const mentionPattern = /(?<![\w@])@([A-Za-z0-9_]{2,20})(?!\w)/g
 
-// A system message tells what the author did; text is empty except for renamed, where it is the new name.
-export type MessageKind = 'created' | 'joined' | 'left' | 'renamed'
+// A system message tells what the author did; text is empty except for renamed, where it is the new name,
+// and added, where it is the name of the user the author added.
+export type MessageKind = 'created' | 'joined' | 'left' | 'renamed' | 'added'
 
 // What a system message says after the author's name.
 export function systemText(kind: MessageKind, text: string) {
 	if (kind === 'created') return 'created the channel'
 	if (kind === 'joined') return 'joined the channel'
 	if (kind === 'left') return 'left the channel'
+	if (kind === 'added') return `added ${text}`
 	return `renamed the channel to #${text}`
 }
 
@@ -41,6 +43,8 @@ export type Channel = {
 	createdAt: string
 	memberCount: number
 	joined: boolean
+	// Only members see a private channel; it is private from its creation, and members add others.
+	private: boolean
 }
 
 export type Message = {

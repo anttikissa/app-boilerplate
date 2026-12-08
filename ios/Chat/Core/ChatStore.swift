@@ -119,6 +119,18 @@ public final class ChatStore {
         }
 
         self.token = tokenStore.loadToken()
+        syncFileCookie()
+    }
+
+    /// Files of private channels open only for members, and image views load them without the API's
+    /// bearer token, so the token also goes in the shared cookie store as the server's session cookie.
+    private func syncFileCookie() {
+        let storage = HTTPCookieStorage.shared
+        for cookie in storage.cookies ?? [] where cookie.name == "session" { storage.deleteCookie(cookie) }
+        guard let token, let baseURL, let host = baseURL.host else { return }
+        var properties: [HTTPCookiePropertyKey: Any] = [.name: "session", .value: token, .domain: host, .path: "/"]
+        if baseURL.scheme == "https" { properties[.secure] = "TRUE" }
+        if let cookie = HTTPCookie(properties: properties) { storage.setCookie(cookie) }
     }
 
     // MARK: - Lifecycle & Sync
@@ -172,6 +184,7 @@ public final class ChatStore {
         replyingTo = nil
         bannerError = nil
         tokenStore.saveToken(response.token)
+        syncFileCookie()
         persistCache()
     }
 
@@ -196,6 +209,7 @@ public final class ChatStore {
         replyingTo = nil
         connectionState = .offline
         tokenStore.deleteToken()
+        syncFileCookie()
         cache.clearChatData(keepingServerURL: serverURLString, use24HourClock: use24HourClock)
     }
 
@@ -350,6 +364,10 @@ public final class ChatStore {
             }
         case .member(let incoming, let userId):
             if userId == currentUser?.id {
+                if incoming.isPrivate, !incoming.joined {
+                    forget(channelId: incoming.id)
+                    return
+                }
                 channelsById[incoming.id] = incoming
                 if !incoming.joined, replyingTo?.channelId == incoming.id {
                     replyingTo = nil
@@ -497,9 +515,9 @@ public final class ChatStore {
         try? await fetchHistory(channelId: channelId, reset: false)
     }
 
-    public func createChannel(name: String) async throws -> Channel {
+    public func createChannel(name: String, isPrivate: Bool = false) async throws -> Channel {
         guard let baseURL, let token else { throw APIError.network("Not signed in.") }
-        let channel = try await api.createChannel(baseURL: baseURL, token: token, name: name)
+        let channel = try await api.createChannel(baseURL: baseURL, token: token, name: name, isPrivate: isPrivate)
         channelsById[channel.id] = channel
         selectedChannelId = channel.id
         messagesByChannel[channel.id] = []
@@ -525,11 +543,32 @@ public final class ChatStore {
     public func leaveChannel(_ channelId: String) async throws {
         guard let baseURL, let token else { throw APIError.network("Not signed in.") }
         let channel = try await api.leaveChannel(baseURL: baseURL, token: token, id: channelId)
-        channelsById[channel.id] = channel
+        if channel.isPrivate {
+            forget(channelId: channelId)
+        } else {
+            channelsById[channel.id] = channel
+        }
         if replyingTo?.channelId == channelId {
             replyingTo = nil
         }
         persistCache()
+    }
+
+    public func addMember(_ channelId: String, username: String) async throws {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let channel = try await api.addMember(baseURL: baseURL, token: token, channelId: channelId, username: username)
+        channelsById[channel.id] = channel
+        persistCache()
+    }
+
+    /// Drops a private channel the user can no longer see, with its messages and selection.
+    private func forget(channelId: String) {
+        channelsById.removeValue(forKey: channelId)
+        messagesByChannel.removeValue(forKey: channelId)
+        beforeCursorByChannel.removeValue(forKey: channelId)
+        unreadNewCountByChannel.removeValue(forKey: channelId)
+        if replyingTo?.channelId == channelId { replyingTo = nil }
+        if selectedChannelId == channelId { selectedChannelId = nil }
     }
 
     public func uploadFile(data: Data, name: String) async throws -> Attachment {
@@ -563,11 +602,11 @@ public final class ChatStore {
         persistCache()
     }
 
-    public func editMessage(_ messageId: String, text: String) async throws {
+    public func editMessage(_ messageId: String, text: String, files: [Attachment]) async throws {
         guard let baseURL, let token else { throw APIError.network("Not signed in.") }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        let updated = try await api.editMessage(baseURL: baseURL, token: token, messageId: messageId, text: trimmed)
+        if trimmed.isEmpty && files.isEmpty { return }
+        let updated = try await api.editMessage(baseURL: baseURL, token: token, messageId: messageId, text: trimmed, files: files)
         upsert(message: updated)
         persistCache()
     }

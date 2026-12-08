@@ -1,4 +1,6 @@
 // Serves the web client build, robots.txt, sitemap.xml, public HTML/Markdown fallbacks, agent guides, and 404s.
+import { authenticate } from './auth'
+import { mayOpen } from './chat'
 import { config } from './config'
 import { serveFile } from './files'
 import { infoPage, privatePage, publicPage, publicUrls } from './public'
@@ -95,8 +97,17 @@ function sitemapXml() {
 	})
 }
 
+// The signed-in user, if any; a bad token counts as none here.
+function viewerOf(req: Request) {
+	try {
+		return authenticate(req)?.user.id ?? null
+	} catch {
+		return null
+	}
+}
+
 export async function serveStatic(req: Request, path: string) {
-	if (path.startsWith('/files/')) return serveFile(path)
+	if (path.startsWith('/files/')) return serveFile(path, (name) => mayOpen(name, viewerOf(req)))
 	if (path === '/robots.txt') return robotsTxt()
 	if (path === '/sitemap.xml') return config.crawlable ? sitemapXml() : notFound(req, path)
 	if (path === '/') {

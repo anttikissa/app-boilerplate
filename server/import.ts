@@ -8,7 +8,9 @@
 //
 //   # 2026-06-15                          a date; times below are on this day
 //   09:00 mikko created                   creates the channel; the first line of its first file
-//   09:05 sanna joined                    also: left, renamed <new-name>
+//   09:00 mikko created private           or creates a private channel, which only its members see
+//   09:05 sanna joined                    also: left, renamed <new-name>; never in a private channel
+//   09:06 sanna added anna                adds anna: the only way into a private channel
 //   09:12 mikko: Huomenta!                a message; HH:MM:SS also works
 //     second line of the same message     indented lines continue the message above
 //     + 👍 sanna anna 😂 mikko             reactions to the message above: an emoji, then who reacted
@@ -37,8 +39,9 @@ type Event = {
 	ms: number
 	seconds: boolean
 	user: string
-	kind: 'message' | 'created' | 'joined' | 'left' | 'renamed'
+	kind: 'message' | 'created' | 'joined' | 'left' | 'renamed' | 'added'
 	text: string
+	private?: boolean
 	reply?: { user: string; minute: number }
 	edited?: number
 	deleted?: boolean
@@ -103,10 +106,12 @@ function parseChannel(dir: string, files: string[], problems: string[]) {
 				reactions: [],
 				files: [],
 			}
-			const system = /^ (created|joined|left)$|^ renamed ([\w-]{1,40})$/.exec(rest)
+			const system = /^ (created|joined|left)( private)?$|^ (renamed|added) ([\w-]{1,40})$/.exec(rest)
+			if (system && system[2] && system[1] !== 'created') return bad('only "created" can be private')
 			if (system) {
-				event.kind = system[2] ? 'renamed' : (system[1] as Event['kind'])
-				event.text = system[2] ?? ''
+				event.kind = (system[1] ?? system[3]) as Event['kind']
+				event.text = system[4] ?? ''
+				event.private = !!system[2]
 				return void events.push(event)
 			}
 			const msg = /^(?: > (\w+) (\d\d):(\d\d))?(?: \((?:edited (\d\d):(\d\d)|(deleted))\))?(?:: ?(.*))?$/.exec(rest)
@@ -161,6 +166,7 @@ export function importHistory(dir: string) {
 	const channels: {
 		id: string
 		name: string
+		private: boolean
 		createdAt: number
 		members: Map<string, number>
 		messages: (Event & { id: string; replyTo: string | null; excerpt: string | null })[]
@@ -182,10 +188,17 @@ export function importHistory(dir: string) {
 			last = e.ms = Math.max(e.ms, last + 1)
 			if (!firstSeen.has(e.user) || firstSeen.get(e.user)! > e.ms) firstSeen.set(e.user, e.ms)
 			if ((i === 0) !== (e.kind === 'created')) return bad('"created" must be the channel\'s first line, once')
+			if (e.kind === 'joined' && events[0].private) return bad('nobody joins a private channel; a member adds them')
 			if (e.kind === 'created' || e.kind === 'joined') {
 				if (members.has(e.user)) return bad(`${e.user} is already a member`)
 				members.set(e.user, e.ms)
 			} else if (!members.has(e.user)) return bad(`${e.user} must join before this`)
+			if (e.kind === 'added') {
+				if (!known.has(e.text)) return bad(`${e.text} is not in users.ason`)
+				if (members.has(e.text)) return bad(`${e.text} is already a member`)
+				members.set(e.text, e.ms)
+				if (!firstSeen.has(e.text) || firstSeen.get(e.text)! > e.ms) firstSeen.set(e.text, e.ms)
+			}
 			if (e.kind === 'left') members.delete(e.user)
 			if (e.kind === 'renamed') name = e.text
 			if (e.kind === 'message' && !e.deleted && !e.text.trim() && !e.files.length)
@@ -212,7 +225,15 @@ export function importHistory(dir: string) {
 				bad('the same person reacts twice with the same emoji')
 			messages.push({ ...e, id: tidAt('m', e.ms), replyTo, excerpt })
 		})
-		if (events.length) channels.push({ id: tidAt('c', events[0].ms), name, createdAt: events[0].ms, members, messages })
+		if (events.length)
+			channels.push({
+				id: tidAt('c', events[0].ms),
+				name,
+				private: !!events[0].private,
+				createdAt: events[0].ms,
+				members,
+				messages,
+			})
 	}
 	const names = new Set<string>()
 	for (const c of channels) {
@@ -243,10 +264,11 @@ export function importHistory(dir: string) {
 				s?.text.trim() ?? null,
 				s?.emoji ?? null,
 				statusUntil.get(u.username) ?? null,
-				u.photo === undefined ? null : saveFile(readFileSync(join(dir, u.photo)), basename(u.photo)).file,
+				u.photo === undefined ? null : saveFile(readFileSync(join(dir, u.photo)), basename(u.photo), id).file,
 			)
 		}
-		const channel = db.query('INSERT INTO channels (id, name, created_at) VALUES (?, ?, ?)')
+		const channel = db.query('INSERT INTO channels (id, name, private, created_at) VALUES (?, ?, ?, ?)')
+		const names = new Map(users.map((u) => [u.username, u.name]))
 		const member = db.query('INSERT INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)')
 		const message = db.query(
 			`INSERT INTO messages (id, channel_id, user_id, kind, text, files, reply_to, reply_excerpt, nonce, created_at, edited_at, deleted_at)
@@ -254,7 +276,7 @@ export function importHistory(dir: string) {
 		)
 		const reaction = db.query('INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)')
 		for (const c of channels) {
-			channel.run(c.id, c.name, c.createdAt)
+			channel.run(c.id, c.name, c.private ? 1 : 0, c.createdAt)
 			for (const [u, at] of c.members) member.run(c.id, userIds.get(u)!, at)
 			for (const m of c.messages) {
 				const deletedAt = m.deleted ? m.ms + 30_000 + Math.floor(Math.random() * 600_000) : null
@@ -263,11 +285,13 @@ export function importHistory(dir: string) {
 					c.id,
 					userIds.get(m.user)!,
 					m.kind === 'message' ? null : m.kind,
-					m.deleted ? '' : m.text,
+					m.kind === 'added' ? names.get(m.text)! : m.deleted ? '' : m.text,
 					m.deleted || !m.files.length
 						? null
 						: stringify(
-								m.files.map((f) => saveFile(readFileSync(join(dir, 'files', f)), basename(f))),
+								m.files.map((f) =>
+									saveFile(readFileSync(join(dir, 'files', f)), basename(f), userIds.get(m.user)!, c.id),
+								),
 								'short',
 							),
 					m.replyTo,

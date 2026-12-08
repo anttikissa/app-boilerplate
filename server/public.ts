@@ -87,6 +87,7 @@ export function publicUrls(): PublicUrl[] {
 			`SELECT c.id, max(m.created_at) AS last_at
 			FROM channels c
 			JOIN messages m ON m.channel_id = c.id AND m.deleted_at IS NULL
+			WHERE NOT c.private
 			GROUP BY c.id
 			HAVING sum(length(m.text)) >= ?
 			ORDER BY c.name`,

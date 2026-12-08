@@ -1,7 +1,7 @@
 // The change log and live updates: every write records a change; catch-up (GET /api/changes) and
 // server-sent event streams (GET /api/events) read it with the reader's permissions.
 import type { Change } from '../shared/chat'
-import { channel, message } from './chat'
+import { channel, channelAfterLeaving, message, visibleSql } from './chat'
 import { db } from './db'
 import { user } from './status'
 
@@ -20,26 +20,29 @@ export function record(type: Change['type'], itemId: string, channelId: string |
 export const lastSeq = () =>
 	db.query<{ seq: number }, []>('SELECT coalesce(max(seq), 0) AS seq FROM changes').get()!.seq
 
-// Channel and user changes reach everyone, member changes only the member, message changes the channel's members.
-const visible = db.query<Row, [number, string, number]>(
-	`SELECT seq, type, item_id, channel_id, user_id FROM changes WHERE seq > ?1 AND (type IN ('channel', 'user')
-	OR (type = 'member' AND user_id = ?2)
-	OR (type = 'message' AND channel_id IN (SELECT channel_id FROM members WHERE user_id = ?2)))
+// User changes reach everyone, channel changes those who may see the channel, member changes only the member,
+// message changes the channel's members. Built on first use: chat.ts imports this module.
+const visible = () =>
+	db.query<Row, [string, number, number]>(
+		`SELECT seq, type, item_id, channel_id, user_id FROM changes WHERE seq > ?2 AND (type = 'user'
+	OR (type = 'channel' AND channel_id IN (SELECT c.id FROM channels c WHERE ${visibleSql}))
+	OR (type = 'member' AND user_id = ?1)
+	OR (type = 'message' AND channel_id IN (SELECT channel_id FROM members WHERE user_id = ?1)))
 	ORDER BY seq LIMIT ?3`,
-)
+	)
 
 // The changes after `since` that the viewer may see, each with the item as it is now. `seq` is the
 // cursor for the next call; `more` says another call has more.
 export function changes(since: number, viewer: string, limit = 500) {
 	return db.transaction(() => {
 		const end = lastSeq()
-		const rows = visible.all(since, viewer, limit)
+		const rows = visible().all(viewer, since, limit)
 		const more = rows.length === limit
 		const out: Change[] = []
 		for (const r of rows) {
 			if (r.type === 'message') out.push({ seq: r.seq, type: 'message', message: message(r.item_id, viewer) })
 			else if (r.type === 'member')
-				out.push({ seq: r.seq, type: 'member', channel: channel(r.item_id, viewer), userId: r.user_id! })
+				out.push({ seq: r.seq, type: 'member', channel: channelAfterLeaving(r.item_id, viewer), userId: r.user_id! })
 			else if (r.type === 'user') out.push({ seq: r.seq, type: 'user', user: user(r.item_id) })
 			else out.push({ seq: r.seq, type: 'channel', channel: channel(r.item_id, viewer) })
 		}

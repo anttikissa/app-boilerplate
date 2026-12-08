@@ -3,5 +3,5 @@ import { saveFile } from '../files'
 import { ok, route } from '../route'
 
 export const POST = route('user', async (c) =>
-	ok(saveFile(new Uint8Array(await c.req.arrayBuffer()), c.url.searchParams.get('name') ?? ''), 201),
+	ok(saveFile(new Uint8Array(await c.req.arrayBuffer()), c.url.searchParams.get('name') ?? '', c.auth.user.id), 201),
 )

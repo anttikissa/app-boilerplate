@@ -15,9 +15,16 @@ import { fail } from './http'
 import { type StatusRow, statusOf } from './status'
 import { record } from './sync'
 
-type ChannelRow = { id: string; name: string; created_at: number; member_count: number; joined: number }
+type ChannelRow = {
+	id: string
+	name: string
+	private: number
+	created_at: number
+	member_count: number
+	joined: number
+}
 
-const channelSql = `SELECT c.id, c.name, c.created_at,
+const channelSql = `SELECT c.id, c.name, c.private, c.created_at,
 	(SELECT count(*) FROM members WHERE channel_id = c.id) AS member_count,
 	EXISTS (SELECT 1 FROM members WHERE channel_id = c.id AND user_id = ?1) AS joined
 	FROM channels c`
@@ -28,28 +35,49 @@ const toChannel = (c: ChannelRow): Channel => ({
 	createdAt: iso(c.created_at),
 	memberCount: c.member_count,
 	joined: !!c.joined,
+	private: !!c.private,
 })
 
+// The SQL condition that user ?1 may see channel c: it is open, or they are a member. Every read of a
+// channel, its messages or its files goes through it.
+export const visibleSql = '(NOT c.private OR EXISTS (SELECT 1 FROM members WHERE channel_id = c.id AND user_id = ?1))'
+
+const canSee = (channelId: string, viewer: string | null) =>
+	!!db.query(`SELECT 1 FROM channels c WHERE c.id = ?2 AND ${visibleSql}`).get(viewer, channelId)
+
+const notFound = () => fail(404, 'channel_not_found', 'No channel has this id. List channels with GET /api/channels.')
+
 export function channel(id: string, viewer: string) {
-	const row = db.query<ChannelRow, [string, string]>(`${channelSql} WHERE c.id = ?2`).get(viewer, id)
-	if (!row) fail(404, 'channel_not_found', 'No channel has this id. List channels with GET /api/channels.')
-	return toChannel(row)
+	const row = db.query<ChannelRow, [string, string]>(`${channelSql} WHERE c.id = ?2 AND ${visibleSql}`).get(viewer, id)
+	return row ? toChannel(row) : notFound()
+}
+
+// A channel even if the viewer may no longer see it, for the answer and change that tell them they left it.
+export function channelAfterLeaving(id: string, viewer: string) {
+	return toChannel(db.query<ChannelRow, [string, string]>(`${channelSql} WHERE c.id = ?2`).get(viewer, id)!)
 }
 
 // Every channel, by name; q keeps those whose name contains it.
 export function channels(viewer: string, q = '') {
 	return db
-		.query<ChannelRow, [string, string]>(`${channelSql} WHERE instr(lower(c.name), lower(?2)) ORDER BY c.name`)
+		.query<ChannelRow, [string, string]>(
+			`${channelSql} WHERE instr(lower(c.name), lower(?2)) AND ${visibleSql} ORDER BY c.name`,
+		)
 		.all(viewer, q)
 		.map(toChannel)
 }
 
-export function createChannel(viewer: string, name: string) {
+export function createChannel(viewer: string, name: string, isPrivate = false) {
 	if (db.query('SELECT 1 FROM channels WHERE name = ?').get(name))
 		fail(409, 'taken', 'A channel has this name. Join it, or pick another name.', { field: 'name' })
 	const id = tid('c')
 	db.transaction(() => {
-		db.query('INSERT INTO channels (id, name, created_at) VALUES (?, ?, ?)').run(id, name, Date.now())
+		db.query('INSERT INTO channels (id, name, private, created_at) VALUES (?, ?, ?, ?)').run(
+			id,
+			name,
+			isPrivate ? 1 : 0,
+			Date.now(),
+		)
 		db.query('INSERT INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)').run(id, viewer, Date.now())
 		record('channel', id, id)
 		record('member', id, id, viewer)
@@ -79,6 +107,27 @@ export function leave(id: string, viewer: string) {
 		record('channel', id, id)
 		record('member', id, id, viewer)
 		system(id, viewer, 'left')
+	})()
+	return channelAfterLeaving(id, viewer)
+}
+
+// A member adds another user; in a private channel, this is the only way in.
+export function addMember(id: string, viewer: string, username: string) {
+	requireMember(id, viewer)
+	const user = db
+		.query<{ id: string; username: string; display_name: string | null }, [string]>(
+			'SELECT id, username, display_name FROM users WHERE username = ?',
+		)
+		.get(username)
+	if (!user) fail(404, 'user_not_found', 'No user has this username.', { field: 'username' })
+	db.transaction(() => {
+		const added = db
+			.query('INSERT OR IGNORE INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)')
+			.run(id, user.id, Date.now())
+		if (!added.changes) return
+		record('channel', id, id)
+		record('member', id, id, user.id)
+		system(id, viewer, 'added', user.display_name ?? user.username)
 	})()
 	return channel(id, viewer)
 }
@@ -181,8 +230,26 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 // A message any signed-in user may read.
 export function message(id: string, viewer: string) {
 	const row = db.query<MessageRow, [string]>(`${messageSql} WHERE m.id = ?`).get(id)
-	if (!row) fail(404, 'message_not_found', 'No message has this id.')
+	if (!row || !canSee(row.channel_id, viewer)) fail(404, 'message_not_found', 'No message has this id.')
 	return toMessages([row], viewer)[0]
+}
+
+// Ties each file to the first channel it is sent in, which decides who may open it.
+function sendFiles(files: Attachment[], channelId: string) {
+	const tie = db.query('UPDATE uploads SET channel_id = ? WHERE file = ? AND channel_id IS NULL')
+	for (const f of files) tie.run(channelId, f.file)
+}
+
+// Who may open an uploaded file: anyone for a profile photo, a file from before uploads were recorded, or one
+// sent in an open channel; only members for one sent in a private channel; only its uploader before it is sent.
+export function mayOpen(file: string, viewer: string | null) {
+	const u = db
+		.query<{ user_id: string; channel_id: string | null }, [string]>(
+			'SELECT user_id, channel_id FROM uploads WHERE file = ?',
+		)
+		.get(file)
+	if (!u || db.query('SELECT 1 FROM users WHERE photo = ?').get(file)) return true
+	return u.channel_id ? canSee(u.channel_id, viewer) : u.user_id === viewer
 }
 
 // Saves which users the text mentions as @username (any case), replacing earlier mentions.
@@ -272,6 +339,7 @@ export function post(
 			Date.now(),
 		)
 		saveMentions(id, text)
+		sendFiles(files, channelId)
 		record('message', id, channelId)
 	})()
 	return { message: message(id, viewer), created: true }

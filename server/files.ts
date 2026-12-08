@@ -1,9 +1,10 @@
-// Files people attach to messages. Each is saved once as config.files/<secret id>.<ext>; its unguessable
-// name is the only key, so any client can show it with a plain URL, as in Ping.
+// Files people attach to messages. Each is saved once as config.files/<secret id>.<ext>, with its uploader in
+// the uploads table; the app decides who may open it (see serveFile).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { Attachment } from '../shared/chat'
 import { secretId } from '../shared/tid'
 import { config } from './config'
+import { db } from './db'
 import { fail } from './http'
 
 export const maxFileBytes = 10_000_000
@@ -44,13 +45,20 @@ function describe(file: string, name: string, data: Uint8Array): Attachment {
 }
 
 // Saves an upload; an image gets the extension of its real type, any other file the one in its name.
-export function saveFile(data: Uint8Array, name: string): Attachment {
+// channelId is set for a file sent at once, as the importer does; else the first message that sends it sets it.
+export function saveFile(data: Uint8Array, name: string, userId: string, channelId: string | null = null): Attachment {
 	if (!data.length) fail(422, 'invalid', 'The file is empty.')
 	if (data.length > maxFileBytes) fail(413, 'too_large', 'Files are at most 10 MB.')
 	const ext = imageInfo(data)?.ext ?? /\.([0-9a-z]{1,8})$/i.exec(name)?.[1]!.toLowerCase() ?? 'bin'
 	const file = `${secretId(16)}.${ext}`
 	mkdirSync(config.files, { recursive: true })
 	writeFileSync(`${config.files}/${file}`, data)
+	db.query('INSERT INTO uploads (file, user_id, channel_id, created_at) VALUES (?, ?, ?, ?)').run(
+		file,
+		userId,
+		channelId,
+		Date.now(),
+	)
 	return describe(file, name.trim().slice(0, 200) || file, data)
 }
 
@@ -74,14 +82,16 @@ const inline: Record<string, string> = {
 	pdf: 'application/pdf',
 }
 
-export async function serveFile(path: string) {
+// A file the viewer may open; any other answers 404, so nobody learns that it exists.
+export async function serveFile(path: string, mayOpen: (name: string) => boolean) {
 	const name = path.slice('/files/'.length)
 	const file = Bun.file(`${config.files}/${name}`)
-	if (!fileName.test(name) || !(await file.exists())) return new Response('Not found', { status: 404 })
+	if (!fileName.test(name) || !(await file.exists()) || !mayOpen(name))
+		return new Response('Not found', { status: 404 })
 	const type = inline[name.split('.')[1]!]
 	const headers: Record<string, string> = {
 		'content-type': type ?? 'application/octet-stream',
-		'cache-control': 'public, max-age=31536000, immutable',
+		'cache-control': 'private, max-age=31536000, immutable',
 		'x-content-type-options': 'nosniff',
 	}
 	if (!type) Object.assign(headers, { 'content-disposition': 'attachment', 'content-security-policy': 'sandbox' })

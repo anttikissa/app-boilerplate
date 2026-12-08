@@ -22,6 +22,7 @@ import {
 	buildVersion,
 	channelOf,
 	clearStatus,
+	addMember,
 	createChannel,
 	deleteMessage,
 	editMessage,
@@ -119,9 +120,9 @@ export function appView() {
 		(id) => {
 			const a = h('a', { href: `/c/${id}` })
 			bind(
-				() => [state.channels[id]?.name, channelId() === id] as const,
-				([name, current]) => {
-					a.textContent = `#${name}`
+				() => [state.channels[id]?.name ?? '', !!state.channels[id]?.private, channelId() === id] as const,
+				([name, isPrivate, current]) => {
+					a.replaceChildren(...channelTitle(name, isPrivate))
 					if (current) a.setAttribute('aria-current', 'page')
 					else a.removeAttribute('aria-current')
 				},
@@ -250,23 +251,51 @@ document.addEventListener('click', (e) => {
 	navigate(a.pathname)
 })
 
+// "#name", or a lock and the name for a private channel.
+const channelTitle = (name: string, isPrivate: boolean) => (isPrivate ? [lockIcon(), name] : [`#${name}`])
+
 function openNewChannel() {
 	const name = field(copy.channelName, { name: 'name', autocapitalize: 'none' }, channelNameProblem)
+	const isPrivate = h('input', { type: 'checkbox' })
+	const cancel = h('button', { type: 'button' }, copy.cancel)
+	const f = form(
+		[name],
+		h('button', { type: 'submit', class: 'primary' }, copy.create),
+		async () => {
+			await createChannel(name.value(), isPrivate.checked)
+			d.close()
+		},
+		cancel,
+	)
+	f.insertBefore(
+		h('label', { class: 'checkbox' }, isPrivate, h('span', {}, copy.privateChannel)),
+		f.querySelector('.form-error'),
+	)
+	const d = dialog(copy.newChannel, [f], name.input)
+	cancel.addEventListener('click', () => d.close())
+}
+
+function openAddMember(id: string) {
+	const username = field(
+		copy.username,
+		{ name: 'username', autocapitalize: 'none', autocomplete: 'off', spellcheck: false },
+		usernameProblem,
+	)
 	const cancel = h('button', { type: 'button' }, copy.cancel)
 	const d = dialog(
-		copy.newChannel,
+		copy.addPeople,
 		[
 			form(
-				[name],
-				h('button', { type: 'submit', class: 'primary' }, copy.create),
+				[username],
+				h('button', { type: 'submit', class: 'primary' }, copy.add),
 				async () => {
-					await createChannel(name.value())
+					await addMember(id, username.value())
 					d.close()
 				},
 				cancel,
 			),
 		],
-		name.input,
+		username.input,
 	)
 	cancel.addEventListener('click', () => d.close())
 }
@@ -389,10 +418,14 @@ function channelView(id: string) {
 	renameButton.addEventListener('click', () => openRenameChannel(id))
 	const leaveButton = h('button', { type: 'button', class: 'quiet' }, copy.leave)
 	leaveButton.addEventListener('click', () => leave(id).catch((e) => toast(e.message)))
-	const headerActions = h('div', { class: 'header-actions' }, renameButton, leaveButton)
+	const addButton = h('button', { type: 'button', class: 'quiet', onclick: () => openAddMember(id) }, copy.addPeople)
+	const headerActions = h('div', { class: 'header-actions' }, renameButton, addButton, leaveButton)
 	bind(
-		() => state.channels[id]?.name ?? '',
-		(n) => (title.textContent = `#${n}`),
+		() => [state.channels[id]?.name ?? '', !!state.channels[id]?.private] as const,
+		([name, isPrivate]) => {
+			title.replaceChildren(...channelTitle(name, isPrivate))
+			addButton.hidden = !isPrivate
+		},
 	)
 
 	const scroller = h('div', { class: 'timeline' })
@@ -494,6 +527,17 @@ function menuIcon(paths: string[]) {
 	return svg
 }
 
+const lockIcon = () => {
+	const svg = menuIcon([
+		'M4.5 7.25h7a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-4.5a1 1 0 0 1 1-1Z',
+		'M5.75 7.25V5a2.25 2.25 0 0 1 4.5 0v2.25',
+	])
+	svg.classList.add('lock')
+	svg.setAttribute('role', 'img')
+	svg.setAttribute('aria-label', copy.private)
+	svg.removeAttribute('aria-hidden')
+	return svg
+}
 const replyIcon = () => menuIcon(['M6.5 4.25 2.75 8 6.5 11.75', 'M3.25 8H9.5A3.75 3.75 0 0 1 13.25 11.75'])
 const editIcon = () => menuIcon(['M11.2 2.8a1.5 1.5 0 0 1 2.1 2.1L6 12.2l-3.2.8.8-3.2 7.6-7Z'])
 const deleteIcon = () =>

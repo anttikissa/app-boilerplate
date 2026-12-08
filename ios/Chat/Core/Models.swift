@@ -45,13 +45,35 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     public let createdAt: String
     public var memberCount: Int
     public var joined: Bool
+    /// Only members see a private channel; it is private from its creation.
+    public var isPrivate: Bool
 
-    public init(id: String, name: String, createdAt: String, memberCount: Int, joined: Bool) {
+    /// "#name", or the bare name for a private channel, which shows a lock instead.
+    public var title: String { isPrivate ? name : "#\(name)" }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, createdAt, memberCount, joined
+        case isPrivate = "private"
+    }
+
+    public init(id: String, name: String, createdAt: String, memberCount: Int, joined: Bool, isPrivate: Bool = false) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
         self.memberCount = memberCount
         self.joined = joined
+        self.isPrivate = isPrivate
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        createdAt = try c.decode(String.self, forKey: .createdAt)
+        memberCount = try c.decode(Int.self, forKey: .memberCount)
+        joined = try c.decode(Bool.self, forKey: .joined)
+        // An offline cache saved before private channels has no flag.
+        isPrivate = try c.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? false
     }
 }
 
@@ -114,7 +136,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let channelId: String
     public var author: User
-    /// created, joined, left or renamed for a system message; nil for a normal message.
+    /// created, joined, left, added or renamed for a system message; nil for a normal message.
     public let kind: String?
     public let text: String
     public let files: [Attachment]
@@ -135,6 +157,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         case "created": return "created the channel"
         case "joined": return "joined the channel"
         case "left": return "left the channel"
+        case "added": return "added \(text)"
         default: return "renamed the channel to #\(text)"
         }
     }
@@ -344,6 +367,11 @@ public struct AuthRequest: Codable, Sendable {
 
 public struct CreateChannelRequest: Codable, Sendable {
     public let name: String
+    public let `private`: Bool
+}
+
+public struct AddMemberRequest: Codable, Sendable {
+    public let username: String
 }
 
 public struct RenameChannelRequest: Codable, Sendable {
@@ -352,6 +380,7 @@ public struct RenameChannelRequest: Codable, Sendable {
 
 public struct EditMessageRequest: Codable, Sendable {
     public let text: String
+    public let files: [Attachment]
 }
 
 public struct PostMessageRequest: Codable, Sendable {

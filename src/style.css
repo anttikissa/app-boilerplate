@@ -538,6 +538,13 @@ h2 {
 .channel-list.other a {
 	color: var(--muted);
 }
+/* The lock before a private channel's name, in place of its "#". */
+svg.lock {
+	width: 0.85em;
+	height: 0.85em;
+	margin-right: 0.15em;
+	vertical-align: -0.08em;
+}
 .channel-list.other a[aria-current] {
 	color: var(--fg);
 }

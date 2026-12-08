@@ -16,10 +16,11 @@ public struct ChannelTimelineView: View {
     @State private var actionError: String?
     @State private var isJoining: Bool = false
     @State private var editingMessage: Message?
-    @State private var editDraft: String = ""
     @State private var deletingMessage: Message?
     @State private var showingRenameAlert: Bool = false
     @State private var renameDraft: String = ""
+    @State private var showingAddAlert: Bool = false
+    @State private var addDraft: String = ""
     @State private var viewing: ViewerStart?
 
     public init(channel: Channel) {
@@ -80,9 +81,14 @@ public struct ChannelTimelineView: View {
             timelineBody
         }
         .background(Theme.pageBackground)
-        .navigationTitle("#\(channel.name)")
+        .navigationTitle(channel.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if channel.isPrivate {
+                ToolbarItem(placement: .principal) {
+                    channelTitle(channel).font(.headline)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Text("\(channel.memberCount) \(channel.memberCount == 1 ? "member" : "members")")
@@ -92,6 +98,14 @@ public struct ChannelTimelineView: View {
                             showingRenameAlert = true
                         } label: {
                             Label("Rename channel", systemImage: "pencil")
+                        }
+                        if channel.isPrivate {
+                            Button {
+                                addDraft = ""
+                                showingAddAlert = true
+                            } label: {
+                                Label("Add people", systemImage: "person.badge.plus")
+                            }
                         }
                         Button(role: .destructive) {
                             Task {
@@ -146,24 +160,40 @@ public struct ChannelTimelineView: View {
                 }
             }
         }
-        .alert("Edit message", isPresented: Binding(
-            get: { editingMessage != nil },
-            set: { if !$0 { editingMessage = nil } }
-        )) {
-            TextField("Message", text: $editDraft)
-            Button("Cancel", role: .cancel) { editingMessage = nil }
-            Button("Save") {
-                guard let msg = editingMessage else { return }
-                let text = editDraft
-                editingMessage = nil
+        .alert("Add people", isPresented: $showingAddAlert) {
+            TextField("Username", text: $addDraft)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Add") {
+                let username = addDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !username.isEmpty else { return }
                 Task {
                     do {
-                        try await store.editMessage(msg.id, text: text)
+                        try await store.addMember(channel.id, username: username)
                     } catch {
                         actionError = error.localizedDescription
                     }
                 }
             }
+        }
+        .sheet(item: $editingMessage) { msg in
+            EditMessageSheet(
+                message: msg,
+                fileBase: store.baseURL,
+                onUpload: { data, name in
+                    do {
+                        return try await store.uploadFile(data: data, name: name)
+                    } catch {
+                        actionError = error.localizedDescription
+                        return nil
+                    }
+                },
+                onSave: { text, files in
+                    try await store.editMessage(msg.id, text: text, files: files)
+                }
+            )
+            .presentationDetents([.medium, .large])
         }
         .confirmationDialog(
             "Delete this message?",
@@ -293,7 +323,6 @@ public struct ChannelTimelineView: View {
                                         store.replyingTo = message
                                     },
                                     onEdit: {
-                                        editDraft = message.text
                                         editingMessage = message
                                     },
                                     onDelete: {
@@ -371,7 +400,7 @@ public struct ChannelTimelineView: View {
 
             if channel.joined {
                 ComposerView(
-                    channelName: channel.name,
+                    channelName: channel.title,
                     replyingTo: store.replyingTo,
                     isSending: store.isSending,
                     currentUserId: store.currentUser?.id,
@@ -380,7 +409,6 @@ public struct ChannelTimelineView: View {
                         guard editingMessage == nil,
                               let lastOwn = messages.last(where: { !$0.isDeleted && !$0.isSystem && $0.author.id == store.currentUser?.id })
                         else { return false }
-                        editDraft = lastOwn.text
                         editingMessage = lastOwn
                         return true
                     },
