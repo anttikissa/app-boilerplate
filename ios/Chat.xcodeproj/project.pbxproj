@@ -21,6 +21,8 @@
 		AA01000C0000000000000001 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02000C0000000000000001 /* Theme.swift */; };
 		AA01000D0000000000000001 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02000D0000000000000001 /* RootView.swift */; };
 		AA01000E0000000000000001 /* AuthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02000E0000000000000001 /* AuthView.swift */; };
+		AA01009B0000000000000001 /* AvatarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02009B0000000000000001 /* AvatarView.swift */; };
+		AA01009C0000000000000001 /* PhotoCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02009C0000000000000001 /* PhotoCropView.swift */; };
 		AA01000F0000000000000001 /* ChannelListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02000F0000000000000001 /* ChannelListView.swift */; };
 		AA0100100000000000000001 /* ChannelTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200100000000000000001 /* ChannelTimelineView.swift */; };
 		AA0100110000000000000001 /* MessageRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200110000000000000001 /* MessageRowView.swift */; };
@@ -70,6 +72,8 @@
 		AA02000C0000000000000001 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		AA02000D0000000000000001 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		AA02000E0000000000000001 /* AuthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthView.swift; sourceTree = "<group>"; };
+		AA02009B0000000000000001 /* AvatarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvatarView.swift; sourceTree = "<group>"; };
+		AA02009C0000000000000001 /* PhotoCropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCropView.swift; sourceTree = "<group>"; };
 		AA02000F0000000000000001 /* ChannelListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelListView.swift; sourceTree = "<group>"; };
 		AA0200100000000000000001 /* ChannelTimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelTimelineView.swift; sourceTree = "<group>"; };
 		AA0200110000000000000001 /* MessageRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageRowView.swift; sourceTree = "<group>"; };
@@ -160,6 +164,8 @@
 			children = (
 				AA02000D0000000000000001 /* RootView.swift */,
 				AA02000E0000000000000001 /* AuthView.swift */,
+				AA02009B0000000000000001 /* AvatarView.swift */,
+				AA02009C0000000000000001 /* PhotoCropView.swift */,
 				AA02000F0000000000000001 /* ChannelListView.swift */,
 				AA0200100000000000000001 /* ChannelTimelineView.swift */,
 				AA0200110000000000000001 /* MessageRowView.swift */,
@@ -341,6 +347,8 @@
 				AA01000C0000000000000001 /* Theme.swift in Sources */,
 				AA01000D0000000000000001 /* RootView.swift in Sources */,
 				AA01000E0000000000000001 /* AuthView.swift in Sources */,
+				AA01009B0000000000000001 /* AvatarView.swift in Sources */,
+				AA01009C0000000000000001 /* PhotoCropView.swift in Sources */,
 				AA01000F0000000000000001 /* ChannelListView.swift in Sources */,
 				AA0100100000000000000001 /* ChannelTimelineView.swift in Sources */,
 				AA0100110000000000000001 /* MessageRowView.swift in Sources */,

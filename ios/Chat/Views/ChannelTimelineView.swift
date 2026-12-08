@@ -307,11 +307,12 @@ public struct ChannelTimelineView: View {
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.vertical, 48)
                         } else {
-                            ForEach(messages) { message in
+                            ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                                 MessageRowView(
                                     message: message,
                                     use24HourClock: store.use24HourClock,
                                     isHighlighted: highlightedMessageId == message.id,
+                                    isContinuation: MessageRowView.isContinuation(message, after: index > 0 ? messages[index - 1] : nil),
                                     isReadOnly: !channel.joined,
                                     isOwnMessage: message.author.id == store.currentUser?.id,
                                     currentUserId: store.currentUser?.id,

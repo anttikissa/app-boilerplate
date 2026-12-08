@@ -7,15 +7,18 @@ public struct User: Codable, Equatable, Identifiable, Sendable {
     public let username: String
     public let displayName: String?
     public var status: Status?
+    /// The profile photo's file name, served at /files/<photo>.
+    public var photo: String?
 
     /// The name shown for a user: the display name, else the username.
     public var name: String { displayName ?? username }
 
-    public init(id: String, username: String, displayName: String? = nil, status: Status? = nil) {
+    public init(id: String, username: String, displayName: String? = nil, status: Status? = nil, photo: String? = nil) {
         self.id = id
         self.username = username
         self.displayName = displayName
         self.status = status
+        self.photo = photo
     }
 }
 
@@ -343,6 +346,14 @@ public struct ChangesResponse: Codable, Equatable, Sendable {
 public struct PairingCodeResponse: Codable, Equatable, Sendable {
     public let code: String
     public let expiresAt: String
+}
+
+public struct UserResponse: Codable, Equatable, Sendable {
+    public let user: User
+}
+
+public struct SetPhotoRequest: Codable, Sendable {
+    public let file: String
 }
 
 public struct StatusResponse: Codable, Equatable, Sendable {

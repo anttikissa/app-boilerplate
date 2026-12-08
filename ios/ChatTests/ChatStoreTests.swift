@@ -61,6 +61,10 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
         Status(text: request.text, emoji: request.emoji, expiresAt: request.expiresAt)
     }
     func clearStatus(baseURL: URL, token: String) async throws {}
+    func setPhoto(baseURL: URL, token: String, file: String) async throws -> User {
+        User(id: me.user.id, username: me.user.username, photo: file)
+    }
+    func removePhoto(baseURL: URL, token: String) async throws {}
     func getChannels(baseURL: URL, token: String, query: String?) async throws -> [Channel] { channels }
     func createChannel(baseURL: URL, token: String, name: String, isPrivate: Bool) async throws -> Channel {
         Channel(id: "c_new", name: name, createdAt: "2026-12-07T12:10:00Z", memberCount: 1, joined: true, isPrivate: isPrivate)
@@ -297,5 +301,70 @@ final class ChatStoreTests: XCTestCase {
 
         try await store.editMessage("m2", text: "", files: [img2, img1])
         XCTAssertEqual(store.messagesByChannel["c1"]?[1].files, [img2, img1])
+    }
+
+    @MainActor
+    func testProfilePhotoUpdateRemoveAndLiveEvent() async throws {
+        let api = StubChatAPI()
+        let bob = api.me.user
+        let alice = User(id: "u_alice", username: "alice")
+        let builds = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
+        let mBob = Message(id: "m1", channelId: "c1", author: bob, text: "hi", createdAt: "2026-12-07T12:02:00Z", replyTo: nil, reactions: [])
+        let mAlice = Message(id: "m2", channelId: "c1", author: alice, text: "hey", createdAt: "2026-12-07T12:03:00Z", replyTo: nil, reactions: [])
+        api.channels = [builds]
+        api.history = HistoryResponse(messages: [mBob, mAlice], before: nil)
+        api.changes = ChangesResponse(
+            changes: [ChangeEvent(seq: 11, payload: .user(User(id: "u_alice", username: "alice", photo: "alice123.webp")))],
+            seq: 11,
+            more: false
+        )
+
+        let tokenStore = MemoryTokenStore()
+        tokenStore.token = "tok_test"
+        let store = ChatStore(api: api, tokenStore: tokenStore, cache: MemoryCache())
+        await store.syncAndConnect()
+        store.stopEventStream()
+
+        XCTAssertEqual(store.messagesByChannel["c1"]?[1].author.photo, "alice123.webp")
+
+        try await store.setPhoto(jpeg: Data([1, 2, 3]))
+        XCTAssertEqual(store.currentUser?.photo, "f.pdf")
+        XCTAssertEqual(store.messagesByChannel["c1"]?[0].author.photo, "f.pdf")
+
+        try await store.removePhoto()
+        XCTAssertNil(store.currentUser?.photo)
+        XCTAssertNil(store.messagesByChannel["c1"]?[0].author.photo)
+    }
+
+    func testAvatarColorAndInitialsMatchWeb() {
+        XCTAssertEqual(AvatarView.colorIndex("anna"), 0)
+        XCTAssertEqual(AvatarView.colorIndex("mikko"), 3)
+        XCTAssertEqual(AvatarView.colorIndex("sanna"), 3)
+        XCTAssertEqual(AvatarView.initials("Anna Korhonen"), "AK")
+        XCTAssertEqual(AvatarView.initials("Mikko"), "M")
+    }
+
+    func testMessageGroupingContinuationRules() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let anna = User(id: "u1", username: "anna")
+        let mikko = User(id: "u2", username: "mikko")
+        let m1 = Message(id: "m1", channelId: "c1", author: anna, text: "a", createdAt: "2026-12-08T23:58:00Z", replyTo: nil, reactions: [])
+        let m2 = Message(id: "m2", channelId: "c1", author: anna, text: "b", createdAt: "2026-12-08T23:59:30Z", replyTo: nil, reactions: [])
+        let mNextDay = Message(id: "m3", channelId: "c1", author: anna, text: "c", createdAt: "2026-12-09T00:01:00Z", replyTo: nil, reactions: [])
+        let mLater = Message(id: "m4", channelId: "c1", author: anna, text: "d", createdAt: "2026-12-09T00:06:00Z", replyTo: nil, reactions: [])
+        let mReply = Message(id: "m5", channelId: "c1", author: anna, text: "e", createdAt: "2026-12-09T00:07:00Z", replyTo: ReplyPreview(id: "m4", author: anna, excerpt: "d"), reactions: [])
+        let mSys = Message(id: "m6", channelId: "c1", author: anna, kind: "joined", text: "", createdAt: "2026-12-09T00:07:10Z", replyTo: nil, reactions: [])
+        let mAfterSys = Message(id: "m7", channelId: "c1", author: anna, text: "f", createdAt: "2026-12-09T00:07:20Z", replyTo: nil, reactions: [])
+        let mOther = Message(id: "m8", channelId: "c1", author: mikko, text: "g", createdAt: "2026-12-09T00:07:30Z", replyTo: nil, reactions: [])
+
+        XCTAssertFalse(MessageRowView.isContinuation(m1, after: nil, calendar: utc))
+        XCTAssertTrue(MessageRowView.isContinuation(m2, after: m1, calendar: utc))
+        XCTAssertFalse(MessageRowView.isContinuation(mNextDay, after: m2, calendar: utc))
+        XCTAssertFalse(MessageRowView.isContinuation(mLater, after: mNextDay, calendar: utc))
+        XCTAssertFalse(MessageRowView.isContinuation(mReply, after: mLater, calendar: utc))
+        XCTAssertFalse(MessageRowView.isContinuation(mSys, after: mReply, calendar: utc))
+        XCTAssertFalse(MessageRowView.isContinuation(mAfterSys, after: mSys, calendar: utc))
+        XCTAssertFalse(MessageRowView.isContinuation(mOther, after: mAfterSys, calendar: utc))
     }
 }

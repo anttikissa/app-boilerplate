@@ -1,5 +1,6 @@
-// Account settings: 24-hour clock, push notifications, agent pairing codes, devices/agents, and password.
+// Account settings: profile photo, status, 24-hour clock, push notifications, agent pairing codes, devices/agents, and password.
 
+import PhotosUI
 import SwiftUI
 import UserNotifications
 #if canImport(UIKit)
@@ -29,6 +30,10 @@ public struct SettingsView: View {
     @State private var pushStatus: String?
     @State private var showingStatus = false
     @State private var serverURLDraft = ""
+    @State private var photoItem: PhotosPickerItem?
+    @State private var cropImage: UIImage?
+    @State private var photoError: String?
+    @State private var isUpdatingPhoto = false
 
     public init() {}
 
@@ -37,6 +42,39 @@ public struct SettingsView: View {
         NavigationStack {
             Form {
                 if let user = store.currentUser {
+                    Section("Profile photo") {
+                        HStack(spacing: 14) {
+                            AvatarView(user: user, fileBase: store.baseURL, size: 64)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(user.name)
+                                    .font(.headline)
+                                    .foregroundStyle(Theme.primaryText)
+                                Text("@\(user.username)")
+                                    .font(.subheadline)
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+                        }
+                        .padding(.vertical, 4)
+
+                        PhotosPicker("Change photo", selection: $photoItem, matching: .images)
+                            .disabled(isUpdatingPhoto)
+                            .accessibilityIdentifier("settings.changePhoto")
+
+                        if user.photo != nil {
+                            Button("Remove photo", role: .destructive) {
+                                Task { await removePhoto() }
+                            }
+                            .disabled(isUpdatingPhoto)
+                            .accessibilityIdentifier("settings.removePhoto")
+                        }
+
+                        if let photoError {
+                            Text(photoError)
+                                .font(.footnote)
+                                .foregroundStyle(Theme.destructive)
+                        }
+                    }
+
                     Section("Status") {
                         Button {
                             showingStatus = true
@@ -206,6 +244,18 @@ public struct SettingsView: View {
                     }
                 }
             }
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                photoItem = nil
+                Task { await loadPickedPhoto(item) }
+            }
+            .sheet(isPresented: Binding(get: { cropImage != nil }, set: { if !$0 { cropImage = nil } })) {
+                if let image = cropImage {
+                    PhotoCropView(image: image) { jpeg in
+                        Task { await uploadPhoto(jpeg) }
+                    }
+                }
+            }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -342,6 +392,43 @@ public struct SettingsView: View {
             }
         } catch {
             pushStatus = error.localizedDescription
+        }
+    }
+
+    private func loadPickedPhoto(_ item: PhotosPickerItem) async {
+        photoError = nil
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self),
+                let image = ComposerView.thumbnail(data, maxPixels: 2048) ?? UIImage(data: data)
+            else {
+                photoError = "Could not open that photo."
+                return
+            }
+            cropImage = image
+        } catch {
+            photoError = error.localizedDescription
+        }
+    }
+
+    private func uploadPhoto(_ jpeg: Data) async {
+        isUpdatingPhoto = true
+        defer { isUpdatingPhoto = false }
+        photoError = nil
+        do {
+            try await store.setPhoto(jpeg: jpeg)
+        } catch {
+            photoError = error.localizedDescription
+        }
+    }
+
+    private func removePhoto() async {
+        isUpdatingPhoto = true
+        defer { isUpdatingPhoto = false }
+        photoError = nil
+        do {
+            try await store.removePhoto()
+        } catch {
+            photoError = error.localizedDescription
         }
     }
 

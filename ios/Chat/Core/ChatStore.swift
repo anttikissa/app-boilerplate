@@ -385,6 +385,7 @@ public final class ChatStore {
             }
         case .user(let user):
             applyStatus(user.status, of: user.id)
+            applyPhoto(user.photo, of: user.id)
         case .unknown:
             break
         }
@@ -400,6 +401,36 @@ public final class ChatStore {
                 return m
             }
         }
+    }
+
+    /// Puts a user's new profile photo on the current user and on every loaded message they wrote.
+    private func applyPhoto(_ photo: String?, of userId: String) {
+        if currentUser?.id == userId { currentUser?.photo = photo }
+        for (channelId, list) in messagesByChannel where list.contains(where: { $0.author.id == userId }) {
+            messagesByChannel[channelId] = list.map { m in
+                var m = m
+                if m.author.id == userId { m.author.photo = photo }
+                return m
+            }
+        }
+    }
+
+    // MARK: - Profile photo
+
+    /// Uploads a cropped JPEG and makes it the current user's profile photo.
+    public func setPhoto(jpeg: Data) async throws {
+        guard let baseURL, let token, let me = currentUser else { return }
+        let file = try await api.uploadFile(baseURL: baseURL, token: token, data: jpeg, name: "photo.jpg")
+        let user = try await api.setPhoto(baseURL: baseURL, token: token, file: file.file)
+        applyPhoto(user.photo, of: me.id)
+        persistCache()
+    }
+
+    public func removePhoto() async throws {
+        guard let baseURL, let token, let me = currentUser else { return }
+        try await api.removePhoto(baseURL: baseURL, token: token)
+        applyPhoto(nil, of: me.id)
+        persistCache()
     }
 
     /// The channel's members, for @mention suggestions.

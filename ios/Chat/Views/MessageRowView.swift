@@ -1,4 +1,4 @@
-// Single timeline message row showing author nick, timestamp, inline reply excerpt, body, and reaction chips.
+// Single timeline message row showing author avatar, nick, timestamp, inline reply excerpt, body, and reaction chips.
 
 import SwiftUI
 
@@ -6,6 +6,7 @@ public struct MessageRowView: View {
     let message: Message
     let use24HourClock: Bool
     let isHighlighted: Bool
+    var isContinuation: Bool = false
     var isReadOnly: Bool = false
     var isOwnMessage: Bool = false
     var currentUserId: String? = nil
@@ -40,82 +41,110 @@ public struct MessageRowView: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius))
                 }
                 .buttonStyle(.plain)
+                .padding(.leading, 42)
                 .accessibilityLabel("Reply to \(reply.author.name): \(reply.excerpt). Activate to jump to original message.")
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(message.author.name)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.primaryText)
-
-                if let status = message.author.status {
-                    StatusBadge(status: status, use24HourClock: use24HourClock)
+            HStack(alignment: .top, spacing: 10) {
+                if isContinuation {
+                    Color.clear.frame(width: 32, height: 1)
+                } else {
+                    AvatarView(user: message.author, fileBase: fileBase, size: 32)
                 }
 
-                Text(TimeFormatting.messageTime(message.createdAt, use24Hour: use24HourClock))
-                    .font(.caption)
-                    .foregroundStyle(Theme.secondaryText)
+                VStack(alignment: .leading, spacing: 4) {
+                    if !isContinuation {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(message.author.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.primaryText)
 
-                if message.isEdited {
-                    Text("(edited)")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.secondaryText)
-                }
+                            if let status = message.author.status {
+                                StatusBadge(status: status, use24HourClock: use24HourClock)
+                            }
 
-                Spacer()
-            }
+                            Text(TimeFormatting.messageTime(message.createdAt, use24Hour: use24HourClock))
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondaryText)
 
-            if message.isSystem {
-                Text(message.systemText)
-                    .font(.body)
-                    .foregroundStyle(Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if message.isDeleted {
-                Text("Message deleted")
-                    .font(.body)
-                    .italic()
-                    .foregroundStyle(Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                if !message.text.isEmpty {
-                    Text(Self.mentionText(message.text, mentions: message.mentions, me: currentUserId))
-                        .font(.body)
-                        .foregroundStyle(Theme.primaryText)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let fileBase {
-                    ForEach(message.files, id: \.file) { file in
-                        fileView(file, url: fileBase.appendingPathComponent("files/\(file.file)"))
+                            if message.isEdited {
+                                Text("(edited)")
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
+
+                            Spacer(minLength: 0)
+                        }
                     }
-                }
-            }
 
-            if !message.isDeleted && !message.reactions.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(message.reactions) { reaction in
-                            if isReadOnly {
-                                reactionLabel(reaction, interactive: false)
-                                    .accessibilityLabel("\(reaction.emoji), \(reaction.count)")
-                            } else {
-                                Button {
-                                    onToggleReaction(reaction.emoji)
-                                } label: {
-                                    reactionLabel(reaction, interactive: true)
+                    if message.isSystem {
+                        Text(message.systemText)
+                            .font(.body)
+                            .foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if message.isDeleted {
+                        Text("Message deleted")
+                            .font(.body)
+                            .italic()
+                            .foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        if !message.text.isEmpty {
+                            let body = Text(Self.mentionText(message.text, mentions: message.mentions, me: currentUserId))
+                                .font(.body)
+                                .foregroundStyle(Theme.primaryText)
+                            Group {
+                                if isContinuation && message.isEdited {
+                                    body + Text(" (edited)")
+                                        .font(.caption2)
+                                        .foregroundStyle(Theme.secondaryText)
+                                } else {
+                                    body
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("reaction.chip.\(reaction.emoji)")
-                                .accessibilityLabel("\(reaction.emoji), \(reaction.count)\(reaction.mine ? ", selected" : "")")
+                            }
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                        } else if isContinuation && message.isEdited {
+                            Text("(edited)")
+                                .font(.caption2)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                        if let fileBase {
+                            ForEach(message.files, id: \.file) { file in
+                                fileView(file, url: fileBase.appendingPathComponent("files/\(file.file)"))
                             }
                         }
                     }
+
+                    if !message.isDeleted && !message.reactions.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(message.reactions) { reaction in
+                                    if isReadOnly {
+                                        reactionLabel(reaction, interactive: false)
+                                            .accessibilityLabel("\(reaction.emoji), \(reaction.count)")
+                                    } else {
+                                        Button {
+                                            onToggleReaction(reaction.emoji)
+                                        } label: {
+                                            reactionLabel(reaction, interactive: true)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier("reaction.chip.\(reaction.emoji)")
+                                        .accessibilityLabel("\(reaction.emoji), \(reaction.count)\(reaction.mine ? ", selected" : "")")
+                                    }
+                                }
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
                 }
-                .padding(.top, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.top, isContinuation ? 2 : 10)
+        .padding(.bottom, 6)
         .background(isHighlighted ? Theme.highlightFlash : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius))
         .animation(.easeInOut(duration: 0.25), value: isHighlighted)
@@ -229,5 +258,20 @@ public struct MessageRowView: View {
             if id == me { out[range].backgroundColor = Theme.accent.opacity(0.15) }
         }
         return out
+    }
+
+    /// Whether a message continues its author's group: the same person posted the message above it within 5
+    /// minutes on the same day. System messages and replies always start a group.
+    public static func isContinuation(
+        _ message: Message,
+        after previous: Message?,
+        calendar: Calendar = .current
+    ) -> Bool {
+        guard !message.isSystem, message.replyTo == nil,
+            let previous, !previous.isSystem, previous.author.id == message.author.id,
+            let a = TimeFormatting.parseISO8601(previous.createdAt),
+            let b = TimeFormatting.parseISO8601(message.createdAt)
+        else { return false }
+        return b.timeIntervalSince(a) < 5 * 60 && calendar.isDate(a, inSameDayAs: b)
     }
 }
