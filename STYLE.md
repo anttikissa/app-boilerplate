@@ -91,6 +91,14 @@ placeholder and tell the user.
   rounded box with a colored left border is a well-known AI design
   cliche. A box keeps one border width and color on all sides; mark
   state with fill and border color.
+- Native controls: when CSS opts a native control into custom styling
+  (such as `appearance: base-select` on a dropdown), style every part
+  it exposes — the field, its arrow, the open list, each option, the
+  check mark, and every state — or leave the control fully native. A
+  half-styled control shows browser defaults that clash with the app.
+- Dropdowns: the open list is a 12 px card with a 4 px inset, a soft
+  shadow, and 8 px rows. It opens below the field and flips up only
+  when it does not fit. The chosen row has a blue check at the left.
 - Marks: icons are SVG paths centered in their view box. Their ink
   centers within 0.5 px on their shape, or on the middle of the
   capitals of the text beside them (above the line's middle). Measure

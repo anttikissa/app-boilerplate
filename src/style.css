@@ -227,6 +227,86 @@ select,
 ::picker(select) {
 	appearance: base-select;
 }
+select {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	cursor: pointer;
+	text-align: start;
+}
+select::picker-icon {
+	content: '';
+	width: 16px;
+	height: 16px;
+	margin-inline-start: auto;
+	background-color: var(--muted);
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	transition: rotate 160ms ease;
+}
+select:open::picker-icon {
+	rotate: 180deg;
+}
+select:open {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 3.5px var(--focus-halo);
+}
+/* Chrome opens the list on the roomier side by default; open below and flip only when it does not fit. */
+::picker(select) {
+	margin-block: var(--space-1);
+	padding: var(--space-1);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-bar);
+	background-color: var(--bg);
+	color: var(--fg);
+	box-shadow: var(--bar-shadow);
+	position-area: block-end span-inline-end;
+	position-try-order: normal;
+	position-try-fallbacks: flip-block;
+	transition:
+		opacity 120ms ease,
+		translate 120ms ease,
+		display 120ms allow-discrete,
+		overlay 120ms allow-discrete;
+}
+select:not(:open)::picker(select) {
+	opacity: 0;
+	translate: 0 -4px;
+}
+@starting-style {
+	select:open::picker(select) {
+		opacity: 0;
+		translate: 0 -4px;
+	}
+}
+option {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 36px;
+	padding: 0 10px 0 var(--space-2);
+	border-radius: var(--radius-md);
+	background-color: transparent;
+	cursor: pointer;
+	outline: none;
+}
+option:checked {
+	font-weight: var(--fw-medium);
+	background-color: transparent;
+}
+option::checkmark {
+	content: '';
+	width: 16px;
+	height: 16px;
+	background-color: var(--accent);
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+/* One highlight: the pointer row, else the keyboard row. */
+option:hover,
+select:not(:has(option:hover)) option:focus-visible {
+	background-color: var(--surface);
+}
 select,
 input:not([type='checkbox']),
 textarea {
