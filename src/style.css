@@ -959,8 +959,14 @@ dialog.crop input[type='range'] {
 	display: flex;
 	flex-direction: column;
 }
-.emoji-picker input {
-	margin: 10px;
+.emoji-head {
+	display: flex;
+	gap: 8px;
+	padding: 10px;
+}
+.emoji-head input {
+	flex: 1;
+	min-width: 0;
 }
 .emoji-grid {
 	position: relative;

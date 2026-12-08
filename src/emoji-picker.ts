@@ -41,12 +41,31 @@ function remember(emoji: string) {
 	localStorage.setItem(recentKey, JSON.stringify([emoji, ...recent().filter((e) => e !== emoji)].slice(0, recentMax)))
 }
 
-// Opens the picker under anchor; onPick gets the chosen emoji.
-export function pickEmoji(anchor: HTMLElement, onPick: (emoji: string) => void) {
+// Opens the picker under anchor; onPick gets the chosen emoji. With onRemove, a "No emoji" button undoes a choice.
+export function pickEmoji(anchor: HTMLElement, onPick: (emoji: string) => void, onRemove?: () => void) {
 	const search = h('input', { type: 'search', placeholder: copy.searchEmoji, 'aria-label': copy.searchEmoji })
+	const remove =
+		onRemove &&
+		h(
+			'button',
+			{
+				type: 'button',
+				onclick: () => {
+					el.hidePopover()
+					onRemove()
+				},
+			},
+			copy.noEmoji,
+		)
 	const grid = h('div', { class: 'emoji-grid' })
 	const tabs = h('div', { class: 'emoji-tabs' })
-	const el = h('div', { class: 'emoji-picker', popover: 'auto' }, search, grid, tabs)
+	const el = h(
+		'div',
+		{ class: 'emoji-picker', popover: 'auto' },
+		h('div', { class: 'emoji-head' }, search, remove),
+		grid,
+		tabs,
+	)
 	let all: Group[] = []
 	let first = ''
 

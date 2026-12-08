@@ -505,7 +505,12 @@ function openStatus() {
 			class: 'emoji-choose',
 			'aria-label': copy.chooseEmoji,
 			title: copy.chooseEmoji,
-			onclick: () => pickEmoji(emojiButton, (e) => (emojiButton.textContent = emoji = e)),
+			onclick: () =>
+				pickEmoji(
+					emojiButton,
+					(e) => (emojiButton.textContent = emoji = e),
+					emoji ? () => ((emoji = ''), (emojiButton.textContent = '💬')) : undefined,
+				),
 		},
 		emoji || '💬',
 	)

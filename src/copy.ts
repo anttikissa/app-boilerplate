@@ -79,6 +79,7 @@ export const copy = {
 	setStatus: 'Set status',
 	chooseEmoji: 'Choose emoji',
 	searchEmoji: 'Search emoji',
+	noEmoji: 'No emoji',
 	recentEmoji: 'Recent',
 	noEmojiFound: 'No emoji found',
 	emojiLoadFailed: 'Could not load emoji. Close and try again.',
