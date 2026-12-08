@@ -39,13 +39,14 @@ export function secret(key: (typeof keys)[number]) {
 	return value
 }
 
+const name = (JSON.parse(readFileSync(path('package.json'), 'utf8')) as { name: string }).name
 // Prod keeps data beside the deploy's app/ folder, which each deploy replaces; dev keeps it in the checkout.
-const data = flag('data', prod ? `${homedir()}/app-boilerplate/data` : 'data')
+const data = flag('data', prod ? `${homedir()}/${name}-prod/data` : 'data')
 
 export const config = {
 	prod,
 	test,
-	name: 'app-boilerplate',
+	name,
 	dist: path(prod ? 'dist-prod' : 'dist-dev'),
 	port: Number(flag('port', prod ? '6800' : '6810')),
 	// Loopback only: Caddy on the same host serves prod, and dev accounts are disposable.
@@ -53,8 +54,8 @@ export const config = {
 	data,
 	db: test ? flag('smoke-copy', ':memory:') : `${data}/app.sqlite`,
 	// Attached files, named by their secret ids.
-	files: test ? `${tmpdir()}/app-boilerplate-test-files` : `${data}/files`,
-	logs: test ? '' : prod ? '/var/log/app-boilerplate' : `${data}/logs`,
+	files: test ? `${tmpdir()}/${name}-test-files` : `${data}/files`,
+	logs: test ? '' : prod ? `/var/log/${name}` : `${data}/logs`,
 	// The origin people and agents use; push messages, canonical links, and sitemaps name it.
 	origin: flag('origin', prod ? 'https://app.example.com' : 'http://localhost:6810'),
 	// Public crawlability (robots.txt, sitemap.xml, server-rendered HTML/Markdown). Set false for private apps.

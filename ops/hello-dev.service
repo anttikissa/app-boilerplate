@@ -1,0 +1,16 @@
+[Unit]
+Description=Hello (development)
+After=network.target
+
+[Service]
+WorkingDirectory=%h/hello-dev/app
+Environment="PATH=%h/.bun/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=%h/.bun/bin/bun --no-env-file server/index.ts --data %h/hello-dev/data
+Restart=always
+RestartSec=1
+TimeoutStopSec=10
+MemoryMax=1G
+UMask=0077
+
+[Install]
+WantedBy=default.target

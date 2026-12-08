@@ -1,34 +1,92 @@
 #!/usr/bin/env bash
-# Run on the service host. Test a fresh checkout and its database compatibility before replacing the running release.
+# Deploy origin/main to ~/<name>-prod (or ~/<name>-dev with --dev), reading <name> from package.json.
+# On a dev machine (git config deploy.host <ssh-host>), pushes main and runs over SSH; on the server, runs locally.
 set -euo pipefail
 umask 077
+export PATH="$HOME/.bun/bin:$PATH"
 cd "$(dirname "$0")"
+
 case "${1:-}" in
-  --prod) envname=prod; unit=app-boilerplate; port=6800 ;;
-  '') envname=dev; unit=app-boilerplate-dev; port=6810 ;;
-  *) echo 'Usage: ./deploy [--prod]' >&2; exit 2 ;;
+  '' | --prod) envname=prod; port=6800 ;;
+  --dev) envname=dev; port=6810 ;;
+  *) echo 'Usage: ./deploy [--prod | --dev]' >&2; exit 2 ;;
 esac
-root="$HOME/$unit"
-app="$root/app"; next="$root/next"; data="$root/data"; attic="$root/attic"
+
+name=$(bun -e 'console.log((await Bun.file("package.json").json()).name)')
+[[ "$name" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Invalid package.json name: $name" >&2; exit 1; }
 origin=$(git remote get-url origin)
-[[ -f "$root/.env.$envname" ]] || { echo "Missing $root/.env.$envname" >&2; exit 1; }
+host=$(git config deploy.host 2>/dev/null || true)
+
+if [[ -n "$host" ]]; then
+  git push -q
+  run=(ssh "$host" bash -s -- "$name" "$envname" "$port" "$origin")
+else
+  run=(bash -s -- "$name" "$envname" "$port" "$origin")
+fi
+
+"${run[@]}" <<'EOF'
+set -euo pipefail
+umask 077
+export PATH="$HOME/.bun/bin:$PATH"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+
+name=$1 envname=$2 port=$3 origin=$4
+if [[ $envname == prod ]]; then
+  unit="$name"
+  db_args=(--prod)
+else
+  unit="$name-dev"
+  db_args=()
+fi
+root="$HOME/$name-$envname"
+app="$root/app"
+next="$root/next"
+data="$root/data"
+attic="$root/attic"
+
+[[ -f "$root/.env.$envname" ]] || {
+  echo "Missing $root/.env.$envname (on a dev machine, run: git config deploy.host <ssh-host>)" >&2
+  exit 1
+}
 systemctl --user cat "$unit.service" >/dev/null
 mkdir -p "$attic" "$data"
-mkdir "$root/.deploying" || { echo 'A deployment is already in progress.' >&2; exit 1; }
+
+exec 9>"$root/.deploy.lock"
+flock 9
+
 scratch=$(mktemp -d)
 cleanup() {
-  rm -f "$scratch"/probe.sqlite{,-wal,-shm} "$scratch/applied"
-  rmdir "$scratch" "$root/.deploying"
+  rm -rf "$scratch"
 }
 trap cleanup EXIT
-[[ ! -e "$next" ]] || { echo 'Inspect the existing next/ before deploying again.' >&2; exit 1; }
-git clone --branch main --single-branch "$origin" "$next"
+
+if [[ -d "$app/.git" ]]; then
+  lost=$(git -C "$app" status --short; git -C "$app" log --oneline origin/main..HEAD 2>/dev/null || true)
+  if [[ -n "$lost" ]]; then
+    printf '\nWARNING: %s has uncommitted or unpushed changes (kept in attic/):\n%s\n\n' "$app" "$lost" >&2
+  fi
+fi
+
+rm -rf "$next"
+if [[ -d "$app/.git" ]]; then
+  git clone -q "$app" "$next"
+  git -C "$next" remote set-url origin "$origin"
+  git -C "$next" fetch -q origin
+  git -C "$next" switch -q -C main origin/main
+else
+  git clone -q --branch main --single-branch "$origin" "$next"
+fi
+
 (
   cd "$next"
-  bun install --frozen-lockfile
-  ./test
-  ./build --prod
+  bun install --frozen-lockfile >/dev/null
+  ./test >"$scratch/test.log" 2>&1 &
+  test_pid=$!
+  ./build --prod >/dev/null
+  wait "$test_pid" || { cat "$scratch/test.log" >&2; exit 1; }
 )
+
 db="$data/app.sqlite"
 breaking=false
 if [[ -f "$db" ]]; then
@@ -44,34 +102,43 @@ if [[ -f "$db" ]]; then
 else
   (cd "$next"; ./test --smoke)
 fi
-[[ $envname == prod ]] || (cd "$next"; ./build)
+
+[[ $envname == prod ]] || (cd "$next"; ./build >/dev/null)
 ln -s "$root/.env.$envname" "$next/.env.$envname"
+
 old=''
 if [[ -d "$app" ]]; then old="$attic/app-$(date -u +%Y%m%dT%H%M%SZ)-$(git -C "$app" rev-parse --short HEAD)"; fi
 [[ -z $old || ! -e $old ]]
+
 if [[ $breaking == true ]]; then systemctl --user stop "$unit.service"; fi
-(cd "$next"; bun --no-env-file server/db.ts "$@" --data "$data")
+(cd "$next"; bun --no-env-file server/db.ts ${db_args[@]+"${db_args[@]}"} --data "$data")
 if [[ -n $old ]]; then mv "$app" "$old"; fi
 mv "$next" "$app"
+
 expected=$(git -C "$app" rev-parse --short HEAD)
 healthy() {
-  for ((i=0;i<30;i++)); do
+  for ((i=0;i<60;i++)); do
     if curl --fail --silent --max-time 1 "http://127.0.0.1:$port/api/version" | bun -e 'const v=await Bun.stdin.json();process.exit(v.version===Bun.argv[1]?0:1)' "$expected" 2>/dev/null; then return 0; fi
-    sleep 1
+    sleep 0.5
   done
   return 1
 }
+
 if ! systemctl --user restart "$unit.service" || ! healthy; then
   systemctl --user stop "$unit.service"
-  mv "$app" "$next"
+  failed="$attic/failed-$(date -u +%Y%m%dT%H%M%SZ)-$expected"
+  mv "$app" "$failed"
   if [[ -n $old ]]; then
     mv "$old" "$app"
     if [[ $breaking == false ]]; then systemctl --user start "$unit.service"; fi
   fi
-  echo 'Release failed. The candidate is in next/. After a breaking migration, review the database backup before restarting.' >&2
+  echo "Release failed. The candidate is in $failed. After a breaking migration, review the database backup before restarting." >&2
   exit 1
 fi
+
 # Retire only folders named by this script; never prune the data or backups.
+shopt -s nullglob
 old_releases=("$attic"/app-????????T??????Z-*)
-for ((i=0;i<${#old_releases[@]}-5;i++)); do rm -r -- "${old_releases[i]}"; done
-printf '%s %s\n' "$unit" "$expected"
+for ((i=0;i<${#old_releases[@]}-5;i++)); do rm -rf -- "${old_releases[i]}"; done
+printf 'deployed %s %s\n' "$unit" "$expected"
+EOF

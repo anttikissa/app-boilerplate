@@ -1,5 +1,5 @@
 {
-	"name": "app-boilerplate",
+	"name": "hello",
 	"type": "module",
 	"scripts": {
 		"format": "oxfmt",

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "app-boilerplate",
+      "name": "hello",
       "dependencies": {
         "solid-js": "2.0.0-rc.19",
       },

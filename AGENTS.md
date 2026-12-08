@@ -246,8 +246,10 @@ Wrap commit messages at 72 columns. End with these trailers:
     Implemented by: <model id>
     Session: <session id>
 
-Keep in sync with GitHub: after every commit, run `git pull --rebase`
-and then `git push`.
+Keep in sync with GitHub and production: after every commit, run
+`git pull --rebase`, `git push`, and `./deploy`. Run `./deploy` in
+its own shell call with `unsafeToStop: true` so it is not
+interrupted mid-swap.
 
 The repository is public. Never write a private host name or a path on
 someone's machine (a home folder, a checkout) into a file, a commit or
