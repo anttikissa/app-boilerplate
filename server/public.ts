@@ -244,7 +244,7 @@ function channelPage(id: string): PublicPage | null {
 	} catch {
 		return null
 	}
-	const { messages } = chat.history(id, '', null, 50)
+	const { messages } = chat.history(id, '', 50)
 	const title = `#${c.name} - ${appTitle}`
 	const description = `Public channel #${c.name} on ${appTitle} (${c.memberCount} ${c.memberCount === 1 ? 'member' : 'members'}). Free real-time channel chat anyone can join.`
 	const msgHtml = messages.length

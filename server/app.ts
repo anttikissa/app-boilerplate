@@ -42,7 +42,8 @@ export async function fetch(req: Request, server?: Server<unknown>): Promise<Res
 	const t0 = performance.now()
 	const n = (requests++).toString(36)
 	const ip = ipOf(req, server)
-	const what = `${req.method} ${url.pathname}${url.search}`
+	// Search text is private, like message text: the log shows only its length.
+	const what = `${req.method} ${url.pathname}${url.search.replace(/([?&]q=)[^&]*/, `$1<${url.searchParams.get('q')?.length} chars>`)}`
 	let auth: Auth | null = null
 	let started = false
 	const start = (detail = '') => {

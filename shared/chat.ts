@@ -69,6 +69,10 @@ export type Message = {
 	mentions: { id: string; username: string }[]
 }
 
+// A search hit: the message, and a short part of its text where even entries are plain text and odd entries
+// are the matched words.
+export type SearchResult = { message: Message; excerpt: string[] }
+
 export type Session = {
 	id: string
 	kind: 'device' | 'agent'

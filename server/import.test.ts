@@ -59,7 +59,7 @@ describe('import pins', () => {
 			expect(pins).toHaveLength(1)
 			expect(pins[0].text).toBe('Welcome everyone!')
 			expect(pins[0].pinned?.by.username).toBe('sanna')
-			const { messages } = chat.history(ch.id, sanna.id, null, 20)
+			const { messages } = chat.history(ch.id, sanna.id, 20)
 			const pinnedSys = messages.filter((m) => m.kind === 'pinned')
 			expect(pinnedSys).toHaveLength(1)
 			expect(pinnedSys[0].author.username).toBe('sanna')

@@ -296,18 +296,51 @@ export function members(channelId: string, viewer: string) {
 		}))
 }
 
-// A page of history, oldest first, before the message `before` (or the newest). `before` in the answer
-// fetches the next older page; null means this page reaches the first message.
-export function history(channelId: string, viewer: string, before: string | null, limit: number) {
+// Messages by id, in the given order, for search results. Ids the viewer may not see must be left out first.
+export function messagesById(ids: string[], viewer: string) {
+	const get = db.query<MessageRow, [string]>(`${messageSql} WHERE m.id = ?`)
+	return toMessages(
+		ids.map((id) => get.get(id)!),
+		viewer,
+	)
+}
+
+// A page of history, oldest first: the newest messages; those before `before` or after `after`; or those
+// around `around`, half before it and half from it on. `before` in the answer fetches the next older page and
+// `after` the next newer one; null means the page reaches the first or the newest message.
+export function history(
+	channelId: string,
+	viewer: string,
+	limit: number,
+	at: { before?: string | null; after?: string | null; around?: string | null } = {},
+) {
 	channel(channelId, viewer)
-	const rows = db
-		.query<MessageRow, [string, string, number]>(
-			`${messageSql} WHERE m.channel_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`,
-		)
-		.all(channelId, before ?? '~', limit + 1)
-	const more = rows.length > limit
-	const page = rows.slice(0, limit).reverse()
-	return { messages: toMessages(page, viewer), before: more ? page[0].id : null }
+	const older = db.query<MessageRow, [string, string, number]>(
+		`${messageSql} WHERE m.channel_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`,
+	)
+	const newer = db.query<MessageRow, [string, string, number]>(
+		`${messageSql} WHERE m.channel_id = ? AND m.id >= ? ORDER BY m.id LIMIT ?`,
+	)
+	let page: MessageRow[]
+	if (at.around) {
+		const half = Math.ceil(limit / 2)
+		page = [...older.all(channelId, at.around, limit - half).reverse(), ...newer.all(channelId, at.around, half)]
+	} else if (at.after)
+		page = db
+			.query<MessageRow, [string, string, number]>(
+				`${messageSql} WHERE m.channel_id = ? AND m.id > ? ORDER BY m.id LIMIT ?`,
+			)
+			.all(channelId, at.after, limit)
+	else page = older.all(channelId, at.before ?? '~', limit).reverse()
+	const has = (sql: string, id: string) =>
+		!!db.query(`SELECT 1 FROM messages WHERE channel_id = ? AND id ${sql} ?`).get(channelId, id)
+	const first = page[0]?.id
+	const last = page.at(-1)?.id
+	return {
+		messages: toMessages(page, viewer),
+		before: first && has('<', first) ? first : null,
+		after: last && has('>', last) ? last : null,
+	}
 }
 
 // Posts a message once per (author, nonce): a retry with the same nonce returns the first message.

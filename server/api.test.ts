@@ -771,12 +771,14 @@ describe('request log', () => {
 			const alice = await account()
 			const channel: Channel = (await call('POST', '/api/channels', alice.token, { name: 'logged' })).body
 			await call('POST', `/api/channels/${channel.id}/messages`, alice.token, { text: 'meet at noon', nonce: 'n1' })
+			await call('GET', '/api/search?q=noon+plans&offset=0', alice.token)
 			const { body } = await call('POST', '/api/pairing-codes', alice.token, {})
 			await call('POST', '/api/agent-tokens', undefined, { code: body.code, label: 'agent', extra: 'unlisted' }, ip())
 			const log = lines.join('\n')
-			for (const hidden of ['password1', alice.token, body.code, 'meet at noon', 'unlisted'])
+			for (const hidden of ['password1', alice.token, body.code, 'meet at noon', 'unlisted', 'noon+plans'])
 				expect(log).not.toContain(hidden)
 			expect(log).toContain("text: '<12 chars>'")
+			expect(log).toContain('GET /api/search?q=<10 chars>&offset=0')
 			expect(log).toContain(`${alice.id} POST /api/channels/${channel.id}/messages`)
 		} finally {
 			out.write = write
@@ -886,5 +888,54 @@ describe('pinned messages', () => {
 		expect((await call('GET', `/api/channels/${priv.id}/pins`)).status).toBe(404)
 		expect((await call('PUT', `/api/messages/${privMsg.id}/pin`, outsider.token)).status).toBe(404)
 		expect((await call('DELETE', `/api/messages/${privMsg.id}/pin`, outsider.token)).status).toBe(404)
+	})
+})
+
+describe('search', () => {
+	test('finds word starts without accents, phrase matches first, hides unseen channels, follows edits', async () => {
+		const alice = await account()
+		const bob = await account()
+		const w = `zq${tid('x').slice(-6)}`
+		const open: Channel = (await call('POST', '/api/channels', alice.token, { name: `s-${w}` })).body
+		const priv: Channel = (await call('POST', '/api/channels', alice.token, { name: `p-${w}`, private: true })).body
+		const post = async (c: Channel, text: string) =>
+			(await call('POST', `/api/channels/${c.id}/messages`, alice.token, { text, nonce: tid('n', 4) })).body as Message
+		const phrase = await post(open, `Pullat ${w}x ovat hyviä`)
+		const loose = await post(open, `ovat ${w}x pullat`)
+		const hidden = await post(priv, `${w}x secret`)
+		const ids = async (q: string, token?: string) =>
+			(await call('GET', `/api/search?q=${encodeURIComponent(q)}`, token)).body.results.map(
+				(r: { message: Message }) => r.message.id,
+			)
+
+		expect(await ids(`pull ${w}`, alice.token)).toEqual([phrase.id, loose.id])
+		expect(await ids(`${w} hyvia`, bob.token)).toEqual([phrase.id])
+		expect(await ids(w, bob.token)).toEqual([loose.id, phrase.id])
+		expect(await ids(w)).toEqual([loose.id, phrase.id])
+		const hit = (await call('GET', `/api/search?q=hyvia+${w}`, bob.token)).body.results[0]
+		expect(hit.excerpt).toEqual(['Pullat ', `${w}x`, ' ovat ', 'hyviä', ''])
+
+		await call('PATCH', `/api/messages/${loose.id}`, alice.token, { text: 'changed' })
+		await call('DELETE', `/api/messages/${phrase.id}`, alice.token)
+		expect(await ids(w, alice.token)).toEqual([hidden.id])
+		expect((await call('GET', '/api/search?q=', bob.token)).status).toBe(422)
+	})
+
+	test('pages history around a message and after it', async () => {
+		const alice = await account()
+		const c: Channel = (await call('POST', '/api/channels', alice.token, { name: `w-${tid('x').slice(-6)}` })).body
+		const sent: Message[] = []
+		for (let i = 0; i < 9; i++)
+			sent.push(
+				(await call('POST', `/api/channels/${c.id}/messages`, alice.token, { text: `m${i}`, nonce: `w${i}` })).body,
+			)
+		const page = (q: string) => call('GET', `/api/channels/${c.id}/messages?limit=4&${q}`, alice.token)
+		const around = (await page(`around=${sent[4].id}`)).body
+		expect(around.messages.map((m: Message) => m.text)).toEqual(['m2', 'm3', 'm4', 'm5'])
+		expect([around.before, around.after]).toEqual([sent[2].id, sent[5].id])
+		const after = (await page(`after=${around.after}`)).body
+		expect(after.messages.map((m: Message) => m.text)).toEqual(['m6', 'm7', 'm8'])
+		expect(after.after).toBe(null)
+		expect((await page('')).body.after).toBe(null)
 	})
 })

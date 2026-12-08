@@ -1,4 +1,4 @@
-// A channel's history, newest page first, and posting to it.
+// A channel's history (the newest page, or one before, after or around a message), and posting to it.
 import * as chat from '../../../chat'
 import { attachment } from '../../../files'
 import { body, fail, privateText, pub } from '../../../http'
@@ -13,7 +13,8 @@ export const GET = route('guest', (c) => {
 	const limit = q.has('limit') ? Number(q.get('limit')) : 50
 	if (!Number.isInteger(limit) || limit < 1 || limit > 100)
 		fail(422, 'invalid', 'limit must be a whole number from 1 to 100.', { field: 'limit' })
-	return ok(chat.history(c.params.id, c.auth?.user.id ?? '', q.get('before'), limit))
+	const at = { before: q.get('before'), after: q.get('after'), around: q.get('around') }
+	return ok(chat.history(c.params.id, c.auth?.user.id ?? '', limit, at))
 })
 
 const NewMessage = body({
