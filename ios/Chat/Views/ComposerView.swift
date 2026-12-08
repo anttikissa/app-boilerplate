@@ -114,8 +114,8 @@ public struct ComposerView: View {
             if !items.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(items) { item in
-                            itemView(item)
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                            itemView(item, index: index)
                         }
                     }
                     .padding(.horizontal, 14)
@@ -223,7 +223,7 @@ public struct ComposerView: View {
 
     /// An image as a 64 pt thumbnail, dimmed while it uploads; any other file as a name chip.
     @ViewBuilder
-    private func itemView(_ item: Item) -> some View {
+    private func itemView(_ item: Item, index: Int) -> some View {
         let remove = Button {
             items.removeAll { $0.id == item.id }
         } label: {
@@ -234,38 +234,71 @@ public struct ComposerView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Remove \(item.name)")
-        if let preview = item.preview {
-            Image(uiImage: preview)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 64, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius))
-                .opacity(item.file == nil ? 0.45 : 1)
-                .overlay {
-                    if item.file == nil { ProgressView() }
-                }
-                .overlay(alignment: .topTrailing) { remove.offset(x: 6, y: -6) }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(item.name)
+        let content: AnyView = if let preview = item.preview {
+            AnyView(
+                Image(uiImage: preview)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 64, height: 64)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius))
+                    .opacity(item.file == nil ? 0.45 : 1)
+                    .overlay {
+                        if item.file == nil { ProgressView() }
+                    }
+                    .overlay(alignment: .topTrailing) { remove.offset(x: 6, y: -6) }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(item.name)
+            )
         } else {
-            HStack(spacing: 4) {
-                Text(item.name).lineLimit(1)
-                if item.file == nil { ProgressView().controlSize(.small) }
-                remove
+            AnyView(
+                HStack(spacing: 4) {
+                    Text(item.name).lineLimit(1)
+                    if item.file == nil { ProgressView().controlSize(.small) }
+                    remove
+                }
+                .font(.caption)
+                .padding(.leading, 10)
+                .padding(.trailing, 4)
+                .padding(.vertical, 4)
+                .background(Theme.surfaceBackground)
+                .clipShape(Capsule())
+            )
+        }
+        content.contextMenu {
+            if index > 0 {
+                Button {
+                    items.swapAt(index, index - 1)
+                } label: {
+                    Label("Move earlier", systemImage: "arrow.left")
+                }
             }
-            .font(.caption)
-            .padding(.leading, 10)
-            .padding(.trailing, 4)
-            .padding(.vertical, 4)
-            .background(Theme.surfaceBackground)
-            .clipShape(Capsule())
+            if index < items.count - 1 {
+                Button {
+                    items.swapAt(index, index + 1)
+                } label: {
+                    Label("Move later", systemImage: "arrow.right")
+                }
+            }
+            Button(role: .destructive) {
+                items.removeAll { $0.id == item.id }
+            } label: {
+                Label("Remove", systemImage: "trash")
+            }
         }
     }
 
     private func upload(_ load: @escaping () async throws -> (Data, String)?) {
+        guard items.count < 10 else {
+            sendError = "Attach at most 10 files."
+            return
+        }
         Task {
             do {
                 guard let (data, name) = try await load() else { return }
+                guard items.count < 10 else {
+                    sendError = "Attach at most 10 files."
+                    return
+                }
                 let item = Item(name: name, preview: Self.thumbnail(data, maxPixels: 192))
                 items.append(item)
                 let file = await onUpload(data, name)
@@ -278,7 +311,7 @@ public struct ComposerView: View {
     }
 
     /// An image at most maxPixels on its long side, upright, or nil when the data is no image.
-    private static func thumbnail(_ data: Data, maxPixels: Int) -> UIImage? {
+    static func thumbnail(_ data: Data, maxPixels: Int) -> UIImage? {
         let options = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixels,

@@ -786,18 +786,19 @@ Errors: `401 unauthenticated`, `404 message_not_found`.
 
 ### `PATCH /api/messages/:id`
 
-Edit the text of a message you authored.
+Edit the text and attachments of a message you authored.
 
 - **Auth:** User (must be a member of the message's channel and the message's author).
 - **Content-Type:** `application/json`
-- **Fields:**
-  - `text` (string, required): 1 to 4000 characters after trimming.
-- **Retry behavior:** Idempotent. Sending the message's current text returns `200 OK` without updating `editedAt` or adding a duplicate change-log entry. Replies quoting this message keep their original snapshotted excerpt.
+- **Fields:** (provide at least one of `text` or `files`; an omitted field keeps its current value)
+  - `text` (string, optional): up to 4000 characters. May be empty (`""`) when the resulting message keeps at least one file; required non-empty when the resulting message has no files.
+  - `files` (array of `{ file, name }`, optional): 0 to 10 files previously uploaded with `POST /api/files`, in display order. Pass `[]` to remove all attachments.
+- **Retry behavior:** Idempotent. Sending the message's current text and exact file list returns `200 OK` without updating `editedAt` or adding a duplicate change-log entry. Replies quoting this message keep their original snapshotted excerpt.
 
 Sample request:
 
 ```json
-{ "text": "We are clear to ship after build 419." }
+{ "text": "We are clear to ship after build 419.", "files": [] }
 ```
 
 Sample response (`200 OK`): returns the updated `Message` object with `editedAt` set.

@@ -12,7 +12,7 @@ import { api } from './api'
 import { upload } from './attach'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
-import { deep, getOwner, snapshot } from 'solid-js'
+import { deep, getOwner, onCleanup, snapshot } from 'solid-js'
 import { bind, dialog, h, list, scope, toast, typeToFocus } from './dom'
 import { field, form } from './form'
 import { mentionNodes, mentionSuggest } from './mentions'
@@ -372,11 +372,7 @@ function openStatus() {
 		[text],
 		h('button', { type: 'submit', class: 'primary' }, copy.save),
 		async () => {
-			await setStatus(
-				text.value(),
-				emoji,
-				until.value === 'keep' ? current!.expiresAt : clearAt(until.value),
-			)
+			await setStatus(text.value(), emoji, until.value === 'keep' ? current!.expiresAt : clearAt(until.value))
 			d.close()
 		},
 		...(clear ? [clear] : []),
@@ -596,45 +592,295 @@ function reactionPillView(messageId: string, emoji: string) {
 	return slot
 }
 
+type PendingFile = {
+	name: string
+	preview: string | null
+	revoke: boolean
+	ready: boolean
+	done: Promise<Attachment | null>
+}
+
+// Editable attachment strip shared by the composer and inline message editor: upload on pick, remove, and reorder.
+function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: string) => void; onFocus?: () => void }) {
+	let items: PendingFile[] = (opts.initial ?? []).map((f) => ({
+		name: f.name,
+		preview: f.w && f.h ? `/files/${f.file}` : null,
+		revoke: false,
+		ready: true,
+		done: Promise.resolve(f),
+	}))
+	let dragIndex = -1
+	const el = h('div', { class: 'pending-files', hidden: !items.length })
+	const clearDrag = () => {
+		dragIndex = -1
+		for (const child of el.children) child.classList.remove('dragging', 'drop-before', 'drop-after')
+	}
+	const drop = (p: PendingFile) => {
+		items = items.filter((x) => x !== p)
+		if (p.revoke && p.preview) URL.revokeObjectURL(p.preview)
+		render()
+	}
+	const move = (from: number, to: number, focusDir?: 'prev' | 'next') => {
+		if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return
+		const [moved] = items.splice(from, 1)
+		items.splice(to, 0, moved)
+		render()
+		if (focusDir) {
+			const card = el.children[to] as HTMLElement | undefined
+			const primary = card?.querySelector<HTMLButtonElement>(`button[data-move="${focusDir}"]`)
+			const fallback = card?.querySelector<HTMLButtonElement>(
+				`button[data-move="${focusDir === 'prev' ? 'next' : 'prev'}"]`,
+			)
+			;(!primary?.disabled ? primary : fallback)?.focus()
+		}
+	}
+	const render = () => {
+		el.hidden = !items.length
+		const multi = items.length > 1
+		el.replaceChildren(
+			...items.map((p, i) => {
+				const remove = h(
+					'button',
+					{
+						type: 'button',
+						class: 'quiet pending-remove',
+						'aria-label': copy.removeFile(p.name),
+						onclick: () => drop(p),
+					},
+					'×',
+				)
+				const controls = multi
+					? h(
+							'span',
+							{ class: 'pending-move' },
+							h(
+								'button',
+								{
+									type: 'button',
+									class: 'quiet',
+									'data-move': 'prev',
+									disabled: i === 0,
+									'aria-label': copy.moveFileEarlier(p.name),
+									onclick: (e: MouseEvent) => move(i, i - 1, e.detail === 0 ? 'prev' : undefined),
+								},
+								menuIcon(chevronLeftPaths),
+							),
+							h(
+								'button',
+								{
+									type: 'button',
+									class: 'quiet',
+									'data-move': 'next',
+									disabled: i === items.length - 1,
+									'aria-label': copy.moveFileLater(p.name),
+									onclick: (e: MouseEvent) => move(i, i + 1, e.detail === 0 ? 'next' : undefined),
+								},
+								menuIcon(chevronRightPaths),
+							),
+						)
+					: null
+				const node = p.preview
+					? h(
+							'span',
+							{
+								class: `pending-image${p.ready ? '' : ' uploading'}${multi ? ' reorderable' : ''}`,
+								title: p.name,
+								draggable: multi,
+							},
+							h('img', { src: p.preview, alt: p.name, draggable: false }),
+							remove,
+							controls,
+						)
+					: h(
+							'span',
+							{ class: `pending-file${multi ? ' reorderable' : ''}`, draggable: multi },
+							p.name,
+							controls,
+							remove,
+						)
+				if (multi) {
+					node.addEventListener('dragstart', (e) => {
+						dragIndex = i
+						if (e.dataTransfer) {
+							e.dataTransfer.effectAllowed = 'move'
+							e.dataTransfer.setData('text/plain', String(i))
+						}
+						node.classList.add('dragging')
+					})
+					node.addEventListener('dragend', clearDrag)
+					node.addEventListener('dragover', (e) => {
+						if (dragIndex === -1 || dragIndex === i) return
+						e.preventDefault()
+						e.stopPropagation()
+						const rect = node.getBoundingClientRect()
+						const before = e.clientX < rect.left + rect.width / 2
+						node.classList.toggle('drop-before', before)
+						node.classList.toggle('drop-after', !before)
+					})
+					node.addEventListener('dragleave', () => node.classList.remove('drop-before', 'drop-after'))
+					node.addEventListener('drop', (e) => {
+						if (dragIndex === -1) return
+						e.preventDefault()
+						e.stopPropagation()
+						const rect = node.getBoundingClientRect()
+						const before = e.clientX < rect.left + rect.width / 2
+						let to = before ? i : i + 1
+						if (dragIndex < to) to--
+						const from = dragIndex
+						clearDrag()
+						move(from, to)
+					})
+				}
+				return node
+			}),
+		)
+	}
+	const addFiles = (files: Iterable<File>) => {
+		let added = false
+		for (const file of files) {
+			if (items.length >= 10) {
+				opts.onError(copy.tooManyFiles)
+				break
+			}
+			const preview = file.type.startsWith('image/') ? URL.createObjectURL(file) : null
+			const p: PendingFile = {
+				name: file.name || 'file',
+				preview,
+				revoke: !!preview,
+				ready: false,
+				done: upload(file).then(
+					(a) => {
+						p.ready = true
+						if (items.includes(p)) render()
+						return a
+					},
+					(e) => {
+						opts.onError((e as Error).message)
+						drop(p)
+						return null
+					},
+				),
+			}
+			items.push(p)
+			added = true
+		}
+		if (added) {
+			render()
+			opts.onFocus?.()
+		}
+	}
+	const picker = h('input', { type: 'file', multiple: true, hidden: true })
+	picker.addEventListener('change', () => {
+		addFiles(picker.files ?? [])
+		picker.value = ''
+	})
+	const attachButton = () =>
+		h(
+			'button',
+			{ type: 'button', class: 'attach', 'aria-label': copy.attach, title: copy.attach, onclick: () => picker.click() },
+			menuIcon(attachIconPaths),
+		)
+	render()
+	return {
+		el,
+		picker,
+		attachButton,
+		addFiles,
+		count: () => items.length,
+		hasUploading: () => items.some((p) => !p.ready),
+		take: () => {
+			const out = items
+			items = []
+			render()
+			return out
+		},
+		resolve: async () => (await Promise.all(items.map((p) => p.done))).filter((f): f is Attachment => f !== null),
+		dispose: () => {
+			for (const p of items) if (p.revoke && p.preview) URL.revokeObjectURL(p.preview)
+		},
+	}
+}
+
 function inlineEditView(id: string) {
 	const current = state.messages[id]
 	const input = h('textarea', {
 		class: 'edit-input',
 		rows: 1,
 		value: current?.text ?? '',
+		placeholder: copy.messagePlaceholder,
 		'aria-label': copy.edit,
 	})
 	const error = h('div', { class: 'field-error', role: 'alert' })
+	const tray = attachmentTray({
+		initial: current ? snapshot(deep(current.files)) : [],
+		onError: (msg) => (error.textContent = msg),
+		onFocus: () => input.focus({ preventScroll: true }),
+	})
 	const cancel = h('button', { type: 'button', onclick: () => setState((s) => void (s.editing = null)) }, copy.cancel)
 	const save = h('button', { type: 'button', class: 'primary' }, copy.save)
 	const submit = async () => {
-		const problem = messageProblem(input.value)
-		if (problem) return (error.textContent = problem)
+		const text = input.value
+		const problem = messageProblem(text)
+		if (problem && !(tray.count() && !text.trim())) return (error.textContent = problem)
 		error.textContent = ''
 		save.disabled = true
+		if (tray.hasUploading()) save.textContent = copy.uploading
 		try {
-			await editMessage(id, input.value)
+			const files = await tray.resolve()
+			const afterProblem = messageProblem(text)
+			if (afterProblem && !(files.length && !text.trim())) {
+				if (!error.textContent) error.textContent = afterProblem
+				return
+			}
+			await editMessage(id, text.trim() ? text : '', files)
 		} catch (e) {
 			error.textContent = (e as Error).message
 		} finally {
 			save.disabled = false
+			save.textContent = copy.save
 		}
 	}
 	save.addEventListener('click', submit)
+	input.addEventListener('paste', (e) => {
+		const files = e.clipboardData?.files
+		if (!files?.length) return
+		e.preventDefault()
+		tray.addFiles(files)
+	})
 	input.addEventListener('keydown', (e) => {
-		if (e.key === 'Escape') {
-			e.preventDefault()
-			setState((s) => void (s.editing = null))
-		} else if (e.key === 'Enter' && !e.shiftKey) {
+		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
 			e.preventDefault()
 			submit()
 		}
+	})
+	const box = h(
+		'div',
+		{ class: 'edit-box' },
+		tray.el,
+		input,
+		error,
+		h('div', { class: 'edit-actions' }, tray.attachButton(), tray.picker, h('div', { class: 'actions' }, cancel, save)),
+	)
+	box.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape') {
+			e.preventDefault()
+			setState((s) => void (s.editing = null))
+		}
+	})
+	box.addEventListener('dragover', (e) => {
+		if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+	})
+	box.addEventListener('drop', (e) => {
+		if (!e.dataTransfer?.files.length) return
+		e.preventDefault()
+		e.stopPropagation()
+		tray.addFiles(e.dataTransfer.files)
 	})
 	queueMicrotask(() => {
 		input.focus()
 		input.setSelectionRange(input.value.length, input.value.length)
 	})
-	return h('div', { class: 'edit-box' }, input, error, h('div', { class: 'actions' }, cancel, save))
+	return { el: box, dispose: tray.dispose }
 }
 
 function messageView(id: string) {
@@ -807,11 +1053,16 @@ function messageView(id: string) {
 		(v) =>
 			typeof v === 'string' ? (bodyEl.textContent = v) : bodyEl.replaceChildren(...mentionNodes(v[0], v[1], v[2])),
 	)
+	let disposeEdit: (() => void) | null = null
+	onCleanup(() => disposeEdit?.())
+	const syncFilesHidden = () => {
+		filesEl.hidden = state.editing === id || !(state.messages[id]?.files.length ?? 0)
+	}
 	bind(
 		() => state.messages[id]?.files.map((f) => f.file).join() ?? '',
 		() => {
 			const files = state.messages[id]?.files ?? []
-			filesEl.hidden = !files.length
+			syncFilesHidden()
 			filesEl.replaceChildren(...files.map((f) => fileView(id, f)))
 		},
 	)
@@ -820,8 +1071,16 @@ function messageView(id: string) {
 		(editing) => {
 			bodyEl.hidden = editing
 			editSlot.hidden = !editing
-			if (editing) editSlot.replaceChildren(inlineEditView(id))
-			else editSlot.replaceChildren()
+			syncFilesHidden()
+			disposeEdit?.()
+			disposeEdit = null
+			if (editing) {
+				const editor = inlineEditView(id)
+				disposeEdit = editor.dispose
+				editSlot.replaceChildren(editor.el)
+			} else {
+				editSlot.replaceChildren()
+			}
 		},
 	)
 	list(
@@ -912,6 +1171,8 @@ const fileIconPaths = ['M9 2.5H4.75a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h6.5a1 1 0 0 0 
 const attachIconPaths = [
 	'M13 7.5 8.1 12.4a3 3 0 0 1-4.25-4.25l5.3-5.3a2 2 0 0 1 2.83 2.83L6.7 10.95a1 1 0 0 1-1.41-1.41L10 4.8',
 ]
+const chevronLeftPaths = ['M10 4.5 6.5 8l3.5 3.5']
+const chevronRightPaths = ['M6 4.5 9.5 8 6 11.5']
 
 function confirmDeleteMessage(m: Message) {
 	const cancel = h('button', { type: 'button', onclick: () => d.close() }, copy.cancel)
@@ -1070,94 +1331,39 @@ function composerView(channelId: string) {
 		},
 	)
 	// Files upload as soon as they are picked; Send waits for the ones still on the way.
-	// An image shows as a thumbnail of the local file, dimmed until its upload is done.
-	type Pending = { name: string; preview: string | null; ready: boolean; done: Promise<Attachment | null> }
-	let pending: Pending[] = []
-	const chips = h('div', { class: 'pending-files', hidden: true })
-	const drop = (p: Pending) => {
-		pending = pending.filter((x) => x !== p)
-		if (p.preview) URL.revokeObjectURL(p.preview)
-		showPending()
-	}
-	const showPending = () => {
-		chips.hidden = !pending.length
-		chips.replaceChildren(
-			...pending.map((p) => {
-				const remove = h(
-					'button',
-					{ type: 'button', class: 'quiet', 'aria-label': copy.removeFile(p.name), onclick: () => drop(p) },
-					'×',
-				)
-				return p.preview
-					? h(
-							'span',
-							{ class: `pending-image${p.ready ? '' : ' uploading'}`, title: p.name },
-							h('img', { src: p.preview, alt: p.name }),
-							remove,
-						)
-					: h('span', { class: 'pending-file' }, p.name, remove)
-			}),
-		)
-	}
-	const addFiles = (files: Iterable<File>) => {
-		for (const file of files) {
-			const p: Pending = {
-				name: file.name || 'file',
-				preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
-				ready: false,
-				done: upload(file).then(
-					(a) => {
-						p.ready = true
-						if (pending.includes(p)) showPending()
-						return a
-					},
-					(e) => {
-						error.textContent = (e as Error).message
-						drop(p)
-						return null
-					},
-				),
-			}
-			pending.push(p)
-		}
-		showPending()
-		input.focus({ preventScroll: true })
-	}
-	const picker = h('input', { type: 'file', multiple: true, hidden: true })
-	picker.addEventListener('change', () => {
-		addFiles(picker.files ?? [])
-		picker.value = ''
+	const tray = attachmentTray({
+		onError: (msg) => (error.textContent = msg),
+		onFocus: () => input.focus({ preventScroll: true }),
 	})
+	onCleanup(() => tray.dispose())
 	input.addEventListener('paste', (e) => {
 		const files = e.clipboardData?.files
 		if (!files?.length) return
 		e.preventDefault()
-		addFiles(files)
+		tray.addFiles(files)
 	})
 	const mentions = mentionSuggest(input, channelId, () => state.me?.id)
 	const submit = async () => {
 		const text = input.value
 		const problem = messageProblem(text)
-		if (problem && !(pending.length && !text.trim())) return (error.textContent = problem)
+		if (problem && !(tray.count() && !text.trim())) return (error.textContent = problem)
 		error.textContent = ''
 		const replyTo = state.replyTo && state.messages[state.replyTo]?.channelId === channelId ? state.replyTo : null
-		const sending = pending
-		pending = []
-		showPending()
+		const sending = tray.take()
 		input.value = ''
 		setState((s) => void (s.replyTo = null))
 		try {
 			button.disabled = true
 			if (sending.length) button.textContent = copy.uploading
-			const files = (await Promise.all(sending.map((p) => p.done))).filter((f) => f !== null)
-			if (text.trim() || files.length) await send(channelId, text, files, replyTo)
+			const files = (await Promise.all(sending.map((p) => p.done))).filter((f): f is Attachment => f !== null)
+			if (text.trim() || files.length) await send(channelId, text.trim() ? text : '', files, replyTo)
 		} catch (e) {
 			input.value ||= text
 			error.textContent = (e as Error).message
 		} finally {
 			button.disabled = false
 			button.textContent = copy.send
-			for (const p of sending) if (p.preview) URL.revokeObjectURL(p.preview)
+			for (const p of sending) if (p.revoke && p.preview) URL.revokeObjectURL(p.preview)
 		}
 	}
 	input.addEventListener('keydown', (e) => {
@@ -1167,25 +1373,22 @@ function composerView(channelId: string) {
 		}
 	})
 	const button = h('button', { type: 'button', class: 'primary', onclick: submit }, copy.send)
-	const attach = h(
-		'button',
-		{ type: 'button', class: 'attach', 'aria-label': copy.attach, title: copy.attach, onclick: () => picker.click() },
-		menuIcon(attachIconPaths),
-	)
 	const composer = h(
 		'div',
 		{ class: 'composer' },
 		mentions,
 		replying,
-		chips,
-		h('div', { class: 'composer-row' }, attach, picker, input, button),
+		tray.el,
+		h('div', { class: 'composer-row' }, tray.attachButton(), tray.picker, input, button),
 		error,
 	)
-	composer.addEventListener('dragover', (e) => e.preventDefault())
+	composer.addEventListener('dragover', (e) => {
+		if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+	})
 	composer.addEventListener('drop', (e) => {
 		if (!e.dataTransfer?.files.length) return
 		e.preventDefault()
-		addFiles(e.dataTransfer.files)
+		tray.addFiles(e.dataTransfer.files)
 	})
 	return composer
 }

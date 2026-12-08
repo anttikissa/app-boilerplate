@@ -8,6 +8,7 @@ import {
 	summaryOf,
 } from '../shared/chat'
 import { parse, stringify } from '../shared/ason'
+import { messageProblem } from '../shared/rules'
 import { tid } from '../shared/tid'
 import { iso } from './auth'
 import { db } from './db'
@@ -57,7 +58,7 @@ export function channelAfterLeaving(id: string, viewer: string) {
 	return toChannel(db.query<ChannelRow, [string, string]>(`${channelSql} WHERE c.id = ?2`).get(viewer, id)!)
 }
 
-// Every channel, by name; q keeps those whose name contains it.
+// Every channel the viewer may see, by name; q keeps those whose name contains it.
 export function channels(viewer: string, q = '') {
 	return db
 		.query<ChannelRow, [string, string]>(
@@ -166,8 +167,8 @@ type MessageRow = StatusRow & {
 	user_id: string
 	username: string
 	display_name: string | null
-	kind: MessageKind | null
 	photo: string | null
+	kind: MessageKind | null
 	text: string
 	files: string | null
 	created_at: number
@@ -227,7 +228,7 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 	}))
 }
 
-// A message any signed-in user may read.
+// A message in a channel the viewer may see.
 export function message(id: string, viewer: string) {
 	const row = db.query<MessageRow, [string]>(`${messageSql} WHERE m.id = ?`).get(id)
 	if (!row || !canSee(row.channel_id, viewer)) fail(404, 'message_not_found', 'No message has this id.')
@@ -345,16 +346,29 @@ export function post(
 	return { message: message(id, viewer), created: true }
 }
 
-export function editMessage(messageId: string, viewer: string, text: string) {
+export function editMessage(messageId: string, viewer: string, text?: string, files?: Attachment[]) {
 	const m = message(messageId, viewer)
 	requireMember(m.channelId, viewer)
 	if (m.author.id !== viewer) fail(403, 'forbidden', 'Only the message author can edit it.')
 	if (m.kind) fail(409, 'system_message', 'System messages cannot be edited.')
 	if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be edited.')
-	if (m.text === text) return m
+	const rawText = text ?? m.text
+	const nextFiles = files ?? m.files
+	const problem = messageProblem(rawText)
+	if (problem && (!nextFiles.length || rawText.trim())) fail(422, 'invalid', problem, { field: 'text' })
+	const nextText = rawText.trim() ? rawText : ''
+	const nextFilesJson = nextFiles.length ? stringify(nextFiles, 'short') : null
+	const prevFilesJson = m.files.length ? stringify(m.files, 'short') : null
+	if (m.text === nextText && prevFilesJson === nextFilesJson) return m
 	db.transaction(() => {
-		db.query('UPDATE messages SET text = ?, edited_at = ? WHERE id = ?').run(text, Date.now(), messageId)
-		saveMentions(messageId, text)
+		db.query('UPDATE messages SET text = ?, files = ?, edited_at = ? WHERE id = ?').run(
+			nextText,
+			nextFilesJson,
+			Date.now(),
+			messageId,
+		)
+		saveMentions(messageId, nextText)
+		sendFiles(nextFiles, m.channelId)
 		record('message', messageId, m.channelId)
 	})()
 	return message(messageId, viewer)

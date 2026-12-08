@@ -256,7 +256,7 @@ function channelPage(id: string): PublicPage | null {
 						? `<p><em>${esc(systemText(m.kind, m.text))}</em></p>`
 						: m.deletedAt
 							? '<em>Message deleted</em>'
-							: `<p>${esc(m.text)}</p>${m.files.map(fileHtml).join('')}`
+							: `${m.text ? `<p>${esc(m.text)}</p>` : ''}${m.files.map(fileHtml).join('')}`
 					const reactions = m.reactions.length
 						? `<p>${m.reactions.map((r) => `${esc(r.emoji)} ${r.count}`).join(' ')}</p>`
 						: ''

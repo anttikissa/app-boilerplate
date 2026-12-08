@@ -431,6 +431,122 @@ try {
 	await alice.press('Escape')
 	await alice.until(`document.querySelector('.edit-input') === null`, 'Escape cancels inline edit')
 
+	// Attachment editing: image-only -> text-only, text-only -> image-only with reorder, and rounded image focus link.
+	const attachPngs = `((input, names) => {
+		const dt = new DataTransfer();
+		const makePng = (w, h) => {
+			const c = document.createElement('canvas');
+			c.width = w; c.height = h;
+			const ctx = c.getContext('2d');
+			ctx.fillStyle = w === 40 ? '#2563eb' : '#16a34a';
+			ctx.fillRect(0, 0, w, h);
+			const bin = atob(c.toDataURL('image/png').split(',')[1]);
+			const bytes = new Uint8Array(bin.length);
+			for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+			return bytes;
+		};
+		for (const [name, w, h] of names) dt.items.add(new File([makePng(w, h)], name, { type: 'image/png' }));
+		input.files = dt.files;
+		input.dispatchEvent(new Event('change'));
+	})`
+	const beforeAttachCount = await alice.evaluate(`document.querySelectorAll('.timeline .message').length`)
+	await alice.evaluate(`(${attachPngs})(document.querySelector('.composer input[type="file"]'), [['one.png', 40, 30]])`)
+	await alice.until(
+		`document.querySelector('.composer .pending-image:not(.uploading)') !== null`,
+		'composer image uploaded',
+	)
+	await alice.evaluate(`document.querySelector('.composer button.primary').click()`)
+	await alice.until(
+		`document.querySelectorAll('.timeline .message').length === ${beforeAttachCount + 1}`,
+		'image-only message posted',
+	)
+	const imgPostId = await alice.evaluate(
+		`document.querySelectorAll('.timeline .message')[document.querySelectorAll('.timeline .message').length - 1].id`,
+	)
+	const imgPostCheck = await alice.evaluate(`(() => {
+		const m = document.getElementById('${imgPostId}');
+		const a = m.querySelector('a.file-image');
+		const cs = getComputedStyle(a);
+		return {
+			text: m.querySelector('.text').textContent,
+			imgs: [...m.querySelectorAll('.files img')].map((i) => i.alt),
+			display: cs.display,
+			radius: cs.borderRadius,
+		};
+	})()`)
+	assert.equal(imgPostCheck.text, '', 'image-only post has empty text')
+	assert.deepEqual(imgPostCheck.imgs, ['one.png'])
+	assert.equal(imgPostCheck.display, 'block', 'file-image anchor is block so focus halo wraps cleanly')
+	assert.equal(imgPostCheck.radius, '8px', 'file-image anchor matches image border-radius')
+
+	// 1. Image-only -> edit -> remove image + add text -> text-only with (edited).
+	await alice.evaluate(
+		`(() => { const ta = document.querySelector('.composer textarea'); ta.value = ''; ta.blur(); })()`,
+	)
+	await alice.press('ArrowUp')
+	await alice.until(
+		`document.querySelector('#${imgPostId} .edit-box') !== null`,
+		'inline edit opens on image-only post',
+	)
+	assert.equal(
+		await alice.evaluate(`document.querySelector('#${imgPostId} .files').hidden`),
+		true,
+		'static files hidden while editing',
+	)
+	await alice.evaluate(`document.querySelector('#${imgPostId} .edit-box button[aria-label="Remove one.png"]').click()`)
+	await alice.evaluate(`(() => {
+		const ta = document.querySelector('#${imgPostId} .edit-input');
+		ta.value = 'Now text only';
+		document.querySelector('#${imgPostId} .edit-box button.primary').click();
+	})()`)
+	await alice.until(`document.querySelector('#${imgPostId} .edit-box') === null`, 'image-only -> text-only edit saved')
+	const asText = await alice.evaluate(`(() => {
+		const m = document.getElementById('${imgPostId}');
+		return {
+			text: m.querySelector('.text').textContent,
+			filesHidden: m.querySelector('.files').hidden,
+			imgCount: m.querySelectorAll('.files img').length,
+			edited: !m.querySelector('.edited').hidden,
+		};
+	})()`)
+	assert.deepEqual(asText, { text: 'Now text only', filesHidden: true, imgCount: 0, edited: true })
+
+	// 2. Text-only -> edit -> delete text + add two images + reorder -> image-only with (edited) in new order.
+	await alice.evaluate(
+		`(() => { const ta = document.querySelector('.composer textarea'); ta.value = ''; ta.blur(); })()`,
+	)
+	await alice.press('ArrowUp')
+	await alice.until(
+		`document.querySelector('#${imgPostId} .edit-box') !== null`,
+		'inline edit reopens on text-only post',
+	)
+	await alice.evaluate(
+		`(${attachPngs})(document.querySelector('#${imgPostId} .edit-box input[type="file"]'), [['one.png', 40, 30], ['two.png', 50, 30]])`,
+	)
+	await alice.until(
+		`document.querySelectorAll('#${imgPostId} .edit-box .pending-image:not(.uploading)').length === 2`,
+		'two edit images uploaded',
+	)
+	await alice.evaluate(
+		`document.querySelector('#${imgPostId} .edit-box button[aria-label="Move two.png earlier"]').click()`,
+	)
+	await alice.evaluate(`(() => {
+		const ta = document.querySelector('#${imgPostId} .edit-input');
+		ta.value = '';
+		document.querySelector('#${imgPostId} .edit-box button.primary').click();
+	})()`)
+	await alice.until(`document.querySelector('#${imgPostId} .edit-box') === null`, 'text-only -> image-only edit saved')
+	const asImages = await alice.evaluate(`(() => {
+		const m = document.getElementById('${imgPostId}');
+		return {
+			text: m.querySelector('.text').textContent,
+			filesHidden: m.querySelector('.files').hidden,
+			imgs: [...m.querySelectorAll('.files img')].map((i) => i.alt),
+			edited: !m.querySelector('.edited').hidden,
+		};
+	})()`)
+	assert.deepEqual(asImages, { text: '', filesHidden: false, imgs: ['two.png', 'one.png'], edited: true })
+
 	// Update pill stays hidden when up to date, and Settings -> What's new marks the current version.
 	assert.equal(
 		await alice.evaluate(`document.querySelector('.pill.update').hidden`),

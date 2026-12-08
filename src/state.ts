@@ -304,8 +304,8 @@ export async function send(channelId: string, text: string, files: Attachment[],
 	}
 }
 
-export async function editMessage(id: string, text: string) {
-	const updated = await api<Message>('PATCH', `/api/messages/${id}`, { text })
+export async function editMessage(id: string, text: string, files: Attachment[]) {
+	const updated = await api<Message>('PATCH', `/api/messages/${id}`, { text, files })
 	setState((s) => {
 		upsertMessage(s, updated)
 		if (s.editing === id) s.editing = null

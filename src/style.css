@@ -966,6 +966,10 @@ dialog.crop input[type='range'] {
 	gap: var(--space-2);
 	padding-top: var(--space-1);
 }
+.file-image {
+	display: block;
+	border-radius: 8px;
+}
 .file-image img {
 	display: block;
 	max-width: min(360px, 100%);
@@ -974,6 +978,9 @@ dialog.crop input[type='range'] {
 	height: auto;
 	border-radius: 8px;
 	border: 1px solid var(--divider);
+}
+.file-image:focus-visible img {
+	border-color: var(--accent);
 }
 .file {
 	display: inline-flex;
@@ -1153,12 +1160,23 @@ dialog.message-menu.anchored::backdrop {
 	gap: var(--space-2);
 	padding-top: 2px;
 }
+.edit-box .field-error:empty {
+	display: none;
+}
 .edit-input {
 	width: 100%;
 	min-height: 40px;
 	resize: none;
 	field-sizing: content;
 	max-height: 12em;
+}
+.edit-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.edit-actions .actions {
+	margin-left: auto;
 }
 .menu-item.danger {
 	color: var(--danger);
@@ -1243,7 +1261,7 @@ dialog.message-menu.anchored::backdrop {
 	min-height: 40px;
 	padding: 0 var(--space-4);
 }
-.composer button.attach {
+button.attach {
 	min-height: 40px;
 	min-width: 40px;
 	padding: 0;
@@ -1255,8 +1273,8 @@ dialog.message-menu.anchored::backdrop {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-2);
-	padding-top: 6px;
+	gap: var(--space-3);
+	padding: 6px 0;
 }
 .pending-file {
 	display: inline-flex;
@@ -1276,8 +1294,10 @@ dialog.message-menu.anchored::backdrop {
 	position: relative;
 	width: 64px;
 	height: 64px;
+	border-radius: 8px;
 }
 .pending-image img {
+	display: block;
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
@@ -1288,7 +1308,7 @@ dialog.message-menu.anchored::backdrop {
 .pending-image.uploading img {
 	opacity: 0.45;
 }
-.pending-image button {
+.pending-image .pending-remove {
 	position: absolute;
 	top: -8px;
 	right: -8px;
@@ -1300,6 +1320,76 @@ dialog.message-menu.anchored::backdrop {
 	border: 1px solid var(--divider);
 	font-size: 0.875rem;
 	line-height: 1;
+}
+.pending-image .pending-remove:hover:not(:disabled),
+.pending-image .pending-move button:hover:not(:disabled) {
+	background-color: var(--surface-hover);
+}
+.pending-image .pending-remove:active:not(:disabled),
+.pending-image .pending-move button:active:not(:disabled) {
+	background-color: var(--surface-active);
+}
+.pending-image.reorderable,
+.pending-file.reorderable {
+	cursor: grab;
+}
+.pending-image.dragging,
+.pending-file.dragging {
+	opacity: 0.45;
+}
+.pending-image.drop-before,
+.pending-file.drop-before {
+	box-shadow: -3px 0 0 0 var(--accent);
+}
+.pending-image.drop-after,
+.pending-file.drop-after {
+	box-shadow: 3px 0 0 0 var(--accent);
+}
+.pending-image .pending-move {
+	position: absolute;
+	bottom: -7px;
+	left: 50%;
+	transform: translateX(-50%);
+	display: inline-flex;
+	gap: 2px;
+	opacity: 0;
+	transition: opacity 0.12s;
+}
+.pending-image:hover .pending-move,
+.pending-image:focus-within .pending-move {
+	opacity: 1;
+}
+@media (pointer: coarse) {
+	.pending-image .pending-move {
+		opacity: 1;
+	}
+}
+.pending-image .pending-move button {
+	min-height: 22px;
+	min-width: 22px;
+	padding: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 999px;
+	background-color: var(--surface);
+	border: 1px solid var(--divider);
+}
+.pending-move svg {
+	width: 12px;
+	height: 12px;
+}
+.pending-file .pending-move {
+	display: inline-flex;
+	align-items: center;
+}
+.pending-file .pending-move button {
+	min-height: 24px;
+	min-width: 24px;
+	padding: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 }
 .replying {
 	display: flex;

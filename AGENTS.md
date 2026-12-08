@@ -18,11 +18,13 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
 
 - **API routes:** `server/api/channels.ts`, `server/api/channels/[id].ts`,
   `server/api/channels/[id]/messages.ts`,
+  `server/api/channels/[id]/members.ts`,
   `server/api/channels/[id]/members/me.ts`, `server/api/messages/[id].ts`,
   `server/api/messages/[id]/reactions/[emoji].ts`, and
   `server/api/me/status.ts`.
 - **Server domain and crawlable pages:** `server/chat.ts` (channel and
-  message logic), `server/status.ts` (user status), `server/import.ts`
+  message logic, including visibility and file-access rules),
+  `server/status.ts` (user status), `server/import.ts`
   (history import), `server/public.ts`
   (public HTML and Markdown pages for Hello), the chat visibility and
   serialization logic in `server/sync.ts`, the chat message notification
@@ -32,10 +34,10 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   `shared/fixtures/conversation.json`, and the chat field rules in
   `shared/rules.ts` (channel name, message, emoji, status, and nonce).
 - **Web client:** `src/views.ts` (everything except sign-in and the app
-  shell) plus the chat parts of `src/state.ts`, `src/copy.ts`, and
-  `src/style.css`.
+  shell), `src/mentions.ts`, plus the chat parts of `src/state.ts`,
+  `src/copy.ts`, and `src/style.css`.
 - **iOS client:** `ios/Chat/Views/` (channel list, timeline, composer,
-  message row, image viewer, status sheet, and new-channel sheet), the chat parts of
+  message row, image viewer, status sheet, edit-message sheet, and new-channel sheet), the chat parts of
   `ios/Chat/Core/` (`Models.swift`, `APIClient.swift`, `ChatStore.swift`,
   `OfflineCache.swift`, and `Validation.swift`), and the chat tests in
   `ios/ChatTests/` and `ios/ChatUITests/`.
@@ -60,11 +62,13 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   `server/api/push/key.ts`.
 - **Server core:** `server/app.ts` (route dispatch, access checks,
   request log), `server/route.ts`, `server/http.ts`, `server/validate.ts`,
-  `server/auth.ts`, `server/files.ts`, `server/limits.ts`,
-  `server/log.ts`, `server/push.ts`, `server/db.ts`, `server/config.ts`
-  (including `config.files`), `server/static.ts` (including `/files/`),
-  `server/version.ts`, `server/index.ts`, and the stream and cursor
-  machinery in `server/sync.ts`.
+  `server/auth.ts`, `server/files.ts` (`saveFile`, `serveFile`),
+  `server/limits.ts`, `server/log.ts`, `server/push.ts`, `server/db.ts`,
+  the `uploads` table in `db/migrations/`, `server/config.ts`
+  (including `config.files`), `server/static.ts` (including `/files/`
+  and its `viewerOf` access check), `server/version.ts`,
+  `server/index.ts`, and the stream and cursor machinery in
+  `server/sync.ts`.
 - **Shared utilities:** `shared/ason.ts`, `shared/tid.ts`, and the
   account and label rules in `shared/rules.ts`.
 - **Web and iOS shells:** `src/main.ts`, `src/dom.ts`, `src/api.ts`,
@@ -207,9 +211,18 @@ translucent `background-image`, and transition only `background-color`.
 For `:focus-visible`, use a single-layer wide soft translucent accent
 `box-shadow` halo directly on the control's accent border (with a
 `forced-colors: active` outline fallback) rather than an offset
-`outline` outside an existing border. Keep adjacent pane headers and
-footers full-bleed at matching heights so horizontal dividers meet the
-vertical seam cleanly.
+`outline` outside an existing border. Give any focusable link or button
+that wraps a rounded image or media element `display: block` (or
+`inline-block`) and the same `border-radius` as the media inside it so
+its `:focus-visible` halo matches the rounded corners. Keep adjacent
+pane headers and footers full-bleed at matching heights so horizontal
+dividers meet the vertical seam cleanly.
+
+In `server/validate.ts`, `''` and `null` count as missing (`undefined`
+in `.optional()`), so in `PATCH` endpoints where an empty string clears
+a field while omitting it preserves the current value, use a custom
+`Schema<string | undefined>` that preserves `''` instead of
+`v.string().optional()`.
 
 In Swift, never parse Server-Sent Events (or any protocol where blank
 lines delimit frames) with `URLSession.AsyncBytes.lines`, because

@@ -599,6 +599,101 @@ describe('attachments', () => {
 		expect((await call('DELETE', '/api/me/photo', alice.token)).status).toBe(204)
 		expect((await author()).photo).toBeNull()
 	})
+
+	test('editing converts between image-only and text-only, and adds, removes, and reorders files', async () => {
+		const alice = await account()
+		const channel: Channel = (await call('POST', '/api/channels', alice.token, { name: 'editfiles' })).body
+		const upload = (name: string, data: Uint8Array<ArrayBuffer>) =>
+			fetch(
+				new Request(`http://localhost/api/files?name=${name}`, {
+					method: 'POST',
+					headers: { authorization: `Bearer ${alice.token}` },
+					body: data,
+				}),
+			).then(async (r) => JSON.parse(await r.text()) as Attachment)
+		const png = (w: number, h: number) => {
+			const b = new Uint8Array(40)
+			b.set([
+				0x89,
+				0x50,
+				0x4e,
+				0x47,
+				0x0d,
+				0x0a,
+				0x1a,
+				0x0a,
+				0,
+				0,
+				0,
+				13,
+				0x49,
+				0x48,
+				0x44,
+				0x52,
+				0,
+				0,
+				0,
+				w,
+				0,
+				0,
+				0,
+				h,
+			])
+			return b
+		}
+		const img1 = await upload('first.png', png(3, 2))
+		const img2 = await upload('second.png', png(4, 3))
+
+		// 1. Image-only post -> edit to remove image and add text -> text-only post with editedAt.
+		const imgOnly: Message = (
+			await call('POST', `/api/channels/${channel.id}/messages`, alice.token, { files: [img1], nonce: 'ef1' })
+		).body
+		expect(imgOnly.text).toBe('')
+		expect(imgOnly.files).toEqual([img1])
+		const toText = await call('PATCH', `/api/messages/${imgOnly.id}`, alice.token, {
+			text: 'now text only',
+			files: [],
+		})
+		expect(toText.status).toBe(200)
+		expect(toText.body.text).toBe('now text only')
+		expect(toText.body.files).toEqual([])
+		expect(toText.body.editedAt).toBeTruthy()
+
+		// 2. Text-only post -> edit to remove text and add image -> image-only post with editedAt.
+		const textOnly: Message = (
+			await call('POST', `/api/channels/${channel.id}/messages`, alice.token, { text: 'plain text', nonce: 'ef2' })
+		).body
+		const toImg = await call('PATCH', `/api/messages/${textOnly.id}`, alice.token, {
+			text: '',
+			files: [img1],
+		})
+		expect(toImg.status).toBe(200)
+		expect(toImg.body.text).toBe('')
+		expect(toImg.body.files).toEqual([img1])
+		expect(toImg.body.editedAt).toBeTruthy()
+
+		// 3. Add a second image, reorder, keep files when only text is sent, and reject empty edits.
+		const added = await call('PATCH', `/api/messages/${textOnly.id}`, alice.token, { files: [img1, img2] })
+		expect(added.status).toBe(200)
+		expect(added.body.files).toEqual([img1, img2])
+		const reordered = await call('PATCH', `/api/messages/${textOnly.id}`, alice.token, { files: [img2, img1] })
+		expect(reordered.status).toBe(200)
+		expect(reordered.body.files).toEqual([img2, img1])
+		const same = await call('PATCH', `/api/messages/${textOnly.id}`, alice.token, { text: '', files: [img2, img1] })
+		expect(same.body.editedAt).toBe(reordered.body.editedAt)
+		const captioned = await call('PATCH', `/api/messages/${textOnly.id}`, alice.token, { text: 'captioned' })
+		expect(captioned.body.text).toBe('captioned')
+		expect(captioned.body.files).toEqual([img2, img1])
+		expect((await call('PATCH', `/api/messages/${textOnly.id}`, alice.token, { text: '', files: [] })).status).toBe(422)
+		expect((await call('PATCH', `/api/messages/${textOnly.id}`, alice.token, {})).status).toBe(422)
+		expect(
+			(
+				await call('PATCH', `/api/messages/${textOnly.id}`, alice.token, {
+					files: [{ file: 'aaaaaaaaaaaaaaaa.png', name: 'x' }],
+				})
+			).status,
+		).toBe(422)
+	})
 })
 
 describe('client address', () => {

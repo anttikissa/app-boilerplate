@@ -1,15 +1,34 @@
 // One message: read, edit or delete it.
 import * as chat from '../../chat'
-import { body, privateText } from '../../http'
-import { ok, route, rule } from '../../route'
-import { messageProblem } from '../../../shared/rules'
+import { attachment } from '../../files'
+import { body, fail, privateText, pub } from '../../http'
+import { ok, route } from '../../route'
+import { Schema, v } from '../../validate'
 
-export const MessageText = privateText(rule(messageProblem))
+const EditFiles = v
+	.array(v.object({ file: v.string('file must be a string.'), name: v.string('name must be a string.') }))
+	.max(10, 'Attach at most 10 files.')
+
+// Preserve "" so PATCH { text: "", files: [...] } clears the caption while omitting text keeps it.
+const OptionalText = new Schema<string | undefined>((value, path, issues) => {
+	if (value === undefined) return undefined
+	if (typeof value === 'string') return value
+	issues.push({ path, code: 'type', message: 'text must be a string.' })
+	return undefined
+})
+
+const EditMessage = body({
+	text: privateText(OptionalText),
+	files: pub(EditFiles.optional()),
+})
 
 export const GET = route('user', (c) => ok(chat.message(c.params.id, c.auth.user.id)))
 
-export const PATCH = route('user', body({ text: MessageText }), (c) =>
-	ok(chat.editMessage(c.params.id, c.auth.user.id, c.body.text)),
-)
+export const PATCH = route('user', EditMessage, (c) => {
+	const { text, files } = c.body
+	if (text === undefined && files === undefined) fail(422, 'invalid', 'Send text or files to edit.')
+	const attached = files?.map((f) => attachment(f.file, f.name))
+	return ok(chat.editMessage(c.params.id, c.auth.user.id, text, attached))
+})
 
 export const DELETE = route('user', (c) => ok(chat.deleteMessage(c.params.id, c.auth.user.id)))

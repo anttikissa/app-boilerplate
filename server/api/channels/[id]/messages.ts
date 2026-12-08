@@ -34,7 +34,14 @@ export const POST = route('user', NewMessage, (c) => {
 	const problem = messageProblem(text)
 	if (problem && (!files.length || text.trim())) fail(422, 'invalid', problem, { field: 'text' })
 	const attached = files.map((f) => attachment(f.file, f.name))
-	const { message: m, created } = chat.post(c.params.id, c.auth.user.id, text, attached, replyTo ?? null, nonce)
+	const { message: m, created } = chat.post(
+		c.params.id,
+		c.auth.user.id,
+		text.trim() ? text : '',
+		attached,
+		replyTo ?? null,
+		nonce,
+	)
 	if (created) push.notify(m).catch((e) => log(`push ${m.id} failed: ${e.message}`))
 	return ok(m, created ? 201 : 200)
 })
