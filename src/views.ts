@@ -26,6 +26,7 @@ import {
 	toggleReaction,
 } from './state'
 import { settingsView } from './settings'
+import { openViewer } from './viewer'
 
 declare const BUILD_DEV: boolean
 
@@ -626,7 +627,7 @@ function messageView(id: string) {
 		() => {
 			const files = state.messages[id]?.files ?? []
 			filesEl.hidden = !files.length
-			filesEl.replaceChildren(...files.map(fileView))
+			filesEl.replaceChildren(...files.map((f) => fileView(id, f)))
 		},
 	)
 	bind(
@@ -654,12 +655,22 @@ function messageView(id: string) {
 const sizeText = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} kB` : `${(n / 1e6).toFixed(1)} MB`)
 
 // An image at its own aspect ratio, so the timeline never shifts while it loads; any other file as a download link.
-function fileView(f: Attachment) {
+function fileView(id: string, f: Attachment) {
 	const href = `/files/${f.file}`
 	if (f.w && f.h)
 		return h(
 			'a',
-			{ class: 'file-image', href, target: '_blank', rel: 'noopener' },
+			{
+				class: 'file-image',
+				href,
+				target: '_blank',
+				rel: 'noopener',
+				onclick: (e: MouseEvent) => {
+					if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+					e.preventDefault()
+					openGallery(id, f.file)
+				},
+			},
 			h('img', { src: href, alt: f.name, width: f.w, height: f.h, loading: 'lazy' }),
 		)
 	return h(
@@ -668,6 +679,35 @@ function fileView(f: Attachment) {
 		menuIcon(fileIconPaths),
 		h('span', { class: 'file-name' }, f.name),
 		h('span', { class: 'file-size' }, sizeText(f.size)),
+	)
+}
+
+// Opens the viewer on one image, with every loaded image of the channel to turn through.
+function openGallery(id: string, file: string) {
+	const channelId = state.messages[id]?.channelId
+	if (!channelId) return
+	const items = (state.timelines[channelId]?.ids ?? []).flatMap((mid) => {
+		const m = state.messages[mid]
+		if (!m || m.deletedAt) return []
+		return m.files
+			.filter((f) => f.w && f.h)
+			.map((f) => ({
+				key: `${mid}/${f.file}`,
+				src: `/files/${f.file}`,
+				w: f.w!,
+				h: f.h!,
+				alt: f.name,
+				title: nameOf(m.author),
+				subtitle: time(m.createdAt, state.clock),
+			}))
+	})
+	openViewer(
+		items,
+		Math.max(
+			0,
+			items.findIndex((it) => it.key === `${id}/${file}`),
+		),
+		copy,
 	)
 }
 

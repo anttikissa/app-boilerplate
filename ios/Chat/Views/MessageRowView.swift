@@ -10,6 +10,7 @@ public struct MessageRowView: View {
     var isOwnMessage: Bool = false
     /// The server origin that serves /files/<file>.
     var fileBase: URL? = nil
+    var onOpenImage: (Attachment) -> Void = { _ in }
     let onReply: () -> Void
     var onEdit: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
@@ -152,11 +153,13 @@ public struct MessageRowView: View {
         }
     }
 
-    /// An image keeps its aspect ratio while loading, so rows never jump; other files open in the browser.
+    /// An image keeps its aspect ratio while loading, so rows never jump, and opens the viewer; other files open in the browser.
     @ViewBuilder
     private func fileView(_ file: Attachment, url: URL) -> some View {
         if let w = file.w, let h = file.h {
-            Link(destination: url) {
+            Button {
+                onOpenImage(file)
+            } label: {
                 AsyncImage(url: url) { image in
                     image.resizable()
                 } placeholder: {
@@ -166,6 +169,7 @@ public struct MessageRowView: View {
                 .frame(maxWidth: min(260, CGFloat(w)), maxHeight: 260, alignment: .leading)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius))
             }
+            .buttonStyle(.plain)
             .accessibilityLabel(file.name)
         } else {
             Link(destination: url) {

@@ -2,6 +2,10 @@
 
 import SwiftUI
 
+private struct ViewerStart: Identifiable {
+    let id: String
+}
+
 public struct ChannelTimelineView: View {
     @Environment(ChatStore.self) private var store
     let channel: Channel
@@ -16,6 +20,7 @@ public struct ChannelTimelineView: View {
     @State private var deletingMessage: Message?
     @State private var showingRenameAlert: Bool = false
     @State private var renameDraft: String = ""
+    @State private var viewing: ViewerStart?
 
     public init(channel: Channel) {
         self.channel = channel
@@ -23,6 +28,22 @@ public struct ChannelTimelineView: View {
 
     private var messages: [Message] {
         store.messagesByChannel[channel.id] ?? []
+    }
+
+    /// Every loaded image of the channel, oldest first, for the viewer to turn through.
+    private var gallery: [ViewerImage] {
+        guard let base = store.baseURL else { return [] }
+        return messages.filter { !$0.isDeleted }.flatMap { m in
+            m.files.filter(\.isImage).map { f in
+                ViewerImage(
+                    id: "\(m.id)/\(f.file)",
+                    url: base.appendingPathComponent("files/\(f.file)"),
+                    name: f.name,
+                    author: m.author.name,
+                    time: TimeFormatting.messageTime(m.createdAt, use24Hour: store.use24HourClock)
+                )
+            }
+        }
     }
 
     private var hasOlder: Bool {
@@ -99,6 +120,14 @@ public struct ChannelTimelineView: View {
             isAtBottom = true
             actionError = nil
             await store.selectChannel(channel.id)
+        }
+        .fullScreenCover(item: $viewing) { start in
+            ImageViewer(items: gallery, start: start.id) {
+                // The image has left the screen already; the cover goes without its slide.
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { viewing = nil }
+            }
         }
         .alert("Rename channel", isPresented: $showingRenameAlert) {
             TextField("Channel name", text: $renameDraft)
@@ -254,6 +283,9 @@ public struct ChannelTimelineView: View {
                                     isReadOnly: !channel.joined,
                                     isOwnMessage: message.author.id == store.currentUser?.id,
                                     fileBase: store.baseURL,
+                                    onOpenImage: { file in
+                                        viewing = ViewerStart(id: "\(message.id)/\(file.file)")
+                                    },
                                     onReply: {
                                         store.replyingTo = message
                                     },

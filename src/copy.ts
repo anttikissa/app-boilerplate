@@ -47,6 +47,8 @@ export const copy = {
 	updateApp: 'Update app',
 	whatsNew: "What's new?",
 	close: 'Close',
+	previous: 'Previous image',
+	next: 'Next image',
 	updateLater: 'The update stays available in Settings.',
 	updateAvailable: (latest: string, current: string) =>
 		`A new version (${latest}) is available. You are running ${current}.`,
