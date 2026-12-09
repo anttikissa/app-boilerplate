@@ -224,7 +224,9 @@ obvious.
   `min-height: calc(100% + 1px)` and `overscroll-behavior-y: contain` so
   short or empty lists rubberband inside the scroller instead of
   dragging the page, pads its top by `--kb` when iOS pans the document
-  up (`trackKeyboard()` in `src/dom.ts`), and settles once to true
+  up (`trackKeyboard()` in `src/dom.ts`), bottom-aligns short lists so
+  that padding fills empty space instead of pushing items down while
+  the keyboard slides in, and settles once to true
   bottom when the keyboard grows (such as switching to Emoji). Touch
   inputs stay at least `16px` so iOS Safari never auto-zooms on focus.
 

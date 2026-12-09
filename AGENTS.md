@@ -244,10 +244,13 @@ the chat shell, because iOS animates keyboard and QWERTY-to-Emoji pans
 on its compositor thread and JavaScript chasing trembles. Keep an inner
 content wrapper with `min-height: calc(100% + 1px)` and
 `overscroll-behavior-y: contain` so short or empty lists rubberband
-inside the scroller on iOS, use `trackKeyboard()` from `src/dom.ts` to
-set `html.kb` and `--kb` for top scroll padding and one-shot Emoji-open
-bottom settling, and keep touch inputs at `font-size: max(16px, 1rem)`
-so iOS Safari never auto-zooms on focus.
+inside the scroller on iOS. Bottom-align that wrapper's content
+(`justify-content: flex-end`): `--kb` top padding arrives in one step at
+keyboard open, and on top-aligned content it pushes visible items down
+and back up. Use `trackKeyboard()` from `src/dom.ts` to set `html.kb`
+and `--kb` for top scroll padding and one-shot Emoji-open bottom
+settling, and keep touch inputs at `font-size: max(16px, 1rem)` so iOS
+Safari never auto-zooms on focus.
 
 In Swift, never parse Server-Sent Events (or any protocol where blank
 lines delimit frames) with `URLSession.AsyncBytes.lines`, because
