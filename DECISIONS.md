@@ -102,7 +102,12 @@ obvious.
   cursors so deep history opens directly; while viewing an older window,
   live messages are not appended below it, `Jump to newest` or sending a
   message returns to the latest page, and iOS does not save older
-  windows to its offline cache.
+  windows to its offline cache. On web, search lives in the URL at
+  `/search?q=<text>` (the server serves the app shell at `/search` with
+  `noindex`, pushing one history entry on entering search and replacing
+  it on later keystrokes so Back and reload work), and `Cmd+F` on macOS
+  (`Ctrl+F` elsewhere) focuses and selects the search field while it is
+  visible and no dialog is open.
 - Private channels (`db/migrations/0007_private.sql`): a channel is
   private only from its creation (`POST /api/channels` with `private:
   true`), with no conversion between open and private afterward. Making
