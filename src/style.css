@@ -76,9 +76,25 @@
 * {
 	box-sizing: border-box;
 }
+/* 100% normal-flow app shell: iOS pans the document cleanly for the keyboard and QWERTY <-> Emoji
+   switches without visualViewport chasing or tremble. min(100lvh, calc(100% + env(safe-area-inset-top)))
+   works around WebKit bug 301108 in iOS Home Screen web apps while letting Android's
+   interactive-widget=resizes-content shrink 100% cleanly. */
+html:has(.app) {
+	height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+	overflow-x: hidden;
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+html:has(.app)::-webkit-scrollbar {
+	display: none;
+}
 body {
 	margin: 0;
-	height: 100dvh;
+}
+html:has(.app) body {
+	height: 100%;
+	min-height: 0;
 }
 #loading {
 	max-width: 720px;
@@ -112,6 +128,14 @@ select,
 textarea {
 	font: inherit;
 	color: inherit;
+}
+/* Keep touch inputs at least 16px so iOS Safari never auto-zooms the page on focus. */
+@media (pointer: coarse) {
+	input:not([type='checkbox']),
+	select,
+	textarea {
+		font-size: max(16px, 1rem);
+	}
 }
 button {
 	display: inline-flex;
@@ -468,7 +492,8 @@ h2 {
 .app {
 	display: grid;
 	grid-template-columns: 15.5rem 1fr;
-	height: 100dvh;
+	height: 100%;
+	min-height: 0;
 }
 .sidebar {
 	border-right: 1px solid var(--divider);
@@ -479,8 +504,8 @@ h2 {
 	overflow: hidden;
 }
 .sidebar-head {
-	height: var(--pane-head);
-	padding: 0 var(--space-4);
+	height: calc(var(--pane-head) + env(safe-area-inset-top));
+	padding: env(safe-area-inset-top) var(--space-4) 0;
 	border-bottom: 1px solid var(--divider);
 	display: flex;
 	align-items: center;
@@ -670,9 +695,9 @@ main {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	height: var(--pane-head);
-	min-height: var(--pane-head);
-	padding: 0 var(--space-5);
+	height: calc(var(--pane-head) + env(safe-area-inset-top));
+	min-height: calc(var(--pane-head) + env(safe-area-inset-top));
+	padding: env(safe-area-inset-top) var(--space-5) 0;
 	border-bottom: 1px solid var(--divider);
 	flex-shrink: 0;
 }
@@ -705,10 +730,20 @@ main {
 	background: var(--surface);
 }
 .timeline {
-	flex: 1;
+	flex: 1 1 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
 	overflow-y: auto;
-	padding: var(--space-3);
+	overscroll-behavior-y: contain;
 	overflow-anchor: none;
+}
+/* 1px min-height overflow keeps even short or empty channels rubberbanding inside .timeline on iOS;
+   --kb adds the iOS keyboard pan height so the earliest message stays reachable at scrollTop = 0. */
+.timeline-body {
+	flex: 1 0 auto;
+	min-height: calc(100% + 1px);
+	padding: calc(var(--space-3) + var(--kb, 0px)) var(--space-3) var(--space-3);
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
@@ -1342,6 +1377,10 @@ dialog.message-menu.anchored::backdrop {
 .mention-username {
 	color: var(--muted);
 	font-size: 0.875rem;
+}
+html.kb .composer {
+	min-height: var(--pane-foot);
+	padding-bottom: var(--space-3);
 }
 .composer-row {
 	display: flex;
@@ -2131,15 +2170,10 @@ dialog.dialog-pins[open] {
 	inset: 0 0 auto;
 	height: 11px;
 	z-index: 10;
-	background: var(--bg);
-}
-@media (display-mode: standalone) {
-	body {
-		padding-top: 11px;
-	}
-	.app {
-		height: calc(100dvh - 11px);
-	}
+	background-color: var(--bg);
+	-webkit-background-clip: text;
+	background-clip: text;
+	pointer-events: none;
 }
 @media (max-width: 40em) {
 	.app {
@@ -2164,10 +2198,10 @@ dialog.dialog-pins[open] {
 	}
 	.channel > header,
 	.settings > header {
-		padding: 0 var(--space-4);
+		padding: env(safe-area-inset-top) var(--space-4) 0;
 	}
-	.timeline {
-		padding: var(--space-3) var(--space-2);
+	.timeline-body {
+		padding: calc(var(--space-3) + var(--kb, 0px)) var(--space-2) var(--space-3);
 	}
 	.guest-tag {
 		display: none;
@@ -2182,6 +2216,9 @@ dialog.dialog-pins[open] {
 	}
 	.composer {
 		padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+	}
+	html.kb .composer {
+		padding-bottom: var(--space-3);
 	}
 	.settings-body {
 		padding: var(--space-4) var(--space-4) var(--space-7);
@@ -2218,9 +2255,9 @@ dialog.dialog-pins[open] {
 	display: flex;
 	align-items: baseline;
 	gap: var(--space-3);
-	height: var(--pane-head);
-	min-height: var(--pane-head);
-	padding: 0 var(--space-5);
+	height: calc(var(--pane-head) + env(safe-area-inset-top));
+	min-height: calc(var(--pane-head) + env(safe-area-inset-top));
+	padding: env(safe-area-inset-top) var(--space-5) 0;
 	border-bottom: 1px solid var(--divider);
 	flex-shrink: 0;
 	align-content: center;
@@ -2323,7 +2360,11 @@ dialog.dialog-pins[open] {
 	.app:has(.content > .search-view) .sidebar-search {
 		padding-bottom: var(--space-3);
 	}
-	.search-view > header,
+	.search-view > header {
+		height: var(--pane-head);
+		min-height: var(--pane-head);
+		padding: 0 var(--space-4);
+	}
 	.search-scroll {
 		padding-inline: var(--space-4);
 	}

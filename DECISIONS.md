@@ -211,6 +211,22 @@ obvious.
   set `apple-mobile-web-app-status-bar-style` to `black-translucent`,
   and add a fixed 11px top strip in the page color with
   `background-clip: text`, in standalone mode only.
+- Mobile web chat and full-height app shells stay in normal document
+  flow at `100%` height rather than `position: fixed` or `100dvh`, and
+  never chase `visualViewport.pageTop` or call `scrollTo(0, 0)` during
+  keyboard animations. Because iOS WebKit animates keyboard and
+  QWERTY-to-Emoji pans on its 120 Hz compositor thread, JavaScript
+  viewport chasing lags one frame behind and causes visible tremble.
+  Setting `html` to `min(100lvh, calc(100% + env(safe-area-inset-top)))`
+  works around WebKit bug 301108 in iOS Home Screen web apps while still
+  letting Android's `interactive-widget=resizes-content` shrink `100%`
+  cleanly. Each inner scroller wraps its items in a child with
+  `min-height: calc(100% + 1px)` and `overscroll-behavior-y: contain` so
+  short or empty lists rubberband inside the scroller instead of
+  dragging the page, pads its top by `--kb` when iOS pans the document
+  up (`trackKeyboard()` in `src/dom.ts`), and settles once to true
+  bottom when the keyboard grows (such as switching to Emoji). Touch
+  inputs stay at least `16px` so iOS Safari never auto-zooms on focus.
 
 ## Web controls
 

@@ -207,3 +207,53 @@ export function typeToFocus(target: () => Editable | null | undefined, onUp?: ()
 		document.removeEventListener('paste', onPaste)
 	})
 }
+
+// Tracks an on-screen keyboard that pans the document instead of resizing it (iOS Safari and iOS
+// Home Screen web apps, which ignore interactive-widget=resizes-content). Sets html.kb and --kb
+// to the panned height so scroll containers can pad their top and composers can drop the bottom
+// safe-area inset. Calls onGrow when the keyboard opens or grows (such as QWERTY -> Emoji); if
+// onGrow returns true on a growth resize, scrolls the document once to true bottom so a bottom-
+// pinned composer lands flush above the taller keyboard without frame-by-frame viewport chasing.
+export function trackKeyboard(onGrow?: () => boolean | void) {
+	const doc = document.documentElement
+	const vv = window.visualViewport
+	let lastH = vv?.height ?? innerHeight
+	let blur1: ReturnType<typeof setTimeout> | undefined
+	let blur2: ReturnType<typeof setTimeout> | undefined
+	const isField = () => !!document.activeElement?.matches('textarea, input:not([type="file"])')
+	const sync = () => {
+		const h = vv && Number.isFinite(vv.height) && vv.height >= 100 ? vv.height : innerHeight
+		const pan = Math.max(0, Math.round(doc.offsetHeight - h))
+		const kb = isField() && !document.querySelector('dialog:modal') && pan > 120
+		if (kb) doc.style.setProperty('--kb', `${pan}px`)
+		else doc.style.removeProperty('--kb')
+		const was = doc.classList.contains('kb')
+		if (kb !== was) doc.classList.toggle('kb', kb)
+		if (kb && (!was || h < lastH - 10)) {
+			const pin = onGrow?.()
+			if (was && pin) scrollTo(0, Math.max(0, doc.scrollHeight - h))
+		}
+		lastH = h
+	}
+	const onFocusOut = () => {
+		clearTimeout(blur1)
+		clearTimeout(blur2)
+		blur1 = setTimeout(sync, 0)
+		blur2 = setTimeout(sync, 350)
+	}
+	vv?.addEventListener('resize', sync)
+	window.addEventListener('resize', sync)
+	document.addEventListener('focusin', sync)
+	document.addEventListener('focusout', onFocusOut)
+	sync()
+	onCleanup(() => {
+		clearTimeout(blur1)
+		clearTimeout(blur2)
+		vv?.removeEventListener('resize', sync)
+		window.removeEventListener('resize', sync)
+		document.removeEventListener('focusin', sync)
+		document.removeEventListener('focusout', onFocusOut)
+		doc.classList.remove('kb')
+		doc.style.removeProperty('--kb')
+	})
+}

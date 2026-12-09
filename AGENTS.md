@@ -234,6 +234,21 @@ a field while omitting it preserves the current value, use a custom
 `Schema<string | undefined>` that preserves `''` instead of
 `v.string().optional()`.
 
+For full-height web app or chat shells, keep the shell in normal
+document flow at `height: 100%` inside `html:has(.app)` with
+`height: min(100lvh, calc(100% + env(safe-area-inset-top)))` (fixing
+WebKit bug 301108 in iOS Home Screen web apps while still shrinking on
+Android `interactive-widget=resizes-content`). Never use
+`position: fixed`, `100dvh`, or per-frame `visualViewport` chasing on
+the chat shell, because iOS animates keyboard and QWERTY-to-Emoji pans
+on its compositor thread and JavaScript chasing trembles. Keep an inner
+content wrapper with `min-height: calc(100% + 1px)` and
+`overscroll-behavior-y: contain` so short or empty lists rubberband
+inside the scroller on iOS, use `trackKeyboard()` from `src/dom.ts` to
+set `html.kb` and `--kb` for top scroll padding and one-shot Emoji-open
+bottom settling, and keep touch inputs at `font-size: max(16px, 1rem)`
+so iOS Safari never auto-zooms on focus.
+
 In Swift, never parse Server-Sent Events (or any protocol where blank
 lines delimit frames) with `URLSession.AsyncBytes.lines`, because
 Foundation's `AsyncLineSequence` drops empty lines; iterate raw bytes

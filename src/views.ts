@@ -13,7 +13,7 @@ import { upload } from './attach'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { deep, getOwner, onCleanup, snapshot } from 'solid-js'
-import { bind, dialog, h, list, pastedFiles, scope, toast, typeToFocus } from './dom'
+import { bind, dialog, h, list, pastedFiles, scope, toast, trackKeyboard, typeToFocus } from './dom'
 import { field, form } from './form'
 import { mentionNodes, mentionSuggest } from './mentions'
 import { pickEmoji } from './emoji-picker'
@@ -325,7 +325,7 @@ export function appView() {
 	}
 
 	const content = h('div', { class: 'content' })
-	const timelines = new Map<string, HTMLElement>()
+	const timelines = new Map<string, { el: HTMLElement; stick: () => void }>()
 	const settings = guest ? null : settingsView()
 	const results = searchView()
 	const owner = getOwner()
@@ -363,7 +363,7 @@ export function appView() {
 				)
 			}
 			if (!timelines.has(id)) scope(() => timelines.set(id, channelView(id)), owner)
-			content.append(timelines.get(id)!)
+			content.append(timelines.get(id)!.el)
 		},
 	)
 	bind(
@@ -401,6 +401,12 @@ export function appView() {
 			return false
 		},
 	)
+	trackKeyboard(() => {
+		const id = channelId()
+		if (!id || !document.activeElement?.closest('.composer')) return false
+		timelines.get(id)?.stick()
+		return true
+	})
 	const offline = h('div', { class: 'offline', role: 'status' }, copy.reconnecting)
 	bind(
 		() => state.connected,
@@ -689,6 +695,7 @@ function channelView(id: string) {
 	)
 
 	const scroller = h('div', { class: 'timeline' })
+	const body = h('div', { class: 'timeline-body' })
 	const start = h('div', { class: 'timeline-start' })
 	const items = h('div', { role: 'log', 'aria-live': 'polite' })
 	const newest = h('button', { type: 'button', class: 'jump-newest' }, copy.jumpToNewest)
@@ -701,7 +708,8 @@ function channelView(id: string) {
 		() => !state.timelines[id]?.after,
 		(live) => (newest.hidden = live),
 	)
-	scroller.append(start, items, newest)
+	body.append(start, items, newest)
+	scroller.append(body)
 	list(
 		items,
 		() => state.timelines[id]?.ids ?? [],
@@ -784,21 +792,26 @@ function channelView(id: string) {
 				),
 			),
 		)
-		return h(
-			'section',
-			{ class: 'channel' },
-			h(
-				'header',
-				{},
-				h('a', { href: '/', class: 'back' }, copy.back),
-				title,
-				pinsButton,
-				members,
-				h('div', { class: 'header-actions' }, h('span', { class: 'meta guest-tag' }, copy.readingAsGuest)),
+		return {
+			el: h(
+				'section',
+				{ class: 'channel' },
+				h(
+					'header',
+					{},
+					h('a', { href: '/', class: 'back' }, copy.back),
+					title,
+					pinsButton,
+					members,
+					h('div', { class: 'header-actions' }, h('span', { class: 'meta guest-tag' }, copy.readingAsGuest)),
+				),
+				scroller,
+				guestBar,
 			),
-			scroller,
-			guestBar,
-		)
+			stick: () => {
+				if (atBottom && !state.timelines[id]?.after) scroller.scrollTop = scroller.scrollHeight
+			},
+		}
 	}
 
 	const previewTitle = h('p', { class: 'join-title' })
@@ -824,14 +837,19 @@ function channelView(id: string) {
 			headerActions.hidden = !joined
 		},
 	)
-	return h(
-		'section',
-		{ class: 'channel' },
-		h('header', {}, h('a', { href: '/', class: 'back' }, copy.back), title, pinsButton, headerActions),
-		scroller,
-		joinBar,
-		composer,
-	)
+	return {
+		el: h(
+			'section',
+			{ class: 'channel' },
+			h('header', {}, h('a', { href: '/', class: 'back' }, copy.back), title, pinsButton, headerActions),
+			scroller,
+			joinBar,
+			composer,
+		),
+		stick: () => {
+			if (atBottom && !state.timelines[id]?.after) scroller.scrollTop = scroller.scrollHeight
+		},
+	}
 }
 
 function menuIcon(paths: string[]) {
