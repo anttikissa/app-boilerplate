@@ -45,6 +45,7 @@ export type PersonaSpec = {
 		emailSignOff?: boolean
 		emailGreeting?: boolean
 		bakerCaps?: boolean
+		wallOfText?: boolean
 	}
 	// Personas this bot loves to bounce a 1-hop banter follow-up off of.
 	banterAfter?: Record<string, string[]>
@@ -234,6 +235,11 @@ export const PERSONAS: PersonaSpec[] = [
 			],
 			henri: ['Winpos was a mistake made in 2004.', 'Add a test for the weird bytes and move on.'],
 			kasper: ['Did you run the typecheck.', 'Shipped means deployed, not pushed.'],
+			timo: [
+				'Read the whole thing. Point 3 is the only real blocker.',
+				'Thank you for the memo, Timo. Short answer: yes on 1 and 2, no on 4.',
+				'Good summary. Still not adding custom ERP hooks before February.',
+			],
 		},
 	},
 	{
@@ -592,7 +598,11 @@ export const PERSONAS: PersonaSpec[] = [
 			{ pattern: /\b(shipped|fast|instant|live|clean)\b/i, emoji: '🔥', chance: 0.55 },
 		],
 		banterAfter: {
-			timo: ['Best, Kasper (typing from the sofa)'],
+			timo: [
+				'Best, Kasper (typing from the sofa)',
+				'respectfully bookmarking this to read with a fresh mug of coffee 😅',
+				'tldr needed, though point 2 actually made a lot of sense',
+			],
 			henri: ['winpos strikes again 💀'],
 		},
 	},
@@ -749,6 +759,7 @@ export const PERSONAS: PersonaSpec[] = [
 		quirks: {
 			emailSignOff: true,
 			emailGreeting: true,
+			wallOfText: true,
 		},
 		triggers: [
 			{
@@ -761,6 +772,15 @@ export const PERSONAS: PersonaSpec[] = [
 				],
 				react: '👍',
 				weight: 11,
+			},
+			{
+				pattern:
+					/\b(wall\s+of\s+text|essay|memo|writeup|write-?up|summary|recap|overview|strategy|alignment|perspective|thoughts|roadmap|retro|q1|deep\s+dive|long\s+message|long\s+post)\b/i,
+				replies: [
+					'Good morning team. I put together a structured overview of where we stand and what deserves attention next. Best, Timo',
+				],
+				react: '👍',
+				weight: 13,
 			},
 		],
 		reactionRules: [{ pattern: /\b(pohjola|enterprise|contract|nda|approved|signed)\b/i, emoji: '👍', chance: 0.6 }],
@@ -1159,6 +1179,7 @@ function maybeApplyQuirks(
 	}
 	if (
 		spec.quirks?.emailGreeting &&
+		!final.includes('\n\n') &&
 		final.length > 35 &&
 		!/^(good\s+(morning|afternoon|evening)|hi|hello|dear)\b/i.test(final) &&
 		rng() < 0.4
@@ -1166,7 +1187,13 @@ function maybeApplyQuirks(
 		const body = final[0] ? final[0].toLowerCase() + final.slice(1) : final
 		final = `${helsinkiGreeting(nowMs)} ${body}`
 	}
-	if (spec.quirks?.emailSignOff && final.length > 55 && !/Best,\s*Timo$/i.test(final) && rng() < 0.45) {
+	if (
+		spec.quirks?.emailSignOff &&
+		!final.includes('\n\n') &&
+		final.length > 55 &&
+		!/Best,\s*Timo$/i.test(final) &&
+		rng() < 0.45
+	) {
 		final = `${final.replace(/[.!?]?$/, '.')} Best, Timo`
 	}
 	const typoChance = spec.quirks?.selfEditTypoChance ?? 0.5
@@ -1211,6 +1238,134 @@ const PROPOSAL_RE =
 	/\b(let'?s|let us|should we|how about|what if|agree|sounds good|good idea|ship it|lunch|vote|poll|move to|we should|we could|plan to|switch to|works for me)\b/i
 
 const SECONDER_LINES = ['+1', '+1 on this', 'same', 'seconding', '+1, works for me']
+
+const WALL_OF_TEXT_RE =
+	/\b(wall\s+of\s+text|essay|memo|writeup|write-?up|summary|recap|overview|strategy|alignment|perspective|thoughts|roadmap|retro|q1|deep\s+dive|long\s+message|long\s+post|pohjola|enterprise|procurement|update|status|context|plan)\b/i
+
+export const TIMO_MEMOS: { id: string; pattern: RegExp; body: string }[] = [
+	{
+		id: 'pohjola-readiness',
+		pattern: /\b(pohjola|enterprise|procurement|security|demo|rollout|contract|42)\b/i,
+		body: `I wanted to take ten quiet minutes to write down the full picture ahead of our Pohjola Ruoka demo and the Q1 rollout conversation, because several useful threads have been scattered across #sales, #product, and #pohjola-enterprise this week.
+
+When a 3-shop artisan bakery like Pullapaja adopts Crumb, the buying committee is one owner standing next to a proofing cabinet at 05:15. If our forecast saves twelve trays of cinnamon buns on a rainy Tuesday, the decision is made on the spot. A 42-store grocery chain operates on a completely different clock. Three groups have to say yes independently: category leads who care about shrink percentage, store bakery managers who only care that the tablet works with flour on their hands, and IT security who only care that nothing leaves the EU or breaks store Wi-Fi.
+
+Here is where I believe we actually stand across four concrete fronts:
+
+1) Product credibility on the bakery floor. The single best decision we made this autumn was replacing the decorative AI icon with one plain sentence explaining every swing above 15%. Every category lead I spoke with at Slush reacted the same way: they do not trust a black box, because they have been burned by ERP add-ons that guessed wildly before holidays. Showing "Snowfall +4 cm overnight, weekend rye +18%, morning pastry -9%" turns a forecast into something a veteran baker can argue with and respect.
+
+2) Offline behavior and tablet ergonomics. Store back rooms have notoriously patchy coverage near freezers and steel ovens. Tuomas getting the 42-shop cache load under a minute and Elena tightening the closing-form layout on the older Samsung tablets matter far more to retention than any executive dashboard. A baker who waits fourteen seconds for a form to sync will quietly go back to a clipboard by week three.
+
+3) Security questionnaire and legal hygiene. We have 80 of the 90 questionnaire rows closed with crisp, factual answers. On the remaining 10 items, especially SSO and audit retention, honesty beats optimism every time. Telling procurement "SSO is scheduled after offline hardening in Q1, and here is our written data-flow diagram today" builds more trust than promising a date engineering has not signed off on.
+
+4) Pricing and pilot structure. I recommend holding firm on a paid 90-day pilot across 8 to 10 representative Pohjola stores (urban commuter shops plus two suburban hypermarkets) with clear waste-reduction baselines agreed before day one. Free pilots drag on for six months without an internal champion; paid pilots force both sides to measure weekly.
+
+Nothing here requires changing our sprint scope before Friday. If anyone spots a gap in points 2 or 3, please reply directly so we go into Wednesday's Konepaja room speaking with one voice.
+
+Best,
+Timo`,
+	},
+	{
+		id: 'baker-trust-six-months',
+		pattern: /\b(retro|trust|forecast|mape|accuracy|baker|pullapaja|auramaki|solen|lessons|six\s+months|history)\b/i,
+		body: `Since several new teammates joined us in November and December, I thought it would be helpful to put a longer reflection in writing about what actually wins baker trust in the field, based on sitting through roughly forty customer conversations since October.
+
+From the outside, Crumb looks like a machine-learning company. Inside a bakery at 04:30, nobody wakes up excited about gradient boosting or weather regressions. They wake up trying to balance two opposite fears: running out of cardamom knots at 10:30 when regulars walk in, or throwing away three full racks of sourdough at 17:00 because sleet kept foot traffic home. Every feature we ship either lowers that daily stress or adds another chore.
+
+Three patterns have shown up consistently across Pullapaja, Auramaki, Kuura, and Bageri Solen:
+
+1) Censored demand is the silent trap. Jussi and Tomas caught this early, and it keeps proving itself in every pilot review. When a shop sells out of rye loaves at 11:40, raw POS exports record "36 sold" as if demand stopped at 36. If we do not pair POS exports with a ten-second closing check from the baker, our model slowly learns to under-bake the shop's best items. Making that closing form effortless is therefore a core accuracy feature, not just a UI convenience.
+
+2) Tray rounding is respect for physical craft. Software people naturally think in single units: "bake 47 buns." Ovens do not take 47 buns; they take three trays of 16. The moment we switched default recommendations to tray multiples with an optional unit toggle, adoption jumped noticeably because bakers stopped doing mental division while hauling dough.
+
+3) Predictable communication beats constant alerts. Several Turku and Herttoniemi shops asked for one clean 05:30 summary rather than mid-morning pings. Bakers look at screens at fixed transition points: arrival, mid-morning top-up, and closing. Fitting our cadence to their rhythm is what turns Crumb from "another tablet app" into part of the morning routine.
+
+As we grow from artisan chains into larger Nordic grocers next year, my hope is that we guard this floor-level empathy fiercely. Enterprise buyers sign the contract, but bakers decide whether it renews twelve months later.
+
+Best,
+Timo`,
+	},
+	{
+		id: 'q1-nordic-discipline',
+		pattern: /\b(q1|roadmap|strategy|pricing|sweden|nordic|expansion|plan|growth|revenue|sales)\b/i,
+		body: `Ahead of our Q1 planning session next week, I want to lay out a few structured thoughts on Nordic expansion and commercial discipline so we have time to read and push back before sitting in a room together.
+
+After Slush and the Seed announcement, inbound interest has been genuinely encouraging. We now have live traction in Finland, a strong foothold in Stockholm through Bageri Solen, and warm introductions into two Norwegian regional chains. That is a good problem to have, provided we do not confuse inbound curiosity with repeatable revenue.
+
+Here are four guardrails I propose we adopt for Q1:
+
+1) Depth in Finland and Sweden before adding a third country. Every country introduces small but real edge cases: SEK per-line rounding, local holiday calendars like Fars dag and Lucia, POS quirks like Winpos character encodings, and local labor rhythms. Fixing each of those once for Sweden gives us leverage across twenty Stockholm and Gothenburg bakeries. Opening Norway in February would double that support surface before our onboarding playbook is written down.
+
+2) Keep custom ERP integrations out of the base tier. Almost every mid-size grocery chain asks in meeting two whether we can integrate directly into a twenty-year-old warehouse ERP. In my experience, custom connectors consume six weeks of senior engineering time per customer and create fragile maintenance forever. Standard CSV/SFTP drops plus our clean POS importers cover 90% of value in day one; custom connectors belong in an enterprise tier with a clear minimum annual commitment.
+
+3) Measure onboarding time to first trusted bake. Right now it takes roughly ten days from contract signature to a baker genuinely acting on our morning sheet. If we bring that down to four days through cleaner shop-profile templates and Pinja's field checklist, our small customer success team can support three times as many locations without burning out.
+
+4) Protect engineering focus for the core loop. Every time sales brings a shiny one-off request to #product, we should ask Mei's favorite question first: what problem does this solve at 05:00? If the answer is "it looks nice in a steering-committee slide," it should wait in the backlog.
+
+I welcome blunt edits to all four points, especially from engineering and product on where my assumptions about onboarding capacity are too optimistic.
+
+Best,
+Timo`,
+	},
+	{
+		id: 'sales-eng-alignment',
+		pattern:
+			/\b(alignment|process|bandwidth|scope|sprint|expectations|communication|overview|summary|memo|essay|wall)\b/i,
+		body: `Because the past three weeks have moved very quickly between the Konepaja office move, Slush, and the Pohjola follow-ups, I wanted to share a calm written note on how we keep sales promises and engineering bandwidth aligned as the company passes thirty people.
+
+At ten people, everyone hears every customer objection over lunch. At thirty people, information fragments quietly: sales hears urgency from a prospect, engineering sees technical debt in a staging cache, and customer success sees a baker struggling with a 4px button overlap on an older tablet. None of those perspectives is wrong, yet without written context they can easily feel like competing priorities.
+
+Four habits have served every healthy B2B team I have worked with:
+
+1) Separate customer problems from proposed solutions. When a prospect says "we need an email export at 16:00" or "we need forwarding," what helps product most is the underlying workflow: who reads that output, what decision they make from it, and what happens if it arrives an hour later. Writing down the problem first keeps us from building the wrong shortcut.
+
+2) Never commit a date externally before checking two layers deep. A feature that looks like a "two-day UI change" often hides migration testing, offline cache invalidation, and tablet verification. I would much rather tell a VP of Operations "let me confirm the exact week with our engineering lead and email you by 15:00" than apologize three weeks later.
+
+3) Write decisions down where everyone can find them. One thing I genuinely appreciate about Hello is how readable our channels are when we keep decisions explicit and pinned. When a tradeoff is made in #product or #eng, a short written summary prevents the same debate from resurfacing in three different rooms the next Monday.
+
+4) Keep the feedback loop from the bakery floor visible to everyone. Whenever Jussi, Pinja, or Sara rides along on a 04:30 shift, the raw notes from that morning are worth ten strategy decks. Reading what actually went right and wrong in a real kitchen keeps all of us grounded in the same reality.
+
+Thank you to everyone who has been generous with time and patience during this busy stretch. Happy to discuss any of this over coffee at Konepaja this week.
+
+Best,
+Timo`,
+	},
+]
+
+function composeWallOfText(
+	event: IncomingEvent,
+	model: PersonaMarkov | undefined,
+	nowMs: number,
+	state: PlannerState,
+	rng: Rng,
+): string {
+	const greeting = `${helsinkiGreeting(nowMs).replace(/,$/, '')} team,`
+	const matching = TIMO_MEMOS.filter(
+		(m) => !state.recentTriggers.includes(`memo:${m.id}`) && m.pattern.test(event.text),
+	)
+	const fresh = TIMO_MEMOS.filter((m) => !state.recentTriggers.includes(`memo:${m.id}`))
+	const chosen = matching.length ? pick(matching, rng) : fresh.length ? pick(fresh, rng) : null
+	if (chosen) {
+		state.recentTriggers.push(`memo:${chosen.id}`)
+		if (state.recentTriggers.length > 20) state.recentTriggers.shift()
+		return `${greeting}\n\n${chosen.body}`
+	}
+
+	// Fallback if all curated memos were recently posted: compose a structured multi-paragraph memo in Timo's voice.
+	const keywords = extractKeywords(event.text)
+	const topic = keywords[0] ?? 'our current priorities'
+	const gen = (fallback: string) => {
+		const raw = model?.generate(keywords, rng)
+		if (!raw || raw.length < 25) return fallback
+		const cleaned = raw.replace(/\s*Best,\s*Timo\.?$/i, '').trim()
+		return /[.!?]$/.test(cleaned) ? cleaned : `${cleaned}.`
+	}
+	const p1 = `Thank you for raising ${topic}. Rather than replying with a hurried one-liner, I wanted to lay out the broader context clearly so sales, product, and engineering are working from the same assumptions.`
+	const p2 = `1) Commercial context. ${gen('Procurement and category leads consistently ask for predictable timelines and clear written ownership before expanding a pilot beyond the first handful of stores.')} Keeping our external commitments grounded in what is already verified in staging protects credibility on both sides.`
+	const p3 = `2) Operational reality on the bakery floor. ${gen('At 04:30, bakers need calm, reliable numbers in tray multiples rather than extra toggles or dashboards.')} Every change we introduce around ${topic} should be tested against a hurried closing shift on an older kitchen tablet.`
+	const p4 = `3) Concrete next steps. Let us confirm the owner, agree on what belongs in this sprint versus January, and pin the final decision once everyone has had a chance to weigh in.`
+	return `${greeting}\n\n${p1}\n\n${p2}\n\n${p3}\n\n${p4}\n\nBest,\nTimo`
+}
 
 function planTypoPedant(
 	event: IncomingEvent,
@@ -1524,10 +1679,13 @@ export function planResponses(event: IncomingEvent, state: PlannerState, rng: Rn
 		const { username, spec, trigger, addressed: isAddr } = chosen[i]!
 		const model = state.models.get(username)
 
-		// Prefer a crisp trigger reply when matched and fresh; otherwise steer the persona's own Markov model.
+		// Prefer a thoughtful wall of text for memo personas, a crisp trigger reply when matched, or the persona's Markov model.
 		let baseText: string | null = null
 		let reason = 'markov'
-		if (trigger && (!state.recentTriggers.includes(trigger.text) || rng() < 0.35)) {
+		if (spec.quirks?.wallOfText && (WALL_OF_TEXT_RE.test(event.text) || (isAddr && rng() < 0.45))) {
+			baseText = composeWallOfText(event, model, event.nowMs, state, rng)
+			reason = 'habit:wall-of-text'
+		} else if (trigger && (!state.recentTriggers.includes(trigger.text) || rng() < 0.35)) {
 			baseText = trigger.text
 			reason = 'trigger'
 			state.recentTriggers.push(trigger.text)

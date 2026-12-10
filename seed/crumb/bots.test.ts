@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test'
 import { emojiProblem, messageProblem } from '../../shared/rules'
 import { buildWordSets, extractKeywords, findTypo, introduceTypo, PersonaMarkov } from './markov'
-import { ACTIVE_BOT_NAMES, createPlannerState, PERSONAS, planResponses, recordBotPost } from './personas'
+import { ACTIVE_BOT_NAMES, createPlannerState, PERSONAS, planResponses, recordBotPost, TIMO_MEMOS } from './personas'
 
 function seededRng(seed: number): () => number {
 	let x = seed >>> 0
@@ -386,5 +386,44 @@ describe('Crumb bot planner invariants', () => {
 			}
 		}
 		expect(gotSecond).toBe(true)
+	})
+
+	test('timo writes thoughtful multi-paragraph walls of text under the 4000-char limit', () => {
+		for (const memo of TIMO_MEMOS) {
+			expect(memo.body.length).toBeGreaterThan(1800)
+			expect(messageProblem(`Good afternoon team,\n\n${memo.body}`)).toBe('')
+		}
+
+		const state = makeTestState()
+		const seen = new Set<string>()
+		for (let i = 0; i < TIMO_MEMOS.length + 1; i++) {
+			const actions = planResponses(
+				{
+					messageId: `m-wall-${i}`,
+					channelId: 'c1',
+					channelName: 'company',
+					authorUsername: 'antti',
+					text: '@timo could you write a summary memo of our strategy?',
+					kind: null,
+					mentions: ['timo'],
+					observers: ['timo', 'olli', 'kasper'],
+					hop: 0,
+					nowMs: 1_796_898_000_000 + i * 60_000,
+				},
+				state,
+				seededRng(i + 1),
+			)
+			const post = actions.find((a) => a.kind === 'post' && a.username === 'timo')
+			expect(post?.kind).toBe('post')
+			if (post?.kind === 'post') {
+				expect(post.reason).toBe('habit:wall-of-text')
+				expect(post.text.length).toBeGreaterThan(700)
+				expect(messageProblem(post.text)).toBe('')
+				expect(post.text).toContain('\n\n')
+				expect(post.text).toContain('Best,\nTimo')
+				seen.add(post.text)
+			}
+		}
+		expect(seen.size).toBe(TIMO_MEMOS.length + 1)
 	})
 })
