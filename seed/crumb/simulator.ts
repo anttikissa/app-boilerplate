@@ -1,5 +1,5 @@
 // Live non-LLM Crumb Oy persona bot runner over Hello's real HTTP + SSE API (ASON wire format).
-// Usage: bun seed/crumb/bots.ts [--url http://localhost:4040] [--data data] [--ambient 90] [--fast] [--dry-run]
+// Usage: bun seed/crumb/simulator.ts [--url http://localhost:4040] [--data data] [--ambient 90] [--fast] [--dry-run]
 
 import { Database } from 'bun:sqlite'
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -44,7 +44,7 @@ function parseArgs(argv: string[]): Options {
 		else if (a === '--dry-run') dryRun = true
 		else if (a === '--help' || a === '-h') {
 			console.log(
-				'Usage: bun seed/crumb/bots.ts [--url http://localhost:4040] [--data data] [--tokens <file>] [--ambient <sec>] [--fast] [--dry-run]',
+				'Usage: bun seed/crumb/simulator.ts [--url http://localhost:4040] [--data data] [--tokens <file>] [--ambient <sec>] [--fast] [--dry-run]',
 			)
 			process.exit(0)
 		}
