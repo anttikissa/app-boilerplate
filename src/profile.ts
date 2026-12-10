@@ -159,7 +159,7 @@ export function hideQuickCard() {
 }
 function scheduleHideQuickCard() {
 	clearHideTimer()
-	hideTimer = setTimeout(hideQuickCard, 180)
+	hideTimer = setTimeout(hideQuickCard, 260)
 }
 
 function positionPopover(card: HTMLElement, anchor: HTMLElement) {
@@ -167,11 +167,32 @@ function positionPopover(card: HTMLElement, anchor: HTMLElement) {
 	const w = card.offsetWidth || 288
 	const hPx = card.offsetHeight || 180
 	const pad = 10
-	let left = r.left
-	if (left + w > window.innerWidth - pad) left = Math.max(pad, window.innerWidth - w - pad)
-	if (left < pad) left = pad
-	let top = r.bottom + 8
-	if (top + hPx > window.innerHeight - pad) top = Math.max(pad, r.top - hPx - 8)
+	const gap = 8
+	const clampLeft = (x: number) => Math.max(pad, Math.min(x, window.innerWidth - w - pad))
+	const clampTop = (y: number) => Math.max(pad, Math.min(y, window.innerHeight - hPx - pad))
+
+	const msgEl = anchor.closest<HTMLElement>('.message')
+	const msg = msgEl?.getBoundingClientRect() ?? null
+	const mainLeft =
+		msgEl?.querySelector<HTMLElement>('.message-main')?.getBoundingClientRect().left ?? msg?.left ?? r.left
+	let left = clampLeft(r.left)
+	let top: number
+
+	if (msg && r.top - msg.top <= 96 && msg.top - hPx - gap >= pad) {
+		top = msg.top - hPx - gap
+	} else if (msg && msg.bottom - r.bottom <= 160 && msg.bottom + gap + hPx <= window.innerHeight - pad) {
+		top = msg.bottom + gap
+	} else if (msg && r.left - mainLeft <= 120 && Math.min(r.left, mainLeft) - w - gap >= pad) {
+		left = Math.min(r.left, mainLeft) - w - gap
+		top = clampTop(r.top)
+	} else if (r.top - hPx - gap >= pad) {
+		top = r.top - hPx - gap
+	} else if (msg && msg.bottom + gap + hPx <= window.innerHeight - pad) {
+		top = msg.bottom + gap
+	} else {
+		top = clampTop(r.bottom + gap)
+	}
+
 	card.style.left = `${Math.round(left)}px`
 	card.style.top = `${Math.round(top)}px`
 }
@@ -293,6 +314,15 @@ document.addEventListener('pointerdown', (e) => {
 	if (target && (popover.el.contains(target) || popover.trigger.contains(target))) return
 	hideQuickCard()
 })
+window.addEventListener(
+	'scroll',
+	(e) => {
+		if (!popover) return
+		if (e.target instanceof Node && popover.el.contains(e.target)) return
+		hideQuickCard()
+	},
+	true,
+)
 
 // --- Mobile bottom-sheet quick card ---
 
@@ -421,7 +451,6 @@ export function bindProfileTrigger(
 		if (e.pointerType === 'touch' || !canHover() || isMobile()) return
 		const u = getUser()
 		if (!u || u.username.startsWith('deleted-')) return
-		if (state.profile === u.username.toLowerCase()) return
 		clearHideTimer()
 		clearHoverTimer()
 		hoverTimer = setTimeout(() => {

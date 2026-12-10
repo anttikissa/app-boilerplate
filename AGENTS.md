@@ -283,6 +283,13 @@ hidden input such as passwords, read `process.stdin` in raw mode
 `stty -echo` with synchronous `prompt()`, which hangs in raw mode and
 leaves terminal echo disabled on interrupt.
 
+In web UI hover popovers (cards, tooltips), never suppress a hover
+trigger just because a side panel already displays the same item (the
+control looks broken when hovered), and anchor message-scoped hover
+popovers clear of the hovered message's text (above the message, below
+the message, or beside it) rather than below the header over the message
+body.
+
 ## Tests
 
 `./test` runs `bun check` beside `bun test --parallel`; run it for
