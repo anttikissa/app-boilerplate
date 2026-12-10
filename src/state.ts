@@ -345,7 +345,8 @@ function applyDraft(s: State, c: Change) {
 			if (ch?.joined && ch.lastReadId !== null && m.id > ch.lastReadId) {
 				if (!existed && !m.deletedAt && m.author.id !== s.me?.id) {
 					ch.unreadCount++
-					if (channelOf(s.path) === m.channelId && s.channelDividers[m.channelId] == null) {
+					// A reader watching the open channel sees the message arrive; mark the spot only for one who is away.
+					if (document.hidden && channelOf(s.path) === m.channelId && s.channelDividers[m.channelId] == null) {
 						s.channelDividers[m.channelId] = ch.lastReadId
 					}
 				} else if (existed && !wasDeleted && m.deletedAt) {

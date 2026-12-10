@@ -443,7 +443,12 @@ public final class ChatStore {
         else { return }
         if inserted, previous == nil, !message.isDeleted, message.author.id != currentUser?.id {
             ch.unreadCount += 1
-            if selectedChannelId == ch.id, channelDividerById[ch.id] == nil { channelDividerById[ch.id] = lastRead }
+            // A reader watching the open channel sees the message arrive; mark the spot only for one who is away.
+            #if canImport(UIKit)
+            if selectedChannelId == ch.id, channelDividerById[ch.id] == nil, UIApplication.shared.applicationState != .active {
+                channelDividerById[ch.id] = lastRead
+            }
+            #endif
         } else if let previous, !previous.isDeleted, message.isDeleted {
             ch.unreadCount = max(0, ch.unreadCount - 1)
         } else {
