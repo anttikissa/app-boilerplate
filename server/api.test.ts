@@ -1002,6 +1002,8 @@ describe('search', () => {
 		await call('DELETE', `/api/messages/${phrase.id}`, alice.token)
 		expect(await ids(w, alice.token)).toEqual([hidden.id])
 		expect((await call('GET', '/api/search?q=', bob.token)).status).toBe(422)
+		const people = (await call('GET', `/api/search?q=${bob.username.slice(0, -1)}`, alice.token)).body.people
+		expect(people.map((u: { id: string }) => u.id)).toContain(bob.id)
 	})
 
 	test('pages history around a message and after it', async () => {

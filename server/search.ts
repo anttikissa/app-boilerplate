@@ -1,6 +1,7 @@
-// Hello's message search: full-text matches in the channels the viewer may see, with marked excerpts.
+// Hello's search: full-text message matches in the channels the viewer may see, with marked excerpts, and people
+// by name.
 // The index and its triggers are in db/migrations/0006_search.sql.
-import type { SearchResult } from '../shared/chat'
+import type { SearchResult, User } from '../shared/chat'
 import { messagesById, visibleSql } from './chat'
 import { db } from './db'
 
@@ -10,7 +11,7 @@ export const pageSize = 20
 // side, come first; within each group, newest first.
 export function search(viewer: string, q: string, offset: number) {
 	const words = q.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-	if (!words.length) return { results: [], total: 0, next: null }
+	if (!words.length) return { results: [], total: 0, next: null, people: offset ? [] : people(q) }
 	const terms = words.map((w) => `"${w}"*`)
 	const all = terms.join(' ')
 	const phrase = terms.join(' + ')
@@ -29,5 +30,23 @@ export function search(viewer: string, q: string, offset: number) {
 		viewer,
 	)
 	const results: SearchResult[] = rows.map((r, i) => ({ message: messages[i], excerpt: r.excerpt.split(/[\x01\x02]/) }))
-	return { results, total, next: offset + rows.length < total ? offset + rows.length : null }
+	return {
+		results,
+		total,
+		next: offset + rows.length < total ? offset + rows.length : null,
+		people: offset ? [] : people(q),
+	}
+}
+
+// Up to 5 people whose username, or any word of whose display name, starts with the text.
+function people(q: string) {
+	const start = `${q.trim().replace(/[\\%_]/g, '\\$&')}%`
+	return db
+		.query<User, [string, string]>(
+			`SELECT id, username, display_name AS displayName, photo FROM users
+			WHERE username NOT LIKE 'deleted-%' AND (username LIKE ?1 ESCAPE '\\' OR display_name LIKE ?1 ESCAPE '\\'
+				OR display_name LIKE ?2 ESCAPE '\\')
+			ORDER BY coalesce(display_name, username) COLLATE NOCASE LIMIT 5`,
+		)
+		.all(start, `% ${start}`)
 }

@@ -1,10 +1,11 @@
-// Hello's message search: the top-bar control and the results page. Selecting a result opens its message in the channel, however far back it is.
-import { nameOf, type SearchResult } from '../shared/chat'
+// Hello's search: the quick-search box (Cmd/Ctrl+F or the magnifier) over the current view, and the full message
+// results page. Selecting a message opens it in the channel, however far back it is.
+import { nameOf, type Message, type SearchResult, type User } from '../shared/chat'
 import { api } from './api'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { bind, h } from './dom'
-import { navigate, setState, showMessage, state } from './state'
+import { channelOf, navigate, openProfile, setState, showMessage, state } from './state'
 
 export const searching = () => state.path === '/search'
 
@@ -54,27 +55,207 @@ document.addEventListener('keydown', (e) => {
 		(mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)
 	)
 		return
-	if (!document.querySelector('.app') || document.querySelector('dialog[open]')) return
+	if (!document.querySelector('.app')) return
+	const box = document.querySelector<HTMLDialogElement>('dialog.quick-search')
+	if (document.querySelector('dialog[open]') && !box) return
 	e.preventDefault()
+	if (box) return boxInput.select()
 	openSearch()
 })
 
-let focusOnOpen = false
-function openSearch() {
-	if (searching()) {
-		searchInput.focus()
-		searchInput.select()
+export const mountSearch = (content: HTMLElement, results: HTMLElement) => content.append(results)
+
+// Opens the full results page for the text, adding one Back step from where the search started.
+function showResults(q: string) {
+	history.pushState({ search: true }, '', `/search?q=${encodeURIComponent(q)}`)
+	setState((s) => {
+		s.path = '/search'
+		s.search = q
+		s.profile = null
+	})
+}
+
+function openHit(m: Message) {
+	if (m.threadId) {
+		navigate(`/c/${m.channelId}/t/${m.threadId}`)
+		showMessage(m.channelId, m.id, m.threadId)
 	} else {
-		focusOnOpen = true
-		navigate('/search')
-		history.replaceState({ search: true }, '', '/search')
+		navigate(`/c/${m.channelId}`)
+		showMessage(m.channelId, m.id)
 	}
 }
 
-export function mountSearch(content: HTMLElement, results: HTMLElement) {
-	content.append(results)
-	if (focusOnOpen) searchInput.focus()
-	focusOnOpen = false
+// The channels opened most recently on this device, newest first, for the empty quick-search box.
+const recentKey = 'recentChannels'
+const recentChannels = (): string[] => JSON.parse(localStorage.getItem(recentKey) ?? '[]')
+bind(
+	() => channelOf(state.path),
+	(id) =>
+		id &&
+		localStorage.setItem(recentKey, JSON.stringify([id, ...recentChannels().filter((c) => c !== id)].slice(0, 8))),
+)
+
+const boxInput = h('input', {
+	type: 'search',
+	placeholder: copy.quickSearchPlaceholder,
+	'aria-label': copy.quickSearchPlaceholder,
+	autocomplete: 'off',
+	enterkeyhint: 'search',
+})
+
+// The quick-search box. Empty, it lists unread and recent channels; with text, it offers the full message search
+// first, then matching channels, people, and the best few messages. Arrow keys move the selection; Enter opens it.
+function openSearch() {
+	const rows: { el: HTMLElement; open: () => void }[] = []
+	const list = h('div', { class: 'quick-list', role: 'listbox' })
+	let selected = 0
+	let asked = ''
+	let timer: ReturnType<typeof setTimeout> | undefined
+	const d = h(
+		'dialog',
+		{ class: 'quick-search', 'aria-label': copy.searchPlaceholder },
+		h('div', { class: 'quick-field' }, searchIcon(), boxInput),
+		list,
+	)
+	const close = () => d.close()
+	d.addEventListener('close', () => {
+		clearTimeout(timer)
+		d.remove()
+	})
+	d.addEventListener('click', (e) => e.target === d && close())
+
+	const select = (i: number) => {
+		rows[selected]?.el.classList.remove('selected')
+		selected = Math.max(0, Math.min(i, rows.length - 1))
+		rows[selected]?.el.classList.add('selected')
+		rows[selected]?.el.scrollIntoView({ block: 'nearest' })
+	}
+	const row = (open: () => void, ...children: (Node | string | false | null | undefined)[]) => {
+		const el = h('div', { class: 'quick-row', role: 'option' }, ...children)
+		const i = rows.length
+		rows.push({ el, open })
+		el.addEventListener('click', () => {
+			close()
+			open()
+		})
+		el.addEventListener('mousemove', () => i !== selected && select(i))
+		return el
+	}
+	const heading = (text: string) => h('h3', {}, text)
+	const channelRow = (id: string) => {
+		const c = state.channels[id]
+		const unread = c.joined ? c.unreadCount : 0
+		return row(
+			() => navigate(`/c/${id}`),
+			h('span', { class: 'quick-icon' }, '#'),
+			h('span', { class: 'quick-text' }, c.name),
+			!c.joined && h('span', { class: 'meta' }, copy.notJoined),
+			unread > 0 && h('span', { class: 'unread-badge' }, String(unread)),
+		)
+	}
+	const personRow = (u: User) => {
+		const face = avatar()
+		paintAvatar(face, u)
+		return row(
+			() => openProfile(u.username),
+			face,
+			h('span', { class: 'quick-text' }, nameOf(u)),
+			u.displayName && h('span', { class: 'meta' }, `@${u.username}`),
+		)
+	}
+	const messageRow = (r: SearchResult) => {
+		const face = avatar()
+		paintAvatar(face, r.message.author)
+		const channel = state.channels[r.message.channelId]
+		return row(
+			() => openHit(r.message),
+			face,
+			h(
+				'span',
+				{ class: 'quick-text' },
+				h(
+					'span',
+					{ class: 'meta' },
+					[nameOf(r.message.author), channel && `#${channel.name}`, when(r.message.createdAt)]
+						.filter(Boolean)
+						.join(' · '),
+				),
+				h('span', { class: 'quick-excerpt' }, ...r.excerpt.map((part, i) => (i % 2 ? h('mark', {}, part) : part))),
+			),
+		)
+	}
+
+	function render(q: string, people: User[] = [], messages: SearchResult[] = []) {
+		rows.length = 0
+		const parts: Node[] = []
+		const all = Object.values(state.channels)
+		if (!q) {
+			const unread = all.filter((c) => c.joined && (c.unreadCount > 0 || c.markedUnread)).map((c) => c.id)
+			const recent = recentChannels().filter((id) => state.channels[id] && !unread.includes(id))
+			const fallback = unread.length || recent.length ? [] : all.filter((c) => c.joined).map((c) => c.id)
+			if (unread.length) parts.push(heading(copy.unreadChannels), ...unread.map(channelRow))
+			if (recent.length) parts.push(heading(copy.recentChannels), ...recent.map(channelRow))
+			if (fallback.length) parts.push(heading(copy.channels), ...fallback.map(channelRow))
+		} else {
+			parts.push(
+				row(
+					() => showResults(q),
+					h('span', { class: 'quick-icon' }, searchIcon()),
+					h('span', { class: 'quick-text' }, copy.searchMessagesFor, h('b', {}, q)),
+				),
+			)
+			const key = q.toLowerCase()
+			const channels = all
+				.filter((c) => c.name.includes(key))
+				.sort(
+					(a, b) =>
+						Number(b.name.startsWith(key)) - Number(a.name.startsWith(key)) ||
+						Number(b.joined) - Number(a.joined) ||
+						a.name.localeCompare(b.name),
+				)
+				.slice(0, 5)
+			if (channels.length) parts.push(heading(copy.channels), ...channels.map((c) => channelRow(c.id)))
+			if (people.length) parts.push(heading(copy.people), ...people.map(personRow))
+			if (messages.length) parts.push(heading(copy.messages), ...messages.slice(0, 4).map(messageRow))
+		}
+		list.replaceChildren(...parts)
+		selected = 0
+		select(0)
+	}
+
+	boxInput.oninput = () => {
+		const q = boxInput.value.trim()
+		render(q)
+		clearTimeout(timer)
+		asked = q
+		if (!q) return
+		timer = setTimeout(async () => {
+			const a = await api<Answer>('GET', `/api/search?q=${encodeURIComponent(q)}`).catch(() => null)
+			if (a && q === asked && d.open) render(q, a.people, a.results)
+		}, 150)
+	}
+	boxInput.onkeydown = (e) => {
+		if (e.key === 'Escape') {
+			e.preventDefault()
+			close()
+		} else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault()
+			select(selected + (e.key === 'ArrowDown' ? 1 : -1))
+		} else if (e.key === 'Enter' && !e.isComposing) {
+			e.preventDefault()
+			const r = rows[selected]
+			if (!r) return
+			close()
+			r.open()
+		}
+	}
+
+	document.body.append(d)
+	d.showModal()
+	boxInput.value = state.search
+	boxInput.dispatchEvent(new Event('input'))
+	boxInput.focus()
+	boxInput.select()
 }
 
 function searchIcon() {
@@ -129,15 +310,7 @@ function hitView(r: SearchResult) {
 	const face = avatar()
 	paintAvatar(face, m.author)
 	const channel = state.channels[m.channelId]
-	const open = () => {
-		if (m.threadId) {
-			navigate(`/c/${m.channelId}/t/${m.threadId}`)
-			showMessage(m.channelId, m.id, m.threadId)
-		} else {
-			navigate(`/c/${m.channelId}`)
-			showMessage(m.channelId, m.id)
-		}
-	}
+	const open = () => openHit(m)
 	return h(
 		'button',
 		{ type: 'button', class: 'search-hit', onclick: open },
@@ -158,7 +331,7 @@ function hitView(r: SearchResult) {
 	)
 }
 
-type Answer = { results: SearchResult[]; total: number; next: number | null }
+type Answer = { results: SearchResult[]; total: number; next: number | null; people: User[] }
 
 // The results page. Asks again 250 ms after the last keystroke and drops answers for older text.
 export function searchView() {
