@@ -102,23 +102,39 @@ function toEmoji(name: string) {
 export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 	const clean = (s: string) => s.trim().replace(/^['"]|['"]$/g, '')
 	const token = clean(secret('TOKEN'))
-	const cookie = `d=${clean(secret('COOKIE'))}; dbd=${clean(secret('DBD'))}`
+	const dCookie = clean(secret('COOKIE'))
+	let dbdCookie = clean(secret('DBD'))
+	const cookieHeader = () => (dbdCookie ? `d=${dCookie}; dbd=${dbdCookie}` : `d=${dCookie}`)
 	let me = ''
 	const people = new Map<string, SlackUser>()
 	const channelNames = new Map<string, string | null>()
 
+	function updateCookies(res: Response) {
+		for (const raw of res.headers.getSetCookie?.() ?? []) {
+			const m = /^dbd=([^;]+)/.exec(raw)
+			if (m) dbdCookie = m[1]
+		}
+	}
+
 	async function call<T>(method: string, params: Record<string, string | number> = {}): Promise<T> {
+		let droppedDbd = false
 		for (;;) {
 			const res = await fetch(`https://slack.com/api/${method}`, {
 				method: 'POST',
-				headers: { cookie, 'user-agent': userAgent },
+				headers: { cookie: cookieHeader(), 'user-agent': userAgent },
 				body: new URLSearchParams({
 					token,
 					...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])),
 				}),
 			})
+			updateCookies(res)
 			if (res.status === 429) {
 				await Bun.sleep(Number(res.headers.get('retry-after') ?? 5) * 1000)
+				continue
+			}
+			if (res.status === 403 && dbdCookie && !droppedDbd) {
+				droppedDbd = true
+				dbdCookie = ''
 				continue
 			}
 			const raw = await res.text()
@@ -127,7 +143,11 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 				body = JSON.parse(raw)
 			} catch {}
 			if (!body || typeof body !== 'object' || !body.ok) {
-				const reason = body?.error ?? res.headers.get('x-slack-failure') ?? `HTTP ${res.status} (${raw.length}B)`
+				const server = res.headers.get('server')
+				const reason =
+					body?.error ??
+					res.headers.get('x-slack-failure') ??
+					`HTTP ${res.status}${server ? ` ${server}` : ''} (${raw.length}B)`
 				throw new Error(`${method}: ${reason}`)
 			}
 			return body
@@ -269,12 +289,10 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		return count
 	}
 
-	// Resolves raw #C.../#G... channel ids and redundant "label (url)" pairs left by earlier imports.
-	async function repair() {
+	// Repairs locally resolvable channel refs and redundant "label (url)" pairs without calling Slack.
+	function repairLocal() {
 		let refs = 0
 		for (const m of mirror.messagesMatching('*#[CG][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z]*')) {
-			const ids = new Set([...m.text.matchAll(/(?<![\w/])#([CG][A-Z0-9]{6,})(?![A-Z0-9])/g)].map((x) => x[1]))
-			for (const id of ids) await channelName(id)
 			const next = m.text.replace(/(?<![\w/])#([CG][A-Z0-9]{6,})(?![A-Z0-9])/g, (all, id) => {
 				const name = mirror.name(id) || channelNames.get(id)
 				return name ? `#${name}` : all
@@ -292,7 +310,25 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 				links++
 			}
 		}
-		if (refs || links) log(`repaired ${refs} channel refs, ${links} redundant links`)
+		if (refs || links) log(`repaired ${refs} channel refs, ${links} redundant links locally`)
+	}
+
+	// Resolves remaining raw #C.../#G... channel ids via conversations.info.
+	async function repairRemote() {
+		let refs = 0
+		for (const m of mirror.messagesMatching('*#[CG][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z]*')) {
+			const ids = new Set([...m.text.matchAll(/(?<![\w/])#([CG][A-Z0-9]{6,})(?![A-Z0-9])/g)].map((x) => x[1]))
+			for (const id of ids) await channelName(id)
+			const next = m.text.replace(/(?<![\w/])#([CG][A-Z0-9]{6,})(?![A-Z0-9])/g, (all, id) => {
+				const name = mirror.name(id) || channelNames.get(id)
+				return name ? `#${name}` : all
+			})
+			if (next !== m.text) {
+				mirror.setText(m.id, next)
+				refs++
+			}
+		}
+		if (refs) log(`repaired ${refs} channel refs from Slack`)
 	}
 
 	// Makes the mirrored channels and memberships match Slack, then catches up on what changed.
@@ -309,7 +345,7 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		for (const id of mirror.ids('c')) if (!now.has(id)) mirror.member(id, me, false)
 		let count = 0
 		for (const c of channels) count += await follow(c)
-		await repair()
+		await repairRemote()
 		log(`synced ${channels.length} channels, ${count} new messages`)
 	}
 
@@ -356,7 +392,7 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 			me = (await call<{ user_id: string }>('auth.test')).user_id
 			await user(me)
 			const { url } = await call<{ url: string }>('rtm.connect')
-			const ws = new WebSocket(url, { headers: { cookie, 'user-agent': userAgent } } as any)
+			const ws = new WebSocket(url, { headers: { cookie: cookieHeader(), 'user-agent': userAgent } } as any)
 			let heard = Date.now()
 			const ping = setInterval(() => {
 				if (Date.now() - heard > 90_000) ws.close()
@@ -387,5 +423,6 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		}
 	}
 
+	repairLocal()
 	void connect()
 }
