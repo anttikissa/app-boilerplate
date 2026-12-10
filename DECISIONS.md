@@ -540,6 +540,10 @@ component; later uses reuse it.
   bare URL, and `sync()` repairs unresolved channel ids and redundant
   link labels in already imported messages in place. Custom workspace
   emoji and files are not mirrored yet.
+- Restore confirmed memberships in known channels and apply live join
+  events before fetching message history. A history failure must not
+  leave the membership stale. On initial import, add membership after
+  history so the channel starts with its history marked as read.
 - Inline HTTP(S) URLs in Hello messages are tokenized alongside
   `@mentions` in `shared/chat.ts` (`messageParts` and `mentionNames`,
   mirrored in `MessageRowView.swift` on iOS) so web timelines, threads,

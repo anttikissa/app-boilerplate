@@ -304,11 +304,12 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		return list.length
 	}
 
-	// Mirrors a channel one joined, its history first so it opens with everything read.
-	async function follow(c: SlackChannel) {
+	async function follow(c: SlackChannel, liveJoin = false) {
+		const joinNow = liveJoin || !!mirror.find(c.id)
 		mirror.channel({ id: c.id, name: c.name, createdAt: c.created * 1000 })
+		if (joinNow) mirror.member(c.id, me, true)
 		const count = await history(c.id)
-		mirror.member(c.id, me, true)
+		if (!joinNow) mirror.member(c.id, me, true)
 		return count
 	}
 
@@ -396,7 +397,7 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		} else if (e.type === 'channel_joined' || e.type === 'group_joined') {
 			log(`joined #${e.channel.name}`)
 			channelNames.set(e.channel.id, e.channel.name)
-			await follow(e.channel)
+			await follow(e.channel, true)
 		} else if ((e.type === 'channel_left' || e.type === 'group_left') && following(e.channel)) {
 			log(`left ${mirror.name(e.channel)}`)
 			mirror.member(e.channel, me, false)
