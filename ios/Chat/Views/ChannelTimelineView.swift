@@ -35,6 +35,15 @@ public struct ChannelTimelineView: View {
         store.messagesByChannel[channel.id] ?? []
     }
 
+    /// The store's current copy of the channel, with live unread counts.
+    private var live: Channel {
+        store.channelsById[channel.id] ?? channel
+    }
+
+    private var dividerTargetId: String? {
+        store.firstUnreadMessageId(in: messages, after: store.channelDividerById[channel.id])
+    }
+
     /// Every loaded image of the channel, oldest first, for the viewer to turn through.
     private var gallery: [ViewerImage] {
         guard let base = store.baseURL else { return [] }
@@ -85,6 +94,12 @@ public struct ChannelTimelineView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .background(Theme.destructive.opacity(0.08))
+            }
+
+            if live.joined, live.unreadCount > 0 || live.markedUnread {
+                UnreadBar(text: live.unreadCount > 0 ? "\(live.unreadCount) new \(live.unreadCount == 1 ? "message" : "messages")" : "Marked as unread") {
+                    markRead(keepDivider: false)
+                }
             }
 
             timelineBody
@@ -363,10 +378,12 @@ public struct ChannelTimelineView: View {
                                     message: message,
                                     use24HourClock: store.use24HourClock,
                                     isHighlighted: highlightedMessageId == message.id,
-                                    isContinuation: MessageRowView.isContinuation(message, after: index > 0 ? messages[index - 1] : nil),
+                                    isContinuation: dividerTargetId != message.id
+                                        && MessageRowView.isContinuation(message, after: index > 0 ? messages[index - 1] : nil),
                                     isReadOnly: !channel.joined,
                                     isOwnMessage: message.author.id == store.currentUser?.id,
                                     currentUserId: store.currentUser?.id,
+                                    showsUnreadDivider: dividerTargetId == message.id,
                                     fileBase: store.baseURL,
                                     onOpenImage: { file in
                                         viewing = ViewerStart(id: "\(message.id)/\(file.file)")
@@ -396,6 +413,15 @@ public struct ChannelTimelineView: View {
                                             }
                                         }
                                     },
+                                    onMarkUnread: channel.joined ? {
+                                        Task {
+                                            do {
+                                                try await store.markChannelRead(channel.id, unreadFrom: message.id)
+                                            } catch {
+                                                actionError = error.localizedDescription
+                                            }
+                                        }
+                                    } : nil,
                                     onEdit: {
                                         editingMessage = message
                                     },
@@ -433,6 +459,13 @@ public struct ChannelTimelineView: View {
                     if nearBottom {
                         unreadBelowCount = 0
                     }
+                }
+                .task(id: "\(isAtBottom) \(live.unreadCount) \(live.markedUnread) \(hasNewer)") {
+                    // Reading to the bottom marks the channel read but keeps the "New" line in place.
+                    guard isAtBottom, !hasNewer, live.joined, live.unreadCount > 0, !live.markedUnread else { return }
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    guard !Task.isCancelled else { return }
+                    markRead(keepDivider: true)
                 }
                 .onChange(of: messages.last?.id) { oldLastId, newLastId in
                     guard let newLastId, newLastId != oldLastId else { return }
@@ -556,6 +589,16 @@ public struct ChannelTimelineView: View {
                 )
             } else {
                 joinPreviewBar
+            }
+        }
+    }
+
+    private func markRead(keepDivider: Bool) {
+        Task {
+            do {
+                try await store.markChannelRead(channel.id, keepDivider: keepDivider)
+            } catch {
+                actionError = error.localizedDescription
             }
         }
     }

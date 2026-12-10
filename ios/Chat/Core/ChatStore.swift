@@ -52,7 +52,11 @@ public final class ChatStore {
     /// A message to show once its channel opens, such as a search result.
     public var jumpTarget: JumpTarget?
     public private(set) var isSending: Bool = false
-    public private(set) var unreadNewCountByChannel: [String: Int] = [:]
+    /// The viewer's read state per watched thread, by root id.
+    public private(set) var threadReadsById: [String: ThreadRead] = [:]
+    /// The "New" divider sits after this message id; pinned on entering a channel or thread and kept after auto-read.
+    public private(set) var channelDividerById: [String: String] = [:]
+    public private(set) var threadDividerById: [String: String] = [:]
     public var bannerError: String?
 
     private let api: ChatAPI
@@ -196,6 +200,9 @@ public final class ChatStore {
         afterCursorByChannel = [:]
         beforeCursorByThread = [:]
         afterCursorByThread = [:]
+        threadReadsById = [:]
+        channelDividerById = [:]
+        threadDividerById = [:]
         sessions = []
         lastSeq = 0
         selectedChannelId = nil
@@ -226,6 +233,9 @@ public final class ChatStore {
         afterCursorByChannel = [:]
         beforeCursorByThread = [:]
         afterCursorByThread = [:]
+        threadReadsById = [:]
+        channelDividerById = [:]
+        threadDividerById = [:]
         sessions = []
         lastSeq = 0
         selectedChannelId = nil
@@ -395,6 +405,11 @@ public final class ChatStore {
                     return
                 }
                 channelsById[incoming.id] = incoming
+                if incoming.markedUnread, let last = incoming.lastReadId {
+                    channelDividerById[incoming.id] = last
+                } else if incoming.unreadCount == 0, selectedChannelId != incoming.id {
+                    channelDividerById.removeValue(forKey: incoming.id)
+                }
             } else if var existing = channelsById[incoming.id] {
                 existing.memberCount = incoming.memberCount
                 existing.pinCount = incoming.pinCount
@@ -403,14 +418,85 @@ public final class ChatStore {
                 channelsById[incoming.id] = incoming
             }
         case .message(let message):
+            let previous = existingMessage(id: message.id, channelId: message.channelId, threadId: message.threadId)
             let insertedInChannel = upsert(message: message)
-            if insertedInChannel, message.channelId != selectedChannelId {
-                unreadNewCountByChannel[message.channelId, default: 0] += 1
+            if let th = message.thread {
+                threadReadsById[message.id] = ThreadRead(
+                    channelId: message.channelId, threadId: message.id,
+                    lastReadId: th.lastReadId, unreadCount: th.unreadCount, markedUnread: th.markedUnread
+                )
             }
+            countUnread(message, previous: previous, inserted: insertedInChannel)
         case .user(let user):
             applyUser(user)
+        case .threadRead(let read):
+            applyThreadRead(read)
         case .unknown:
             break
+        }
+    }
+
+    /// Keeps a channel's unread count live: the server sends message changes, not a new count, to readers.
+    private func countUnread(_ message: Message, previous: Message?, inserted: Bool) {
+        guard message.threadId == nil || message.alsoSend, !message.isSystem,
+            var ch = channelsById[message.channelId], ch.joined, let lastRead = ch.lastReadId, message.id > lastRead
+        else { return }
+        if inserted, previous == nil, !message.isDeleted, message.author.id != currentUser?.id {
+            ch.unreadCount += 1
+            if selectedChannelId == ch.id, channelDividerById[ch.id] == nil { channelDividerById[ch.id] = lastRead }
+        } else if let previous, !previous.isDeleted, message.isDeleted {
+            ch.unreadCount = max(0, ch.unreadCount - 1)
+        } else {
+            return
+        }
+        channelsById[ch.id] = ch
+    }
+
+    private func applyThreadRead(_ read: ThreadRead) {
+        threadReadsById[read.threadId] = read
+        let patch: (Message) -> Message = { m in
+            guard m.id == read.threadId, var th = m.thread else { return m }
+            var m = m
+            th.unreadCount = read.unreadCount
+            th.lastReadId = read.lastReadId
+            th.markedUnread = read.markedUnread
+            m.thread = th
+            return m
+        }
+        if let list = messagesByChannel[read.channelId] { messagesByChannel[read.channelId] = list.map(patch) }
+        if let parent = threadParentsById[read.threadId] { threadParentsById[read.threadId] = patch(parent) }
+        if read.markedUnread, let last = read.lastReadId { threadDividerById[read.threadId] = last }
+    }
+
+    /// The first visible message after the divider position, where the "New" line goes.
+    public func firstUnreadMessageId(in list: [Message], after dividerId: String?) -> String? {
+        guard let dividerId else { return nil }
+        return list.first { $0.id > dividerId && !$0.isSystem && !$0.isDeleted }?.id
+    }
+
+    /// Marks a channel read up to the newest message (keeping the "New" divider when asked), or unread from a message onward.
+    public func markChannelRead(_ channelId: String, unreadFrom: String? = nil, keepDivider: Bool = false) async throws {
+        guard let baseURL, let token, channelsById[channelId]?.joined == true else { return }
+        let response = try await api.markChannelRead(baseURL: baseURL, token: token, channelId: channelId, messageId: nil, unreadFrom: unreadFrom)
+        channelsById[channelId] = response.channel
+        if unreadFrom != nil, let last = response.channel.lastReadId {
+            channelDividerById[channelId] = last
+        } else if !keepDivider {
+            channelDividerById.removeValue(forKey: channelId)
+        }
+        persistCache()
+    }
+
+    /// Marks a thread read (keeping the "New" divider when asked), or unread from a reply onward, which also watches it.
+    public func markThreadRead(_ rootId: String, unreadFrom: String? = nil, keepDivider: Bool = false) async throws {
+        guard let baseURL, let token else { return }
+        let response = try await api.markThreadRead(baseURL: baseURL, token: token, messageId: rootId, upToMessageId: nil, unreadFrom: unreadFrom)
+        channelsById[response.channel.id] = response.channel
+        applyThreadRead(response.read)
+        if unreadFrom != nil, let last = response.read.lastReadId {
+            threadDividerById[rootId] = last
+        } else if !keepDivider {
+            threadDividerById.removeValue(forKey: rootId)
         }
     }
 
@@ -667,7 +753,11 @@ public final class ChatStore {
 
     public func selectChannel(_ id: String) async {
         selectedChannelId = id
-        unreadNewCountByChannel[id] = 0
+        if let ch = channelsById[id], ch.joined, ch.unreadCount > 0 || ch.markedUnread, let last = ch.lastReadId {
+            channelDividerById[id] = last
+        } else {
+            channelDividerById.removeValue(forKey: id)
+        }
         persistCache()
 
         guard let channel = channelsById[id], jumpTarget?.channelId != id else { return }
@@ -705,6 +795,16 @@ public final class ChatStore {
         let actualRoot = response.parent.id
         threadParentsById[actualRoot] = response.parent
         upsert(message: response.parent)
+        if let read = response.read {
+            applyThreadRead(read)
+            if reset {
+                if read.unreadCount > 0 || read.markedUnread, let last = read.lastReadId {
+                    threadDividerById[actualRoot] = last
+                } else {
+                    threadDividerById.removeValue(forKey: actualRoot)
+                }
+            }
+        }
         if reset {
             repliesByThread[actualRoot] = response.messages
             afterCursorByThread[actualRoot] = response.after
@@ -864,7 +964,7 @@ public final class ChatStore {
         messagesByChannel.removeValue(forKey: channelId)
         beforeCursorByChannel.removeValue(forKey: channelId)
         afterCursorByChannel.removeValue(forKey: channelId)
-        unreadNewCountByChannel.removeValue(forKey: channelId)
+        channelDividerById.removeValue(forKey: channelId)
         let droppedRoots = threadParentsById.filter { $0.value.channelId == channelId }.map(\.key)
         for rootId in droppedRoots {
             threadParentsById.removeValue(forKey: rootId)
@@ -908,6 +1008,23 @@ public final class ChatStore {
             nonce: nonce
         )
         upsert(message: message)
+        // The server moves the sender's read position past their own message; mirror it until the change arrives.
+        if threadId == nil || alsoSend, var ch = channelsById[channelId] {
+            ch.lastReadId = message.id
+            ch.unreadCount = 0
+            ch.markedUnread = false
+            channelsById[channelId] = ch
+            channelDividerById.removeValue(forKey: channelId)
+        }
+        if let rootId = threadId {
+            if var read = threadReadsById[rootId] {
+                read.lastReadId = message.id
+                read.unreadCount = 0
+                read.markedUnread = false
+                applyThreadRead(read)
+            }
+            threadDividerById.removeValue(forKey: rootId)
+        }
         if (threadId == nil || alsoSend), afterCursorByChannel[channelId] != nil {
             try? await fetchHistory(channelId: channelId, reset: true)
         }

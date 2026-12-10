@@ -263,6 +263,27 @@ try {
 	await shows(alice, ['alice: Live', 'alice: Missed'], 'alice removing hers')
 	await shows(bob, ['alice: Live', 'alice: Missed'], 'alice removing hers, seen by bob')
 
+	// Alt+click marks "Live" unread: the "New" line sits above it, the bar stays, and Escape marks the channel read.
+	await bob.evaluate(
+		`${message('Live')}.querySelector('.text').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true }))`,
+	)
+	await bob.until(
+		`${message('Live')}.classList.contains('has-unread-divider') && !document.querySelector('section.channel > .unread-bar').hidden`,
+		'the New line and unread bar after Mark as unread',
+	)
+	await sleep(1000)
+	assert.equal(
+		await bob.evaluate(`!document.querySelector('section.channel > .unread-bar')?.hidden`),
+		true,
+		'a channel marked unread stays unread at the bottom',
+	)
+	await bob.evaluate(`document.activeElement?.blur()`)
+	await bob.press('Escape')
+	await bob.until(
+		`!${message('Live')}.classList.contains('has-unread-divider') && document.querySelector('section.channel > .unread-bar').hidden`,
+		'Escape marks the channel read',
+	)
+
 	// Threads: Bob opens a thread on "Live", sends a thread-only reply, then a broadcast reply; Alice sees both live.
 	await bob.evaluate(`${message('Live')}.querySelector('.hover-bar button.hover-reply').click()`)
 	await bob.until(

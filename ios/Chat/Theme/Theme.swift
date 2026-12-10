@@ -22,6 +22,8 @@ public enum Theme {
     public static let reactionIdleBorder = Color(.separator)
 
     public static let highlightFlash = Color.accentColor.opacity(0.18)
+    /// Red for the "New" unread divider and thread unread pills (#d92d4b, as on the web).
+    public static let unread = Color(red: 0.851, green: 0.176, blue: 0.294)
 
     // Shape radii (concentric family, provisional until STYLE.md visual approval)
     public static let cardRadius: CGFloat = 12

@@ -59,6 +59,14 @@ public struct ThreadView: View {
         store.afterCursorByThread[rootId] != nil
     }
 
+    private var read: ThreadRead? {
+        store.threadReadsById[rootId]
+    }
+
+    private var dividerTargetId: String? {
+        store.firstUnreadMessageId(in: replies, after: store.threadDividerById[rootId])
+    }
+
     private var replyCount: Int {
         max(parentMessage?.thread?.count ?? 0, replies.filter { !$0.isDeleted }.count)
     }
@@ -98,6 +106,12 @@ public struct ThreadView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .background(Theme.destructive.opacity(0.08))
+            }
+
+            if let read, read.unreadCount > 0 || read.markedUnread {
+                UnreadBar(text: read.unreadCount > 0 ? "\(read.unreadCount) new \(read.unreadCount == 1 ? "reply" : "replies")" : "Marked as unread") {
+                    markRead(keepDivider: false)
+                }
             }
 
             threadBody
@@ -258,6 +272,13 @@ public struct ThreadView: View {
                     isAtBottom = nearBottom
                     showJumpLatest = !nearBottom || hasNewer
                 }
+                .task(id: "\(isAtBottom) \(read?.unreadCount ?? 0) \(read?.markedUnread ?? false) \(hasNewer)") {
+                    // Reading to the bottom marks the thread read but keeps the "New" line in place.
+                    guard isAtBottom, !hasNewer, let read, read.unreadCount > 0, !read.markedUnread else { return }
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    guard !Task.isCancelled else { return }
+                    markRead(keepDivider: true)
+                }
                 .onChange(of: replies.last?.id) { oldLastId, newLastId in
                     guard let newLastId, newLastId != oldLastId else { return }
                     guard !hasNewer else { return }
@@ -357,17 +378,28 @@ public struct ThreadView: View {
         }
     }
 
+    private func markRead(keepDivider: Bool) {
+        Task {
+            do {
+                try await store.markThreadRead(rootId, keepDivider: keepDivider)
+            } catch {
+                actionError = error.localizedDescription
+            }
+        }
+    }
+
     private func row(for message: Message, previous: Message?) -> some View {
         MessageRowView(
             message: message,
             use24HourClock: store.use24HourClock,
             isHighlighted: highlightedMessageId == message.id,
-            isContinuation: MessageRowView.isContinuation(message, after: previous, inThread: true),
+            isContinuation: dividerTargetId != message.id && MessageRowView.isContinuation(message, after: previous, inThread: true),
             isReadOnly: !channel.joined,
             isOwnMessage: message.author.id == store.currentUser?.id,
             inThread: true,
             channelName: channel.title,
             currentUserId: store.currentUser?.id,
+            showsUnreadDivider: dividerTargetId == message.id,
             fileBase: store.baseURL,
             onOpenImage: { file in
                 viewing = ThreadViewerStart(id: "\(message.id)/\(file.file)")
@@ -391,6 +423,15 @@ public struct ThreadView: View {
                     }
                 }
             },
+            onMarkUnread: message.threadId != nil && channel.joined ? {
+                Task {
+                    do {
+                        try await store.markThreadRead(rootId, unreadFrom: message.id)
+                    } catch {
+                        actionError = error.localizedDescription
+                    }
+                }
+            } : nil,
             onEdit: {
                 editingMessage = message
             },

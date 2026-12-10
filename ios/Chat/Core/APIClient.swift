@@ -120,6 +120,8 @@ public protocol ChatAPI: Sendable {
     func leaveChannel(baseURL: URL, token: String, id: String) async throws -> Channel
     func getMessages(baseURL: URL, token: String, channelId: String, before: String?, after: String?, around: String?, limit: Int) async throws -> HistoryResponse
     func getReplies(baseURL: URL, token: String, messageId: String, before: String?, after: String?, around: String?, limit: Int) async throws -> ThreadResponse
+    func markChannelRead(baseURL: URL, token: String, channelId: String, messageId: String?, unreadFrom: String?) async throws -> ChannelReadResponse
+    func markThreadRead(baseURL: URL, token: String, messageId: String, upToMessageId: String?, unreadFrom: String?) async throws -> ThreadReadResponse
     func search(baseURL: URL, token: String, query: String, offset: Int) async throws -> SearchResponse
     func getPins(baseURL: URL, token: String, channelId: String) async throws -> [Message]
     func getMembers(baseURL: URL, token: String, channelId: String) async throws -> [User]
@@ -397,6 +399,28 @@ public final class LiveChatAPI: ChatAPI {
             path: "/api/messages/\(encoded)/replies",
             queryItems: items,
             token: token,
+            retrySafe: true
+        )
+    }
+
+    public func markChannelRead(baseURL: URL, token: String, channelId: String, messageId: String?, unreadFrom: String?) async throws -> ChannelReadResponse {
+        try await request(
+            baseURL: baseURL,
+            method: "PUT",
+            path: "/api/channels/\(encodePathSegment(channelId))/read",
+            token: token,
+            body: ReadPositionRequest(messageId: messageId, unreadFrom: unreadFrom),
+            retrySafe: true
+        )
+    }
+
+    public func markThreadRead(baseURL: URL, token: String, messageId: String, upToMessageId: String?, unreadFrom: String?) async throws -> ThreadReadResponse {
+        try await request(
+            baseURL: baseURL,
+            method: "PUT",
+            path: "/api/messages/\(encodePathSegment(messageId))/read",
+            token: token,
+            body: ReadPositionRequest(messageId: upToMessageId, unreadFrom: unreadFrom),
             retrySafe: true
         )
     }

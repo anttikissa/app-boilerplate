@@ -4,6 +4,7 @@ import {
 	type Channel,
 	type Message,
 	type MessageKind,
+	type ThreadRead,
 	mentionPattern,
 	summaryOf,
 } from '../shared/chat'
@@ -24,12 +25,33 @@ type ChannelRow = {
 	member_count: number
 	pin_count: number
 	joined: number
+	last_read_id: string | null
+	marked_unread: number
+	unread_count: number
+	thread_unread_count: number
 }
 
 const channelSql = `SELECT c.id, c.name, c.private, c.created_at,
 	(SELECT count(*) FROM members WHERE channel_id = c.id) AS member_count,
 	(SELECT count(*) FROM messages WHERE channel_id = c.id AND pinned_at IS NOT NULL AND deleted_at IS NULL) AS pin_count,
-	EXISTS (SELECT 1 FROM members WHERE channel_id = c.id AND user_id = ?1) AS joined
+	EXISTS (SELECT 1 FROM members WHERE channel_id = c.id AND user_id = ?1) AS joined,
+	(SELECT last_read_id FROM members WHERE channel_id = c.id AND user_id = ?1) AS last_read_id,
+	coalesce((SELECT marked_unread FROM members WHERE channel_id = c.id AND user_id = ?1), 0) AS marked_unread,
+	coalesce((SELECT count(*) FROM messages m
+		JOIN members mem ON mem.channel_id = c.id AND mem.user_id = ?1
+		WHERE m.channel_id = c.id
+			AND (m.thread_id IS NULL OR m.also_send = 1)
+			AND m.kind IS NULL
+			AND m.deleted_at IS NULL
+			AND m.id > mem.last_read_id), 0) AS unread_count,
+	coalesce((SELECT count(*) FROM thread_reads tr
+		JOIN members mem ON mem.channel_id = c.id AND mem.user_id = ?1
+		JOIN messages root ON root.id = tr.thread_id AND root.channel_id = c.id
+		JOIN messages r ON r.thread_id = tr.thread_id
+		WHERE tr.user_id = ?1
+			AND r.kind IS NULL
+			AND r.deleted_at IS NULL
+			AND r.id > tr.last_read_id), 0) AS thread_unread_count
 	FROM channels c`
 
 const toChannel = (c: ChannelRow): Channel => ({
@@ -40,7 +62,27 @@ const toChannel = (c: ChannelRow): Channel => ({
 	pinCount: c.pin_count,
 	joined: !!c.joined,
 	private: !!c.private,
+	lastReadId: c.joined ? (c.last_read_id ?? '') : null,
+	unreadCount: c.joined ? c.unread_count : 0,
+	threadUnreadCount: c.joined ? c.thread_unread_count : 0,
+	markedUnread: c.joined ? !!c.marked_unread : false,
 })
+
+const latestChannelMessageId = (channelId: string) =>
+	db
+		.query<{ id: string }, [string]>(
+			`SELECT coalesce(max(id), '') AS id FROM messages
+			WHERE channel_id = ? AND (thread_id IS NULL OR also_send = 1) AND kind IS NULL AND deleted_at IS NULL`,
+		)
+		.get(channelId)!.id
+
+const latestThreadReplyId = (threadId: string) =>
+	db
+		.query<{ id: string }, [string]>(
+			`SELECT coalesce(max(id), '') AS id FROM messages
+			WHERE thread_id = ? AND kind IS NULL AND deleted_at IS NULL`,
+		)
+		.get(threadId)!.id
 
 // The SQL condition that user ?1 may see channel c: it is open, or they are a member. Every read of a
 // channel, its messages or its files goes through it.
@@ -93,9 +135,10 @@ export function createChannel(viewer: string, name: string, isPrivate = false) {
 export function join(id: string, viewer: string) {
 	channel(id, viewer)
 	db.transaction(() => {
+		const latest = latestChannelMessageId(id)
 		const added = db
-			.query('INSERT OR IGNORE INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)')
-			.run(id, viewer, Date.now())
+			.query('INSERT OR IGNORE INTO members (channel_id, user_id, joined_at, last_read_id) VALUES (?, ?, ?, ?)')
+			.run(id, viewer, Date.now(), latest)
 		if (!added.changes) return
 		record('channel', id, id)
 		record('member', id, id, viewer)
@@ -108,6 +151,9 @@ export function leave(id: string, viewer: string) {
 	channel(id, viewer)
 	db.transaction(() => {
 		if (!db.query('DELETE FROM members WHERE channel_id = ? AND user_id = ?').run(id, viewer).changes) return
+		db.query(
+			'DELETE FROM thread_reads WHERE user_id = ? AND thread_id IN (SELECT id FROM messages WHERE channel_id = ?)',
+		).run(viewer, id)
 		record('channel', id, id)
 		record('member', id, id, viewer)
 		system(id, viewer, 'left')
@@ -125,9 +171,10 @@ export function addMember(id: string, viewer: string, username: string) {
 		.get(username)
 	if (!user) fail(404, 'user_not_found', 'No user has this username.', { field: 'username' })
 	db.transaction(() => {
+		const latest = latestChannelMessageId(id)
 		const added = db
-			.query('INSERT OR IGNORE INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)')
-			.run(id, user.id, Date.now())
+			.query('INSERT OR IGNORE INTO members (channel_id, user_id, joined_at, last_read_id) VALUES (?, ?, ?, ?)')
+			.run(id, user.id, Date.now(), latest)
 		if (!added.changes) return
 		record('channel', id, id)
 		record('member', id, id, user.id)
@@ -224,11 +271,18 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 		GROUP BY u.id
 		ORDER BY max(r.id) DESC`,
 	)
+	const threadReadRow = db.query<{ last_read_id: string; marked_unread: number }, [string, string]>(
+		'SELECT last_read_id, marked_unread FROM thread_reads WHERE thread_id = ? AND user_id = ?',
+	)
+	const threadUnreadCount = db.query<{ count: number }, [string, string]>(
+		'SELECT count(*) AS count FROM messages WHERE thread_id = ? AND kind IS NULL AND deleted_at IS NULL AND id > ?',
+	)
 	return rows.map((m) => {
 		let thread: Message['thread'] = null
 		if (!m.thread_id && !m.kind) {
 			const stats = threadStats.get(m.id)
 			if (stats && stats.count > 0 && stats.last_at !== null) {
+				const tr = viewer ? threadReadRow.get(m.id, viewer) : null
 				thread = {
 					count: stats.count,
 					lastReplyAt: iso(stats.last_at),
@@ -239,6 +293,9 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 						photo: u.photo,
 						status: statusOf(u),
 					})),
+					unreadCount: tr ? threadUnreadCount.get(m.id, tr.last_read_id)!.count : 0,
+					lastReadId: tr ? tr.last_read_id : null,
+					markedUnread: tr ? !!tr.marked_unread : false,
 				}
 			}
 		}
@@ -437,6 +494,7 @@ export function replies(
 		messages: toMessages(page, viewer),
 		before: first && has('<', first) ? first : null,
 		after: last && has('>', last) ? last : null,
+		read: threadReadState(rootId, viewer),
 	}
 }
 
@@ -456,12 +514,20 @@ export function post(
 	if (existing) return { message: message(existing.id, viewer), created: false }
 	requireMember(channelId, viewer)
 	let rootId: string | null = null
+	let rootAuthorId: string | null = null
 	if (threadId) {
 		const original = db
 			.query<
-				{ id: string; channel_id: string; thread_id: string | null; kind: string | null; deleted_at: number | null },
+				{
+					id: string
+					channel_id: string
+					user_id: string
+					thread_id: string | null
+					kind: string | null
+					deleted_at: number | null
+				},
 				[string]
-			>('SELECT id, channel_id, thread_id, kind, deleted_at FROM messages WHERE id = ?')
+			>('SELECT id, channel_id, user_id, thread_id, kind, deleted_at FROM messages WHERE id = ?')
 			.get(threadId)
 		if (original?.channel_id !== channelId)
 			fail(422, 'invalid', 'threadId must be the id of a message in the same channel.', { field: 'threadId' })
@@ -470,7 +536,12 @@ export function post(
 		const root =
 			rootId === original.id
 				? original
-				: db.query<{ deleted_at: number | null }, [string]>('SELECT deleted_at FROM messages WHERE id = ?').get(rootId)
+				: db
+						.query<{ user_id: string; deleted_at: number | null }, [string]>(
+							'SELECT user_id, deleted_at FROM messages WHERE id = ?',
+						)
+						.get(rootId)
+		rootAuthorId = root?.user_id ?? null
 		if (root?.deleted_at) {
 			const hasReplies = !!db
 				.query('SELECT 1 FROM messages WHERE thread_id = ? AND deleted_at IS NULL LIMIT 1')
@@ -480,6 +551,7 @@ export function post(
 	}
 	const id = tid('m')
 	db.transaction(() => {
+		const prevReplyId = rootId ? latestThreadReplyId(rootId) : ''
 		db.query(
 			'INSERT INTO messages (id, channel_id, user_id, text, files, thread_id, also_send, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
 		).run(
@@ -495,8 +567,41 @@ export function post(
 		)
 		saveMentions(id, text)
 		sendFiles(files, channelId)
+		if (!rootId || alsoSend) {
+			db.query('UPDATE members SET last_read_id = ?, marked_unread = 0 WHERE channel_id = ? AND user_id = ?').run(
+				id,
+				channelId,
+				viewer,
+			)
+		}
+		if (rootId) {
+			// Author starts or stays caught up on this thread.
+			db.query(
+				`INSERT INTO thread_reads (thread_id, user_id, last_read_id, marked_unread) VALUES (?, ?, ?, 0)
+				ON CONFLICT (thread_id, user_id) DO UPDATE SET last_read_id = excluded.last_read_id, marked_unread = 0`,
+			).run(rootId, viewer, id)
+			// Auto-watch for the root author and any @mentioned channel members (starting right before this reply).
+			const autoWatch = new Set<string>()
+			if (rootAuthorId && rootAuthorId !== viewer) autoWatch.add(rootAuthorId)
+			for (const row of db
+				.query<{ user_id: string }, [string]>('SELECT user_id FROM mentions WHERE message_id = ?')
+				.all(id)) {
+				if (row.user_id !== viewer) autoWatch.add(row.user_id)
+			}
+			const watchStmt = db.query(
+				`INSERT OR IGNORE INTO thread_reads (thread_id, user_id, last_read_id, marked_unread)
+				SELECT ?, m.user_id, ?, 0 FROM members m WHERE m.channel_id = ? AND m.user_id = ?`,
+			)
+			for (const uid of autoWatch) watchStmt.run(rootId, prevReplyId, channelId, uid)
+		}
 		record('message', id, channelId)
-		if (rootId) record('message', rootId, channelId)
+		if (rootId) {
+			record('message', rootId, channelId)
+			record('thread_read', rootId, channelId, viewer)
+			notifyThreadWatchers(channelId, rootId)
+		} else {
+			record('member', channelId, channelId, viewer)
+		}
 	})()
 	return { message: message(id, viewer), created: true }
 }
@@ -542,7 +647,10 @@ export function deleteMessage(messageId: string, viewer: string) {
 		db.query('DELETE FROM reactions WHERE message_id = ?').run(messageId)
 		db.query('DELETE FROM mentions WHERE message_id = ?').run(messageId)
 		record('message', messageId, m.channelId)
-		if (m.threadId) record('message', m.threadId, m.channelId)
+		if (m.threadId) {
+			record('message', m.threadId, m.channelId)
+			notifyThreadWatchers(m.channelId, m.threadId)
+		}
 		if (m.pinned) record('channel', m.channelId, m.channelId)
 	})()
 	return message(messageId, viewer)
@@ -597,4 +705,153 @@ export function react(messageId: string, viewer: string, emoji: string, on: bool
 		if (changed.changes) record('message', messageId, m.channelId)
 	})()
 	return message(messageId, viewer)
+}
+
+// Notifies every joined member watching a thread so their channel threadUnreadCount stays live across devices.
+function notifyThreadWatchers(channelId: string, threadId: string) {
+	const watchers = db
+		.query<{ user_id: string }, [string, string]>(
+			`SELECT tr.user_id FROM thread_reads tr
+			JOIN members mem ON mem.channel_id = ?1 AND mem.user_id = tr.user_id
+			WHERE tr.thread_id = ?2`,
+		)
+		.all(channelId, threadId)
+	for (const w of watchers) record('member', channelId, channelId, w.user_id)
+}
+
+// A viewer's read state for a single thread (null lastReadId and 0 unread when unwatched or guest).
+export function threadReadState(threadId: string, viewer: string): ThreadRead {
+	const root = db.query<{ channel_id: string }, [string]>('SELECT channel_id FROM messages WHERE id = ?').get(threadId)
+	const channelId = root?.channel_id ?? ''
+	if (!viewer || !root) return { channelId, threadId, lastReadId: null, unreadCount: 0, markedUnread: false }
+	const tr = db
+		.query<{ last_read_id: string; marked_unread: number }, [string, string]>(
+			'SELECT last_read_id, marked_unread FROM thread_reads WHERE thread_id = ? AND user_id = ?',
+		)
+		.get(threadId, viewer)
+	if (!tr) return { channelId, threadId, lastReadId: null, unreadCount: 0, markedUnread: false }
+	const count = db
+		.query<{ count: number }, [string, string]>(
+			'SELECT count(*) AS count FROM messages WHERE thread_id = ? AND kind IS NULL AND deleted_at IS NULL AND id > ?',
+		)
+		.get(threadId, tr.last_read_id)!.count
+	return { channelId, threadId, lastReadId: tr.last_read_id, unreadCount: count, markedUnread: !!tr.marked_unread }
+}
+
+// Updates a member's channel read position: advances up to messageId (or latest), or marks unread starting at unreadFrom.
+export function markChannelRead(
+	channelId: string,
+	viewer: string,
+	opts: { messageId?: string; unreadFrom?: string } = {},
+) {
+	requireMember(channelId, viewer)
+	const cur = db
+		.query<{ last_read_id: string; marked_unread: number }, [string, string]>(
+			'SELECT last_read_id, marked_unread FROM members WHERE channel_id = ? AND user_id = ?',
+		)
+		.get(channelId, viewer)!
+	let nextReadId = cur.last_read_id
+	let nextMarked = cur.marked_unread
+	if (opts.unreadFrom) {
+		const target = db
+			.query<{ id: string }, [string, string]>(
+				'SELECT id FROM messages WHERE id = ? AND channel_id = ? AND (thread_id IS NULL OR also_send = 1) AND kind IS NULL AND deleted_at IS NULL',
+			)
+			.get(opts.unreadFrom, channelId)
+		if (!target) fail(422, 'invalid', 'unreadFrom must be a message in this channel.', { field: 'unreadFrom' })
+		const prev = db
+			.query<{ id: string }, [string, string]>(
+				`SELECT coalesce(max(id), '') AS id FROM messages
+				WHERE channel_id = ? AND (thread_id IS NULL OR also_send = 1) AND id < ?`,
+			)
+			.get(channelId, opts.unreadFrom)!
+		nextReadId = prev.id
+		nextMarked = 1
+	} else {
+		let targetId = latestChannelMessageId(channelId)
+		if (opts.messageId) {
+			const exists = db
+				.query<{ id: string }, [string, string]>(
+					'SELECT id FROM messages WHERE id = ? AND channel_id = ? AND (thread_id IS NULL OR also_send = 1)',
+				)
+				.get(opts.messageId, channelId)
+			if (!exists) fail(422, 'invalid', 'messageId must be a message in this channel.', { field: 'messageId' })
+			targetId = exists.id
+		}
+		if (targetId > nextReadId) nextReadId = targetId
+		nextMarked = 0
+	}
+	if (nextReadId !== cur.last_read_id || nextMarked !== cur.marked_unread) {
+		db.transaction(() => {
+			db.query('UPDATE members SET last_read_id = ?, marked_unread = ? WHERE channel_id = ? AND user_id = ?').run(
+				nextReadId,
+				nextMarked,
+				channelId,
+				viewer,
+			)
+			record('member', channelId, channelId, viewer)
+		})()
+	}
+	return { channel: channel(channelId, viewer) }
+}
+
+// Updates a member's thread read position: advances a watched thread, or marks unread starting at unreadFrom (watching it).
+export function markThreadRead(
+	messageId: string,
+	viewer: string,
+	opts: { messageId?: string; unreadFrom?: string } = {},
+) {
+	const target = message(messageId, viewer)
+	requireMember(target.channelId, viewer)
+	const rootId = target.threadId ?? target.id
+	const cur = db
+		.query<{ last_read_id: string; marked_unread: number }, [string, string]>(
+			'SELECT last_read_id, marked_unread FROM thread_reads WHERE thread_id = ? AND user_id = ?',
+		)
+		.get(rootId, viewer)
+	if (opts.unreadFrom) {
+		const reply = db
+			.query<{ id: string }, [string, string]>(
+				'SELECT id FROM messages WHERE id = ? AND thread_id = ? AND kind IS NULL AND deleted_at IS NULL',
+			)
+			.get(opts.unreadFrom, rootId)
+		if (!reply) fail(422, 'invalid', 'unreadFrom must be a reply in this thread.', { field: 'unreadFrom' })
+		const prev = db
+			.query<{ id: string }, [string, string]>(
+				"SELECT coalesce(max(id), '') AS id FROM messages WHERE thread_id = ? AND id < ?",
+			)
+			.get(rootId, opts.unreadFrom)!
+		if (!cur || cur.last_read_id !== prev.id || cur.marked_unread !== 1) {
+			db.transaction(() => {
+				db.query(
+					`INSERT INTO thread_reads (thread_id, user_id, last_read_id, marked_unread) VALUES (?, ?, ?, 1)
+					ON CONFLICT (thread_id, user_id) DO UPDATE SET last_read_id = excluded.last_read_id, marked_unread = 1`,
+				).run(rootId, viewer, prev.id)
+				record('thread_read', rootId, target.channelId, viewer)
+				record('member', target.channelId, target.channelId, viewer)
+			})()
+		}
+	} else if (cur) {
+		let nextId = latestThreadReplyId(rootId)
+		if (opts.messageId) {
+			const exists = db
+				.query<{ id: string }, [string, string]>('SELECT id FROM messages WHERE id = ? AND thread_id = ?')
+				.get(opts.messageId, rootId)
+			if (!exists) fail(422, 'invalid', 'messageId must be a reply in this thread.', { field: 'messageId' })
+			nextId = exists.id
+		}
+		const finalId = nextId > cur.last_read_id ? nextId : cur.last_read_id
+		if (finalId !== cur.last_read_id || cur.marked_unread !== 0) {
+			db.transaction(() => {
+				db.query('UPDATE thread_reads SET last_read_id = ?, marked_unread = 0 WHERE thread_id = ? AND user_id = ?').run(
+					finalId,
+					rootId,
+					viewer,
+				)
+				record('thread_read', rootId, target.channelId, viewer)
+				record('member', target.channelId, target.channelId, viewer)
+			})()
+		}
+	}
+	return { channel: channel(target.channelId, viewer), read: threadReadState(rootId, viewer) }
 }

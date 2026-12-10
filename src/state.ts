@@ -1,7 +1,17 @@
 // The web client's state: one Solid store keyed by id, the actions that change it and the live sync that
 // keeps it current. Views only read it and call actions.
 import { createStore, reconcile } from 'solid-js'
-import type { Attachment, Change, Channel, Message, Profile, ProfileField, Session, Status } from '../shared/chat'
+import type {
+	Attachment,
+	Change,
+	Channel,
+	Message,
+	Profile,
+	ProfileField,
+	Session,
+	Status,
+	ThreadRead,
+} from '../shared/chat'
 import { tid } from '../shared/tid'
 import { api } from './api'
 
@@ -12,7 +22,13 @@ export type Clock = 'auto' | '12' | '24'
 // message. A timeline opened far back at a message has an after cursor until the reader reaches the newest.
 type Timeline = { ids: string[]; before: string | null; after: string | null }
 type Page = { messages: Message[]; before: string | null; after: string | null }
-type ThreadPage = { parent: Message; messages: Message[]; before: string | null; after: string | null }
+type ThreadPage = {
+	parent: Message
+	messages: Message[]
+	before: string | null
+	after: string | null
+	read?: ThreadRead
+}
 
 export const [state, setState] = createStore({
 	me: null as Profile | null,
@@ -22,6 +38,11 @@ export const [state, setState] = createStore({
 	timelines: {} as Record<string, Timeline>,
 	// Thread reply timelines keyed by root message id.
 	threads: {} as Record<string, Timeline>,
+	// Per-viewer read state for watched threads keyed by root message id.
+	threadReads: {} as Record<string, ThreadRead>,
+	// Pinned lastReadId for the in-session "New" divider in each channel and thread.
+	channelDividers: {} as Record<string, string | null>,
+	threadDividers: {} as Record<string, string | null>,
 	// Full user profiles keyed by lowercase username; loaded on demand and updated live from user changes.
 	profiles: {} as Record<string, Profile>,
 	profileErrors: {} as Record<string, string>,
@@ -62,10 +83,42 @@ function urlWithProfile(username: string | null) {
 
 // --- Navigation ---
 
+function syncDividersOnNav(s: State, prevPath: string, nextPath: string) {
+	const prevCh = channelOf(prevPath)
+	const nextCh = channelOf(nextPath)
+	if (prevCh && prevCh !== nextCh && !s.channels[prevCh]?.markedUnread && !(s.channels[prevCh]?.unreadCount > 0)) {
+		s.channelDividers[prevCh] = null
+	}
+	if (nextCh && nextCh !== prevCh) {
+		const c = s.channels[nextCh]
+		if (c?.joined && (c.unreadCount > 0 || c.markedUnread) && c.lastReadId !== null)
+			s.channelDividers[nextCh] = c.lastReadId
+		else s.channelDividers[nextCh] = null
+	}
+	const prevTh = threadOf(prevPath)
+	const nextTh = threadOf(nextPath)
+	if (
+		prevTh &&
+		prevTh !== nextTh &&
+		!s.threadReads[prevTh]?.markedUnread &&
+		!(s.threadReads[prevTh]?.unreadCount > 0)
+	) {
+		s.threadDividers[prevTh] = null
+	}
+	if (nextTh && nextTh !== prevTh) {
+		const tr = s.threadReads[nextTh] ?? s.messages[nextTh]?.thread
+		if (tr && (tr.unreadCount > 0 || tr.markedUnread) && tr.lastReadId !== null)
+			s.threadDividers[nextTh] = tr.lastReadId
+		else s.threadDividers[nextTh] = null
+	}
+}
+
 export function navigate(path: string, replace = false) {
 	if (path === state.path && !state.profile) return
+	const prevPath = state.path
 	history[replace ? 'replaceState' : 'pushState'](null, '', path)
 	setState((s) => {
+		syncDividersOnNav(s, prevPath, path)
 		s.path = path
 		s.search = ''
 		s.profile = null
@@ -84,8 +137,10 @@ export function closeThread() {
 	if (cid && threadOf(state.path)) navigate(`/c/${cid}`)
 }
 addEventListener('popstate', () => {
+	const prevPath = state.path
 	const profile = profileOf(location)
 	setState((s) => {
+		syncDividersOnNav(s, prevPath, location.pathname)
 		s.path = location.pathname
 		s.search = searchOf(location)
 		s.profile = profile
@@ -145,6 +200,12 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 	setState((s) => {
 		s.serverVersion = version
 		for (const c of channels) upsertChannel(s, c)
+		const cid = channelOf(s.path)
+		if (cid) {
+			const c = s.channels[cid]
+			if (c?.joined && (c.unreadCount > 0 || c.markedUnread) && c.lastReadId !== null)
+				s.channelDividers[cid] = c.lastReadId
+		}
 	})
 	listen(seq)
 	const id = channelOf(state.path)
@@ -250,12 +311,48 @@ function insertSorted(t: Timeline, id: string) {
 	}
 }
 
+function applyThreadRead(s: State, tr: ThreadRead) {
+	s.threadReads[tr.threadId] = structuredClone(tr)
+	const root = s.messages[tr.threadId]
+	if (root?.thread) {
+		root.thread.unreadCount = tr.unreadCount
+		root.thread.lastReadId = tr.lastReadId
+		root.thread.markedUnread = tr.markedUnread
+	}
+	if (tr.markedUnread && tr.lastReadId !== null) s.threadDividers[tr.threadId] = tr.lastReadId
+	else if (tr.unreadCount === 0 && threadOf(s.path) !== tr.threadId) s.threadDividers[tr.threadId] = null
+}
+
 function applyDraft(s: State, c: Change) {
 	if (c.type === 'message') {
 		const m = c.message
-		const existed = !!s.messages[m.id]
+		const prev = s.messages[m.id]
+		const existed = !!prev
+		const wasDeleted = !!prev?.deletedAt
 		upsertMessage(s, m)
+		if (m.thread) {
+			s.threadReads[m.id] = {
+				channelId: m.channelId,
+				threadId: m.id,
+				lastReadId: m.thread.lastReadId,
+				unreadCount: m.thread.unreadCount,
+				markedUnread: m.thread.markedUnread,
+			}
+		}
 		if (m.deletedAt && s.editing === m.id) s.editing = null
+		if ((!m.threadId || m.alsoSend) && !m.kind) {
+			const ch = s.channels[m.channelId]
+			if (ch?.joined && ch.lastReadId !== null && m.id > ch.lastReadId) {
+				if (!existed && !m.deletedAt && m.author.id !== s.me?.id) {
+					ch.unreadCount++
+					if (channelOf(s.path) === m.channelId && s.channelDividers[m.channelId] == null) {
+						s.channelDividers[m.channelId] = ch.lastReadId
+					}
+				} else if (existed && !wasDeleted && m.deletedAt) {
+					ch.unreadCount = Math.max(0, ch.unreadCount - 1)
+				}
+			}
+		}
 		if (!existed || m.alsoSend) {
 			const t = s.timelines[m.channelId]
 			if (t && (!m.threadId || m.alsoSend)) insertSorted(t, m.id)
@@ -266,8 +363,13 @@ function applyDraft(s: State, c: Change) {
 		}
 		return
 	}
+	if (c.type === 'thread_read') return applyThreadRead(s, c.read)
 	if (c.type === 'user') return applyUser(s, c.user)
 	upsertChannel(s, c.channel)
+	if (c.type === 'member') {
+		if (c.channel.markedUnread && c.channel.lastReadId !== null) s.channelDividers[c.channel.id] = c.channel.lastReadId
+		else if (c.channel.unreadCount === 0 && channelOf(s.path) !== c.channel.id) s.channelDividers[c.channel.id] = null
+	}
 }
 
 function applyUser(s: State, u: Profile) {
@@ -448,6 +550,22 @@ export function openThread(id: string, around?: string) {
 			} else {
 				s.threads[rootId] = { ids, before: page.before, after: page.after }
 			}
+			const tr =
+				page.read ??
+				(page.parent.thread
+					? {
+							channelId: page.parent.channelId,
+							threadId: rootId,
+							lastReadId: page.parent.thread.lastReadId,
+							unreadCount: page.parent.thread.unreadCount,
+							markedUnread: page.parent.thread.markedUnread,
+						}
+					: null)
+			if (tr) {
+				s.threadReads[rootId] = structuredClone(tr)
+				if ((tr.unreadCount > 0 || tr.markedUnread) && tr.lastReadId !== null) s.threadDividers[rootId] = tr.lastReadId
+				else if (!tr.markedUnread && s.threadDividers[rootId] === undefined) s.threadDividers[rootId] = null
+			}
 		})
 	})().finally(() => openingThread.get(id) === p && openingThread.delete(id))
 	openingThread.set(id, p)
@@ -535,7 +653,21 @@ export async function send(
 			// Sending from far back returns to the newest messages, where the new one shows.
 			if ((!threadId || alsoSend) && state.timelines[channelId]?.after) await loadLatest(channelId)
 			if (threadId && state.threads[threadId]?.after) await openThread(threadId)
-			setState((s) => applyDraft(s, { seq: 0, type: 'message', message: m }))
+			setState((s) => {
+				applyDraft(s, { seq: 0, type: 'message', message: m })
+				if (!threadId || alsoSend) {
+					const ch = s.channels[channelId]
+					if (ch?.joined) {
+						ch.lastReadId = m.id
+						ch.unreadCount = 0
+						ch.markedUnread = false
+					}
+					s.channelDividers[channelId] = null
+				}
+				if (threadId) {
+					s.threadDividers[threadId] = null
+				}
+			})
 			return m
 		} catch (e) {
 			if ((e as { code?: string }).code !== 'offline' || attempt >= 4) throw e
@@ -617,6 +749,65 @@ export async function showMessage(channelId: string, id: string, threadId?: stri
 export function openInChannel(channelId: string, id: string) {
 	if (matchMedia('(max-width: 48em)').matches && threadOf(state.path)) closeThread()
 	void showMessage(channelId, id)
+}
+
+// --- Read positions ---
+
+// First non-deleted, non-system message after dividerAfterId in a timeline; null when there is no divider.
+export function firstUnreadId(ids: string[], dividerAfterId: string | null | undefined) {
+	if (dividerAfterId === null || dividerAfterId === undefined) return null
+	for (const id of ids) {
+		if (id <= dividerAfterId) continue
+		const m = state.messages[id]
+		if (m && !m.kind && !m.deletedAt) return id
+	}
+	return null
+}
+
+// Marks a channel read (optionally keeping the in-session "New" divider visible), or marks it unread from a message.
+export async function markChannelRead(
+	channelId: string,
+	opts: { messageId?: string; unreadFrom?: string; keepDivider?: boolean } = {},
+) {
+	if (!state.me || !state.channels[channelId]?.joined) return
+	const body: Record<string, string> = {}
+	if (opts.messageId) body.messageId = opts.messageId
+	if (opts.unreadFrom) body.unreadFrom = opts.unreadFrom
+	const { channel } = await api<{ channel: Channel }>('PUT', `/api/channels/${channelId}/read`, body)
+	setState((s) => {
+		upsertChannel(s, channel)
+		if (opts.unreadFrom) s.channelDividers[channelId] = channel.lastReadId
+		else if (!opts.keepDivider) s.channelDividers[channelId] = null
+	})
+}
+
+// Marks a watched thread read (optionally keeping the in-session "New" divider), or marks it unread from a reply.
+export async function markThreadRead(
+	threadId: string,
+	opts: { messageId?: string; unreadFrom?: string; keepDivider?: boolean } = {},
+) {
+	if (!state.me) return
+	const body: Record<string, string> = {}
+	if (opts.messageId) body.messageId = opts.messageId
+	if (opts.unreadFrom) body.unreadFrom = opts.unreadFrom
+	const { channel, read } = await api<{ channel: Channel; read: ThreadRead }>(
+		'PUT',
+		`/api/messages/${threadId}/read`,
+		body,
+	)
+	setState((s) => {
+		upsertChannel(s, channel)
+		applyThreadRead(s, read)
+		if (opts.unreadFrom) s.threadDividers[read.threadId] = read.lastReadId
+		else if (!opts.keepDivider) s.threadDividers[read.threadId] = null
+	})
+}
+
+export function clearLocalDivider(channelId: string | null, threadId: string | null) {
+	setState((s) => {
+		if (threadId) s.threadDividers[threadId] = null
+		else if (channelId) s.channelDividers[channelId] = null
+	})
 }
 
 // --- Status ---

@@ -18,11 +18,11 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
 
 - **API routes:** `server/api/channels.ts`, `server/api/channels/[id].ts`,
   `server/api/channels/[id]/messages.ts`,
-  `server/api/channels/[id]/pins.ts`,
+  `server/api/channels/[id]/pins.ts`, `server/api/channels/[id]/read.ts`,
   `server/api/channels/[id]/members.ts`,
   `server/api/channels/[id]/members/me.ts`, `server/api/messages/[id].ts`,
   `server/api/messages/[id]/replies.ts`,
-  `server/api/messages/[id]/pin.ts`,
+  `server/api/messages/[id]/pin.ts`, `server/api/messages/[id]/read.ts`,
   `server/api/messages/[id]/reactions/[emoji].ts`, `server/api/search.ts`,
   and `server/api/me/status.ts`.
 - **Server domain and crawlable pages:** `server/chat.ts` (channel and

@@ -86,6 +86,12 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     public var joined: Bool
     /// Only members see a private channel; it is private from its creation.
     public var isPrivate: Bool
+    /// The viewer's read position: the newest read message id, or nil for guests and unjoined channels.
+    public var lastReadId: String?
+    public var unreadCount: Int
+    /// Unread replies in threads the viewer watches.
+    public var threadUnreadCount: Int
+    public var markedUnread: Bool
 
     /// "#name", or the bare name for a private channel, which shows a lock instead.
     public var title: String { isPrivate ? name : "#\(name)" }
@@ -93,9 +99,17 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, name, createdAt, memberCount, pinCount, joined
         case isPrivate = "private"
+        case lastReadId, unreadCount, threadUnreadCount, markedUnread
     }
 
-    public init(id: String, name: String, createdAt: String, memberCount: Int, pinCount: Int = 0, joined: Bool, isPrivate: Bool = false) {
+    public init(
+        id: String, name: String, createdAt: String, memberCount: Int, pinCount: Int = 0, joined: Bool, isPrivate: Bool = false,
+        lastReadId: String? = nil, unreadCount: Int = 0, threadUnreadCount: Int = 0, markedUnread: Bool = false
+    ) {
+        self.lastReadId = lastReadId
+        self.unreadCount = unreadCount
+        self.threadUnreadCount = threadUnreadCount
+        self.markedUnread = markedUnread
         self.id = id
         self.name = name
         self.createdAt = createdAt
@@ -115,6 +129,10 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
         joined = try c.decode(Bool.self, forKey: .joined)
         // An offline cache saved before private channels has no flag.
         isPrivate = try c.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? false
+        lastReadId = try c.decodeIfPresent(String.self, forKey: .lastReadId)
+        unreadCount = try c.decodeIfPresent(Int.self, forKey: .unreadCount) ?? 0
+        threadUnreadCount = try c.decodeIfPresent(Int.self, forKey: .threadUnreadCount) ?? 0
+        markedUnread = try c.decodeIfPresent(Bool.self, forKey: .markedUnread) ?? false
     }
 }
 
@@ -124,11 +142,49 @@ public struct ThreadSummary: Codable, Equatable, Sendable {
     public let lastReplyAt: String
     /// Unique authors of non-deleted replies, most recent replier first.
     public var participants: [User]
+    /// The viewer's unread replies; 0 when the viewer does not watch the thread.
+    public var unreadCount: Int
+    public var lastReadId: String?
+    public var markedUnread: Bool
 
-    public init(count: Int, lastReplyAt: String, participants: [User]) {
+    public init(count: Int, lastReplyAt: String, participants: [User], unreadCount: Int = 0, lastReadId: String? = nil, markedUnread: Bool = false) {
         self.count = count
         self.lastReplyAt = lastReplyAt
         self.participants = participants
+        self.unreadCount = unreadCount
+        self.lastReadId = lastReadId
+        self.markedUnread = markedUnread
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case count, lastReplyAt, participants, unreadCount, lastReadId, markedUnread
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        count = try c.decode(Int.self, forKey: .count)
+        lastReplyAt = try c.decode(String.self, forKey: .lastReplyAt)
+        participants = try c.decode([User].self, forKey: .participants)
+        unreadCount = try c.decodeIfPresent(Int.self, forKey: .unreadCount) ?? 0
+        lastReadId = try c.decodeIfPresent(String.self, forKey: .lastReadId)
+        markedUnread = try c.decodeIfPresent(Bool.self, forKey: .markedUnread) ?? false
+    }
+}
+
+/// The viewer's read position in one thread.
+public struct ThreadRead: Codable, Equatable, Sendable {
+    public let channelId: String
+    public let threadId: String
+    public var lastReadId: String?
+    public var unreadCount: Int
+    public var markedUnread: Bool
+
+    public init(channelId: String, threadId: String, lastReadId: String?, unreadCount: Int, markedUnread: Bool) {
+        self.channelId = channelId
+        self.threadId = threadId
+        self.lastReadId = lastReadId
+        self.unreadCount = unreadCount
+        self.markedUnread = markedUnread
     }
 }
 
@@ -322,6 +378,7 @@ public enum ChangePayload: Equatable, Sendable {
     case member(channel: Channel, userId: String)
     case message(Message)
     case user(User)
+    case threadRead(ThreadRead)
     /// A change type this build does not know; newer servers may send one, and clients skip it.
     case unknown(String)
 }
@@ -331,7 +388,7 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
     public let payload: ChangePayload
 
     private enum CodingKeys: String, CodingKey {
-        case seq, type, channel, userId, message, user
+        case seq, type, channel, userId, message, user, read
     }
 
     public init(seq: Int, payload: ChangePayload) {
@@ -354,6 +411,8 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
             self.payload = .message(try container.decode(Message.self, forKey: .message))
         case "user":
             self.payload = .user(try container.decode(User.self, forKey: .user))
+        case "thread_read":
+            self.payload = .threadRead(try container.decode(ThreadRead.self, forKey: .read))
         default:
             self.payload = .unknown(type)
         }
@@ -376,6 +435,9 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
         case .user(let user):
             try container.encode("user", forKey: .type)
             try container.encode(user, forKey: .user)
+        case .threadRead(let read):
+            try container.encode("thread_read", forKey: .type)
+            try container.encode(read, forKey: .read)
         case .unknown(let type):
             try container.encode(type, forKey: .type)
         }
@@ -420,6 +482,23 @@ public struct ThreadResponse: Codable, Equatable, Sendable {
     public let messages: [Message]
     public let before: String?
     public var after: String? = nil
+    /// The viewer's read position in this thread.
+    public var read: ThreadRead? = nil
+}
+
+/// Sets a read position: read up to messageId (default: the newest), or unread from unreadFrom onward.
+public struct ReadPositionRequest: Codable, Equatable, Sendable {
+    public var messageId: String?
+    public var unreadFrom: String?
+}
+
+public struct ChannelReadResponse: Codable, Equatable, Sendable {
+    public let channel: Channel
+}
+
+public struct ThreadReadResponse: Codable, Equatable, Sendable {
+    public let channel: Channel
+    public let read: ThreadRead
 }
 
 /// One search hit: the message and its excerpt, where odd entries are the matched words.

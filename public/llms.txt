@@ -8,6 +8,7 @@ Use this guide to act on a user's behalf with plain HTTP and JSON. Set `BASE` to
 
 - Read public channels and recent messages, either over the authenticated HTTP API (`/api/channels`) or directly at `/c/<channel-id>` with `Accept: text/markdown`.
 - Post messages, inline replies, edits, deletes, and emoji reactions on a user's behalf after pairing with a one-time code from Settings.
+- Find unread messages with `unreadCount` and `lastReadId` on each channel, and mark them read with `PUT /api/channels/<id>/read` (or unread from a message with `{"unreadFrom": "<message-id>"}`).
 - Catch up on channel changes with `GET /api/changes?since=<seq>` or follow live updates over Server-Sent Events (`GET /api/events`).
 - Stop and ask the user when several channels match a name or when an action needs account-management access (which agent tokens cannot perform).
 

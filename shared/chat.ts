@@ -57,6 +57,10 @@ export type ThreadSummary = {
 	lastReplyAt: string
 	// Unique authors of non-deleted replies, most recent replier first.
 	participants: User[]
+	// Per-viewer unread state for watched threads (0 / null / false when unwatched or guest).
+	unreadCount: number
+	lastReadId: string | null
+	markedUnread: boolean
 }
 
 // Root message preview attached to thread replies (shown on broadcast replies in the channel).
@@ -75,6 +79,11 @@ export type Channel = {
 	joined: boolean
 	// Only members see a private channel; it is private from its creation, and members add others.
 	private: boolean
+	// Per-viewer read position (null / 0 / false for guests and unjoined channels).
+	lastReadId: string | null
+	unreadCount: number
+	threadUnreadCount: number
+	markedUnread: boolean
 }
 
 export type Message = {
@@ -117,9 +126,18 @@ export type Session = {
 	push: 'web' | 'apns' | null
 }
 
+export type ThreadRead = {
+	channelId: string
+	threadId: string
+	lastReadId: string | null
+	unreadCount: number
+	markedUnread: boolean
+}
+
 export type Change = { seq: number } & (
 	| { type: 'channel'; channel: Channel }
 	| { type: 'member'; channel: Channel; userId: string }
 	| { type: 'message'; message: Message }
 	| { type: 'user'; user: Profile }
+	| { type: 'thread_read'; read: ThreadRead }
 )

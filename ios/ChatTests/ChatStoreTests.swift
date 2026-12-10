@@ -109,6 +109,15 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
             after: nil
         )
     }
+    func markChannelRead(baseURL: URL, token: String, channelId: String, messageId: String?, unreadFrom: String?) async throws -> ChannelReadResponse {
+        ChannelReadResponse(channel: Channel(id: channelId, name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true, lastReadId: messageId))
+    }
+    func markThreadRead(baseURL: URL, token: String, messageId: String, upToMessageId: String?, unreadFrom: String?) async throws -> ThreadReadResponse {
+        ThreadReadResponse(
+            channel: Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true),
+            read: ThreadRead(channelId: "c1", threadId: messageId, lastReadId: upToMessageId, unreadCount: 0, markedUnread: false)
+        )
+    }
     func search(baseURL: URL, token: String, query: String, offset: Int) async throws -> SearchResponse {
         SearchResponse(results: [], total: 0, next: nil)
     }

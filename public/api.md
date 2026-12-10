@@ -135,11 +135,17 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
   "memberCount": 3,
   "joined": true,
   "private": false,
-  "pinCount": 0
+  "pinCount": 0,
+  "lastReadId": "m1j1x80300",
+  "unreadCount": 2,
+  "threadUnreadCount": 1,
+  "markedUnread": false
 }
 ```
 
 When `private` is `true`, only channel members can see or read the channel; private channels are chosen at creation time and cannot be converted between open and private afterward. `pinCount` is the number of currently pinned messages in the channel.
+
+`lastReadId` is the viewer's read position: the ID of the newest message they have read, or `null` when the viewer is not a member. `unreadCount` counts newer top-level and broadcast messages, skipping system messages, deleted messages, and the viewer's own messages. `threadUnreadCount` counts unread replies in threads the viewer watches (threads whose root they wrote, where they replied, where a reply `@mentioned` them, or that they marked unread). `markedUnread` is `true` after `Mark as unread` until the viewer marks the channel read or posts in it; clients should not mark such a channel read automatically. Posting a top-level or broadcast message moves the author's read position past it.
 
 ### Attachment
 
@@ -197,7 +203,7 @@ When `private` is `true`, only channel members can see or read the channel; priv
 }
 ```
 
-`kind` is `null` for regular messages, or `"created"`, `"joined"`, `"left"`, `"renamed"`, `"added"`, `"pinned"`, or `"unpinned"` for system messages recorded when `author` creates, joins, leaves, or renames the channel, adds another user, or pins or unpins a message. For system messages, `text` is empty except for `"renamed"`, where it holds the new channel name, and `"added"`, where it holds the added user's display name (or username) at that moment. Members can react to system messages, while replying, editing, deleting, or pinning one returns `409 system_message`. System messages do not trigger push notifications. `files` is an array of `Attachment` objects (always empty on deleted messages). `mentions` lists the real users mentioned as `@username` in the message text (`{ id, username }[]`, always empty on deleted messages). `pinned` is a `Pin` object when the message is pinned, or `null` when unpinned or deleted. `threadId` is `null` for top-level messages or the root message's ID for thread replies (strictly one level deep); `alsoSend` is `true` when a thread reply was also broadcast to the channel timeline; `threadParent` carries the root message's ID, author, and excerpt on thread replies (summarizing file-only parents as `📎 <name>`); and `thread` is `{ count, lastReplyAt, participants }` on root messages that have at least one non-deleted reply (`participants` are unique authors, most recent replier first).
+`kind` is `null` for regular messages, or `"created"`, `"joined"`, `"left"`, `"renamed"`, `"added"`, `"pinned"`, or `"unpinned"` for system messages recorded when `author` creates, joins, leaves, or renames the channel, adds another user, or pins or unpins a message. For system messages, `text` is empty except for `"renamed"`, where it holds the new channel name, and `"added"`, where it holds the added user's display name (or username) at that moment. Members can react to system messages, while replying, editing, deleting, or pinning one returns `409 system_message`. System messages do not trigger push notifications. `files` is an array of `Attachment` objects (always empty on deleted messages). `mentions` lists the real users mentioned as `@username` in the message text (`{ id, username }[]`, always empty on deleted messages). `pinned` is a `Pin` object when the message is pinned, or `null` when unpinned or deleted. `threadId` is `null` for top-level messages or the root message's ID for thread replies (strictly one level deep); `alsoSend` is `true` when a thread reply was also broadcast to the channel timeline; `threadParent` carries the root message's ID, author, and excerpt on thread replies (summarizing file-only parents as `📎 <name>`); and `thread` is `{ count, lastReplyAt, participants }` on root messages that have at least one non-deleted reply (`participants` are unique authors, most recent replier first). For a signed-in viewer, `thread` also carries `unreadCount` (0 unless the viewer watches the thread), `lastReadId`, and `markedUnread`, with the same meaning as on `Channel`.
 
 ### Session
 
@@ -1042,11 +1048,39 @@ Sample response (`200 OK`):
     { "id": "m1j1x80302", "threadId": "m1j1x80300", "alsoSend": false, "..." : "..." }
   ],
   "before": null,
-  "after": null
+  "after": null,
+  "read": { "channelId": "c1j1x80301", "threadId": "m1j1x80300", "lastReadId": "m1j1x80302", "unreadCount": 0, "markedUnread": false }
 }
 ```
 
+`read` is the viewer's `ThreadRead` position in this thread (`lastReadId` is `null` when the viewer does not watch it).
+
 Errors: `401 unauthenticated`, `404 message_not_found`, `422 invalid`.
+
+---
+
+### `PUT /api/channels/:id/read`
+
+Set the viewer's read position in a joined channel.
+
+- **Auth:** User.
+- **Body (both optional; send at most one):**
+  - `messageId` (string): mark read up to and including this message. Without either field, marks the whole channel read and clears `markedUnread`.
+  - `unreadFrom` (string): mark this message and everything after it unread, and set `markedUnread`. It must be a non-system, non-deleted message in the channel.
+
+Returns `{ "channel": Channel }` and records a `member` change for the viewer's other devices.
+
+Errors: `401 unauthenticated`, `403 not_member`, `404 channel_not_found`, `422 invalid` (both fields sent, or a message outside the channel).
+
+---
+
+### `PUT /api/messages/:id/read`
+
+Set the viewer's read position in the thread that `:id` belongs to (the root or any reply). Takes the same body as `PUT /api/channels/:id/read`; `unreadFrom` must be a non-deleted reply in the thread. Marking a reply unread also makes the viewer watch the thread.
+
+Returns `{ "channel": Channel, "read": ThreadRead }` and records a `thread_read` change for the viewer's other devices.
+
+Errors: `401 unauthenticated`, `403 not_member`, `404 message_not_found`, `422 invalid`.
 
 ---
 
@@ -1303,7 +1337,7 @@ Catch up on changes visible to the authenticated user after a sequence number.
   - `since` (integer >= 0, optional, default `0`): sequence number from an earlier response or `GET /api/version`.
 - **Sort order and pagination:** Changes are returned in ascending `seq` order, up to **500 changes per page**. If `more` is `true`, call again with `since=<seq>` using the returned `seq`. When `more` is `false`, you are caught up.
 - **Cursor durability:** Save `seq` locally only *after* processing the returned changes so a crash never skips events.
-- **Access control:** `user` events (emitted when a user sets or clears a status or profile photo, with shape `{ "seq": <n>, "type": "user", "user": User }`) are visible to all signed-in users; `channel` events are visible to viewers who may see the channel (all signed-in users for open channels, members only for private channels); `member` events are delivered only to the affected user; `message` events are delivered only to members of the message's channel. Clients should skip change types they do not recognize.
+- **Access control:** `user` events (emitted when a user sets or clears a status or profile photo, with shape `{ "seq": <n>, "type": "user", "user": User }`) are visible to all signed-in users; `channel` events are visible to viewers who may see the channel (all signed-in users for open channels, members only for private channels); `member` events (also sent when the viewer's read position or unread counts change) are delivered only to the affected user; `thread_read` events (shape `{ "seq": <n>, "type": "thread_read", "read": ThreadRead }`) are delivered only to the reader; `message` events are delivered only to members of the message's channel. Clients should skip change types they do not recognize.
 
 Sample response (`200 OK`):
 

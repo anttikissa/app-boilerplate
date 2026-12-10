@@ -86,6 +86,22 @@ obvious.
   notifications for regular thread replies notify thread participants
   and `@mentioned` users, while broadcast replies notify channel members
   and `@mentioned` users.
+- Read positions and `Mark as unread`
+  (`db/migrations/0013_read_positions.sql`, `PUT /api/channels/:id/read`,
+  `PUT /api/messages/:id/read`): each member stores one read position
+  per channel (`members.last_read_id`) and per watched thread
+  (`thread_reads`), compared by message ID order. Like Slack, only
+  watched threads count as unread (the root author, repliers,
+  `@mentioned` users, and anyone who marked a reply unread), so busy
+  channels do not flood readers with thread noise. `Mark as unread` is
+  the feature Antti relies on most, so it sets a sticky `marked_unread`
+  flag that blocks automatic read marking until an explicit `Mark as
+  read`, `Escape` on web, or a post there. Clients pin the red `New`
+  line at the read position on entering a channel or thread and keep it
+  after reading to the bottom, so the reader still sees where new
+  messages began. Counts are computed per request in SQL (no stored
+  counters to drift); the change log carries `member` and
+  `thread_read` changes only to the reader.
 - Authors can edit or delete their own messages, and members can rename
   joined channels. Edited messages show an `(edited)` label; deleted
   messages stay in place as a `Message deleted` tombstone with cleared

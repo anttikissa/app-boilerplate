@@ -204,10 +204,11 @@ public struct ChannelListView: View {
 
     @ViewBuilder
     private func joinedChannelLabel(_ channel: Channel) -> some View {
-        let unread = store.unreadNewCountByChannel[channel.id] ?? 0
+        let unread = channel.unreadCount
+        let threadUnread = channel.threadUnreadCount
         HStack {
             channelTitle(channel)
-                .font(unread > 0 ? .body.weight(.semibold) : .body)
+                .font(unread > 0 || threadUnread > 0 || channel.markedUnread ? .body.weight(.semibold) : .body)
                 .foregroundStyle(Theme.primaryText)
 
             Spacer()
@@ -220,6 +221,16 @@ public struct ChannelListView: View {
                     .padding(.vertical, 2)
                     .background(Theme.accent)
                     .clipShape(Capsule())
+                    .accessibilityLabel("\(unread) unread")
+            } else if threadUnread > 0 {
+                Text("\(threadUnread)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Theme.accent.opacity(0.14))
+                    .clipShape(Capsule())
+                    .accessibilityLabel("\(threadUnread) unread thread \(threadUnread == 1 ? "reply" : "replies")")
             } else {
                 Text("\(channel.memberCount)")
                     .font(.caption)

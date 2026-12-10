@@ -160,7 +160,14 @@ describe('membership boundary', () => {
 		}
 		await hidden()
 		const seen = (await call('GET', '/api/changes?since=0', bob.token)).body.changes as Change[]
-		const about = (x: Change) => (x.type === 'message' ? x.message.channelId : x.type === 'user' ? null : x.channel.id)
+		const about = (x: Change) =>
+			x.type === 'message'
+				? x.message.channelId
+				: x.type === 'thread_read'
+					? x.read.channelId
+					: x.type === 'user'
+						? null
+						: x.channel.id
 		expect(seen.some((x) => about(x) === c.id)).toBe(false)
 
 		expect((await call('POST', `/api/channels/${c.id}/members`, bob.token, { username: bob.username })).status).toBe(
@@ -1213,5 +1220,118 @@ describe('profiles', () => {
 		expect(cleared.body.user.title).toBeNull()
 		expect(cleared.body.user.timezone).toBeNull()
 		expect(cleared.body.user.fields).toEqual([])
+	})
+})
+
+describe('read positions', () => {
+	test('tracks channel unreads, mark as unread, watched thread unreads, and user-scoped live sync', async () => {
+		const alice = await account()
+		const bob = await account()
+		const carol = await account()
+		const ch: Channel = (await call('POST', '/api/channels', alice.token, { name: `rd-${tid('x').slice(-6)}` })).body
+		const m1: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, alice.token, { text: 'First', nonce: 'rd1' })
+		).body
+
+		// Joining an existing channel starts caught up (0 unreads).
+		const joinedBob = await call('PUT', `/api/channels/${ch.id}/members/me`, bob.token)
+		expect(joinedBob.body.unreadCount).toBe(0)
+		expect(joinedBob.body.lastReadId).toBe(m1.id)
+		await call('PUT', `/api/channels/${ch.id}/members/me`, carol.token)
+
+		// New channel messages from Alice increment Bob's unread count but keep Alice at 0.
+		const m2: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, alice.token, { text: 'Second', nonce: 'rd2' })
+		).body
+		const m3: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, alice.token, { text: 'Third', nonce: 'rd3' })
+		).body
+		const aliceCh: Channel = (await call('GET', `/api/channels/${ch.id}`, alice.token)).body
+		const bobCh: Channel = (await call('GET', `/api/channels/${ch.id}`, bob.token)).body
+		expect(aliceCh.unreadCount).toBe(0)
+		expect(bobCh.unreadCount).toBe(2)
+		expect(bobCh.lastReadId).toBe(m1.id)
+		expect(bobCh.markedUnread).toBe(false)
+
+		// Marking read up to m2 leaves m3 unread; marking read with no body clears all unreads.
+		const partial = await call('PUT', `/api/channels/${ch.id}/read`, bob.token, { messageId: m2.id })
+		expect(partial.status).toBe(200)
+		expect(partial.body.channel.unreadCount).toBe(1)
+		expect(partial.body.channel.lastReadId).toBe(m2.id)
+
+		const allRead = await call('PUT', `/api/channels/${ch.id}/read`, bob.token, {})
+		expect(allRead.body.channel.unreadCount).toBe(0)
+		expect(allRead.body.channel.lastReadId).toBe(m3.id)
+
+		// Mark as unread from m2 sets lastReadId to m1 and markedUnread = true (even on own messages).
+		const seqBefore = (await call('GET', '/api/version')).body.seq
+		const unread = await call('PUT', `/api/channels/${ch.id}/read`, alice.token, { unreadFrom: m2.id })
+		expect(unread.status).toBe(200)
+		expect(unread.body.channel.lastReadId >= m1.id && unread.body.channel.lastReadId < m2.id).toBe(true)
+		expect(unread.body.channel.unreadCount).toBe(2)
+		expect(unread.body.channel.markedUnread).toBe(true)
+
+		// Read-position changes reach only the user who changed them, never other members.
+		const aliceFeed = (await call('GET', `/api/changes?since=${seqBefore}`, alice.token)).body.changes as Change[]
+		const bobFeed = (await call('GET', `/api/changes?since=${seqBefore}`, bob.token)).body.changes as Change[]
+		expect(aliceFeed.some((c) => c.type === 'member' && c.channel.id === ch.id && c.channel.markedUnread)).toBe(true)
+		expect(bobFeed.some((c) => c.type === 'member' && c.userId === alice.id)).toBe(false)
+
+		// Watched threads: Bob replies to Alice's m1 -> Alice (root author) sees 1 thread unread; Carol (unwatched) sees 0.
+		const r1: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+				text: 'Reply one',
+				threadId: m1.id,
+				nonce: 'rd-r1',
+			})
+		).body
+		const aliceRoot: Message = (await call('GET', `/api/messages/${m1.id}`, alice.token)).body
+		const carolRoot: Message = (await call('GET', `/api/messages/${m1.id}`, carol.token)).body
+		expect(aliceRoot.thread?.unreadCount).toBe(1)
+		expect(aliceRoot.thread?.lastReadId).toBe('')
+		expect(carolRoot.thread?.unreadCount).toBe(0)
+		expect(carolRoot.thread?.lastReadId).toBeNull()
+		expect((await call('GET', `/api/channels/${ch.id}`, alice.token)).body.threadUnreadCount).toBe(1)
+		expect((await call('GET', `/api/channels/${ch.id}`, carol.token)).body.threadUnreadCount).toBe(0)
+
+		// Mentioning Carol in a reply starts watching the thread for Carol right before that reply.
+		const r2: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+				text: `Looping in @${carol.username}`,
+				threadId: m1.id,
+				nonce: 'rd-r2',
+			})
+		).body
+		const carolReplies = await call('GET', `/api/messages/${m1.id}/replies`, carol.token)
+		expect(carolReplies.body.read.unreadCount).toBe(1)
+		expect(carolReplies.body.read.lastReadId).toBe(r1.id)
+		expect((await call('GET', `/api/channels/${ch.id}`, alice.token)).body.threadUnreadCount).toBe(2)
+
+		// Marking the thread read clears Alice's thread unreads and emits thread_read only to Alice.
+		const seqThread = (await call('GET', '/api/version')).body.seq
+		const readThread = await call('PUT', `/api/messages/${m1.id}/read`, alice.token, {})
+		expect(readThread.status).toBe(200)
+		expect(readThread.body.read.unreadCount).toBe(0)
+		expect(readThread.body.read.lastReadId).toBe(r2.id)
+		expect(readThread.body.channel.threadUnreadCount).toBe(0)
+		const aliceTFeed = (await call('GET', `/api/changes?since=${seqThread}`, alice.token)).body.changes as Change[]
+		const bobTFeed = (await call('GET', `/api/changes?since=${seqThread}`, bob.token)).body.changes as Change[]
+		expect(aliceTFeed.some((c) => c.type === 'thread_read' && c.read.threadId === m1.id)).toBe(true)
+		expect(bobTFeed.some((c) => c.type === 'thread_read')).toBe(false)
+
+		// Marking a thread reply unread from r1 sets markedUnread = true and unreadCount = 2.
+		const unreadThread = await call('PUT', `/api/messages/${m1.id}/read`, alice.token, { unreadFrom: r1.id })
+		expect(unreadThread.status).toBe(200)
+		expect(unreadThread.body.read.unreadCount).toBe(2)
+		expect(unreadThread.body.read.lastReadId).toBe('')
+		expect(unreadThread.body.read.markedUnread).toBe(true)
+		expect(unreadThread.body.channel.threadUnreadCount).toBe(2)
+
+		// Guests see zero unreads and cannot call PUT /read.
+		expect((await call('GET', `/api/channels/${ch.id}`)).body.unreadCount).toBe(0)
+		expect((await call('PUT', `/api/channels/${ch.id}/read`, undefined, {})).status).toBe(401)
+		expect(
+			(await call('PUT', `/api/channels/${ch.id}/read`, alice.token, { messageId: m2.id, unreadFrom: m2.id })).status,
+		).toBe(422)
 	})
 })

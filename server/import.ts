@@ -322,7 +322,7 @@ export function importHistory(dir: string) {
 		}
 		const channel = db.query('INSERT INTO channels (id, name, private, created_at) VALUES (?, ?, ?, ?)')
 		const names = new Map(users.map((u) => [u.username, u.name]))
-		const member = db.query('INSERT INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)')
+		const member = db.query('INSERT INTO members (channel_id, user_id, joined_at, last_read_id) VALUES (?, ?, ?, ?)')
 		const message = db.query(
 			`INSERT INTO messages (id, channel_id, user_id, kind, text, files, thread_id, also_send, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -330,7 +330,13 @@ export function importHistory(dir: string) {
 		const reaction = db.query('INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)')
 		for (const c of channels) {
 			channel.run(c.id, c.name, c.private ? 1 : 0, c.createdAt)
-			for (const [u, at] of c.members) member.run(c.id, userIds.get(u)!, at)
+			const latestId =
+				c.messages
+					.filter((m) => m.kind === 'message' && !m.deleted && !m.threadId)
+					.map((m) => m.id)
+					.sort()
+					.at(-1) ?? ''
+			for (const [u, at] of c.members) member.run(c.id, userIds.get(u)!, at, latestId)
 			for (const m of c.messages) {
 				const deletedAt = m.deleted ? m.ms + 30_000 + Math.floor(Math.random() * 600_000) : null
 				const pinnedAt = !m.deleted && m.pinnedBy ? m.ms + 30_000 + Math.floor(Math.random() * 180_000) : null

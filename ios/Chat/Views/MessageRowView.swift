@@ -12,6 +12,8 @@ public struct MessageRowView: View {
     var inThread: Bool = false
     var channelName: String? = nil
     var currentUserId: String? = nil
+    /// Draws the red "New" line above this message, the first unread one.
+    var showsUnreadDivider: Bool = false
     /// The server origin that serves /files/<file>.
     var fileBase: URL? = nil
     var onOpenImage: (Attachment) -> Void = { _ in }
@@ -21,12 +23,16 @@ public struct MessageRowView: View {
     var onOpenBroadcast: ((String, String) -> Void)? = nil
     var onOpenInChannel: (() -> Void)? = nil
     var onTogglePin: (() -> Void)? = nil
+    var onMarkUnread: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     let onToggleReaction: (String) -> Void
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if showsUnreadDivider {
+                UnreadDivider()
+            }
             if let pin = message.pinned, !message.isDeleted {
                 HStack(spacing: 4) {
                     Image(systemName: "pin.fill")
@@ -244,6 +250,13 @@ public struct MessageRowView: View {
                             Label("Open in channel", systemImage: "arrow.uturn.left")
                         }
                     }
+                    if let onMarkUnread {
+                        Button {
+                            onMarkUnread()
+                        } label: {
+                            Label("Mark as unread", systemImage: "envelope.badge")
+                        }
+                    }
                     if let onTogglePin {
                         Button {
                             onTogglePin()
@@ -419,6 +432,16 @@ private struct ThreadReplyStrip: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.accent)
                     .fixedSize(horizontal: true, vertical: false)
+                if summary.unreadCount > 0 {
+                    Text("\(summary.unreadCount) new")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(Theme.unread)
+                        .clipShape(Capsule())
+                        .fixedSize()
+                }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
                     .font(.caption2.weight(.semibold))
@@ -436,6 +459,44 @@ private struct ThreadReplyStrip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(replyLabel). Open thread.")
+        .accessibilityLabel("\(replyLabel)\(summary.unreadCount > 0 ? ", \(summary.unreadCount) new" : ""). Open thread.")
+    }
+}
+
+/// The red line with "New" that marks where unread messages start.
+struct UnreadDivider: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Rectangle()
+                .fill(Theme.unread)
+                .frame(height: 1)
+            Text("New")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(Theme.unread)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("New messages start here")
+    }
+}
+
+/// The strip above a timeline or thread that counts unread messages and marks them read.
+struct UnreadBar: View {
+    let text: String
+    let onMarkRead: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(text)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.unread)
+            Spacer()
+            Button("Mark as read", action: onMarkRead)
+                .font(.footnote.weight(.semibold))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Theme.unread.opacity(0.08))
     }
 }

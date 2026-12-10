@@ -21,18 +21,22 @@ import { tooltip } from './tooltip'
 import {
 	buildVersion,
 	channelOf,
+	clearLocalDivider,
 	clearStatus,
 	closeThread,
 	addMember,
 	createChannel,
 	deleteMessage,
 	editMessage,
+	firstUnreadId,
 	getPins,
 	join,
 	leave,
 	loadLatest,
 	loadNewer,
 	loadOlder,
+	markChannelRead,
+	markThreadRead,
 	navigate,
 	openInChannel,
 	openThreadRoute,
@@ -224,18 +228,35 @@ export function appView() {
 	const channelLink = (id: string, showCount: boolean) => {
 		const a = h('a', { href: `/c/${id}` })
 		bind(
-			() =>
-				[
-					state.channels[id]?.name ?? '',
-					!!state.channels[id]?.private,
-					showCount ? (state.channels[id]?.memberCount ?? 0) : null,
+			() => {
+				const ch = state.channels[id]
+				return [
+					ch?.name ?? '',
+					!!ch?.private,
+					showCount ? (ch?.memberCount ?? 0) : null,
+					!showCount && ch?.joined ? ch.unreadCount : 0,
+					!showCount && ch?.joined ? ch.threadUnreadCount : 0,
 					channelId() === id,
-				] as const,
-			([name, isPrivate, count, current]) => {
+				] as const
+			},
+			([name, isPrivate, count, unread, threadUnread, current]) => {
 				const prefix = h('span', { class: 'ch-prefix' }, isPrivate ? lockIcon() : '#')
 				const parts: Node[] = [prefix, h('span', { class: 'ch-name' }, name)]
-				if (count !== null) parts.push(h('span', { class: 'channel-count' }, String(count)))
+				if (count !== null) {
+					parts.push(h('span', { class: 'channel-count' }, String(count)))
+				} else if (unread > 0) {
+					parts.push(h('span', { class: 'unread-badge', title: copy.unreadMessages(unread) }, String(unread)))
+				} else if (threadUnread > 0) {
+					parts.push(
+						h(
+							'span',
+							{ class: 'unread-badge thread-unread-badge', title: copy.unreadReplies(threadUnread) },
+							String(threadUnread),
+						),
+					)
+				}
 				a.replaceChildren(...parts)
+				a.classList.toggle('has-unread', unread > 0)
 				if (current) a.setAttribute('aria-current', 'page')
 				else a.removeAttribute('aria-current')
 			},
@@ -829,10 +850,67 @@ function channelView(id: string) {
 			),
 	)
 
+	const unreadBarText = h('span', { class: 'unread-bar-text' })
+	const unreadBarBtn = h(
+		'button',
+		{
+			type: 'button',
+			class: 'quiet unread-bar-btn',
+			onclick: () => markChannelRead(id).catch((e) => toast(e.message)),
+		},
+		copy.markAsRead,
+	)
+	const unreadBar = h('div', { class: 'unread-bar', hidden: true }, unreadBarText, unreadBarBtn)
+
 	// Stay at the bottom while the reader is there; otherwise keep the message they look at in place,
 	// even when messages above it are edited, deleted, or gain reactions.
 	let atBottom = true
 	let anchor: { el: Element; next: Element | null; top: number } | null = null
+	let autoReadTimer: ReturnType<typeof setTimeout> | null = null
+	const cancelAutoRead = () => {
+		if (!autoReadTimer) return
+		clearTimeout(autoReadTimer)
+		autoReadTimer = null
+	}
+	const scheduleAutoRead = () => {
+		cancelAutoRead()
+		if (!state.me || document.hidden || channelOf(state.path) !== id) return
+		const ch = state.channels[id]
+		if (!ch?.joined || ch.unreadCount <= 0 || ch.markedUnread) return
+		if (state.timelines[id]?.after) return
+		const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60
+		if (!nearBottom) return
+		autoReadTimer = setTimeout(() => {
+			autoReadTimer = null
+			if (document.hidden || channelOf(state.path) !== id) return
+			const latest = state.channels[id]
+			if (!latest?.joined || latest.unreadCount <= 0 || latest.markedUnread) return
+			void markChannelRead(id, { keepDivider: true })
+		}, 700)
+	}
+	const onVis = () => {
+		if (!document.hidden) scheduleAutoRead()
+		else cancelAutoRead()
+	}
+	document.addEventListener('visibilitychange', onVis)
+	onCleanup(() => {
+		cancelAutoRead()
+		document.removeEventListener('visibilitychange', onVis)
+	})
+	bind(
+		() => {
+			const ch = state.channels[id]
+			if (!state.me || !ch?.joined || (ch.unreadCount <= 0 && !ch.markedUnread)) return null
+			return [ch.unreadCount, ch.markedUnread, channelOf(state.path) === id] as const
+		},
+		(v) => {
+			unreadBar.hidden = !v
+			if (!v) return cancelAutoRead()
+			unreadBarText.textContent = v[0] > 0 ? copy.unreadMessages(v[0]) : copy.markedAsUnread
+			if (v[2] && !v[1]) requestAnimationFrame(scheduleAutoRead)
+		},
+	)
+
 	scroller.addEventListener('scroll', () => {
 		atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40
 		const first = [...items.children].find(
@@ -841,6 +919,7 @@ function channelView(id: string) {
 		anchor = first
 			? { el: first, next: first.nextElementSibling, top: (first as HTMLElement).offsetTop - scroller.scrollTop }
 			: null
+		scheduleAutoRead()
 		if (scroller.scrollTop < 200 && state.timelines[id]?.before) loadOlder(id)
 		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 200 && state.timelines[id]?.after)
 			loadNewer(id)
@@ -852,6 +931,7 @@ function channelView(id: string) {
 			const target = anchor.el.isConnected ? anchor.el : anchor.next?.isConnected ? anchor.next : null
 			if (target) scroller.scrollTop = (target as HTMLElement).offsetTop - anchor.top
 		}
+		scheduleAutoRead()
 	}).observe(items, {
 		childList: true,
 		subtree: true,
@@ -946,12 +1026,14 @@ function channelView(id: string) {
 			'section',
 			{ class: 'channel' },
 			h('header', {}, h('a', { href: '/', class: 'back' }, copy.back), title, pinsButton, headerActions),
+			unreadBar,
 			scroller,
 			joinBar,
 			composer,
 		),
 		stick: () => {
 			if (atBottom && !state.timelines[id]?.after) scroller.scrollTop = scroller.scrollHeight
+			scheduleAutoRead()
 		},
 	}
 }
@@ -987,6 +1069,51 @@ const lockIcon = () => {
 	return svg
 }
 const replyIcon = () => menuIcon(['M6.5 4.25 2.75 8 6.5 11.75', 'M3.25 8H9.5A3.75 3.75 0 0 1 13.25 11.75'])
+const unreadIcon = () =>
+	menuIcon([
+		'M2.75 4.25h10.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1Z',
+		'M2.5 5.25 8 9l5.5-3.75',
+	])
+
+function markUnreadFor(m: Message, inThread: boolean) {
+	const p =
+		inThread && m.threadId
+			? markThreadRead(m.threadId, { unreadFrom: m.id })
+			: markChannelRead(m.channelId, { unreadFrom: m.id })
+	p.catch((x) => toast(x.message))
+}
+
+// Escape outside dialogs and inputs marks the active thread (if unread) or channel read and clears the "New" divider.
+document.addEventListener('keydown', (e) => {
+	if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+	if (!state.me || document.querySelector('dialog[open]')) return
+	const active = document.activeElement as HTMLElement | null
+	if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) return
+	const tid = threadOf(state.path)
+	if (tid) {
+		const tr = state.threadReads[tid]
+		if (tr && (tr.unreadCount > 0 || tr.markedUnread)) {
+			e.preventDefault()
+			void markThreadRead(tid)
+			return
+		}
+		if (state.threadDividers[tid] != null) {
+			e.preventDefault()
+			clearLocalDivider(null, tid)
+			return
+		}
+	}
+	const cid = channelOf(state.path)
+	if (!cid) return
+	const ch = state.channels[cid]
+	if (ch?.joined && (ch.unreadCount > 0 || ch.markedUnread)) {
+		e.preventDefault()
+		void markChannelRead(cid)
+	} else if (state.channelDividers[cid] != null) {
+		e.preventDefault()
+		clearLocalDivider(cid, null)
+	}
+})
 const pinIcon = () =>
 	menuIcon([
 		'M9.5 2.75 13.25 6.5',
@@ -1411,6 +1538,28 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 		openMessageMenu(m, el, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined, { inThread })
 	})
 
+	el.addEventListener('click', (e) => {
+		if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+		if ((e.target as Element)?.closest('a, button, input, textarea')) return
+		const m = currentActionable()
+		if (!m || m.kind || m.deletedAt || !state.me || !state.channels[m.channelId]?.joined) return
+		e.preventDefault()
+		markUnreadFor(m, inThread)
+	})
+
+	const unreadDivider = h(
+		'div',
+		{ class: 'unread-divider', role: 'separator', hidden: true },
+		h('span', {}, copy.newDivider),
+	)
+	bind(
+		() => isUnreadDividerTarget(id, opts.listIds, inThread),
+		(show) => {
+			unreadDivider.hidden = !show
+			el.classList.toggle('has-unread-divider', show)
+		},
+	)
+
 	const hoverBar = hoverBarView(id, {
 		inThread,
 		onReact: (m, emoji) => {
@@ -1418,6 +1567,7 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 			toggleReaction(snapshot(deep(m)), emoji).catch((x) => toast(x.message))
 		},
 		onReply: (m) => openThreadRoute(m.channelId, m.threadId ?? m.id),
+		onMarkUnread: (m) => markUnreadFor(snapshot(deep(m)), inThread),
 		onMore: (m, btn) => {
 			const r = btn.getBoundingClientRect()
 			openMessageMenu(snapshot(deep(m)), el, { x: r.left, y: r.bottom + 4 }, { inThread })
@@ -1486,6 +1636,7 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 	const threadStrip = inThread ? null : threadStripView(id)
 
 	append(el, [
+		unreadDivider,
 		hoverBar,
 		pinSlot,
 		broadcastBanner,
@@ -1668,9 +1819,22 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 // Whether a message continues its author's group: the same person posted the message above it within 5
 // minutes on the same day. System messages, broadcast replies, pinned messages, and messages after a
 // channel thread strip always start a group.
+function isUnreadDividerTarget(id: string, listIds?: () => string[], inThread = false) {
+	const m = state.messages[id]
+	if (!m || !state.me || m.kind || m.deletedAt) return false
+	if (inThread) {
+		if (!m.threadId) return false
+		const ids = listIds ? listIds() : (state.threads[m.threadId]?.ids ?? [])
+		return firstUnreadId(ids, state.threadDividers[m.threadId]) === id
+	}
+	const ids = listIds ? listIds() : (state.timelines[m.channelId]?.ids ?? [])
+	return firstUnreadId(ids, state.channelDividers[m.channelId]) === id
+}
+
 function continues(id: string, listIds?: () => string[], inThread = false) {
 	const m = state.messages[id]
 	if (!m || m.kind || m.pinned || (m.threadId && m.alsoSend)) return false
+	if (isUnreadDividerTarget(id, listIds, inThread)) return false
 	const ids = listIds ? listIds() : (state.timelines[m.channelId]?.ids ?? [])
 	const idx = ids.indexOf(id)
 	if (idx <= 0) return false
@@ -1836,6 +2000,22 @@ function openMessageMenu(
 					h('span', {}, copy.openInChannel),
 				)
 			: null
+	const unreadButton =
+		!m.kind && !m.deletedAt && state.me && state.channels[m.channelId]?.joined
+			? h(
+					'button',
+					{
+						type: 'button',
+						class: 'menu-item',
+						onclick: () => {
+							d.close()
+							markUnreadFor(m, !!opts.inThread)
+						},
+					},
+					unreadIcon(),
+					h('span', {}, copy.markAsUnread),
+				)
+			: null
 	const pinButton =
 		!m.kind && state.me && state.channels[m.channelId]?.joined
 			? h(
@@ -1887,10 +2067,11 @@ function openMessageMenu(
 		'dialog',
 		{ class: 'message-menu', tabindex: -1, 'aria-label': `${nameOf(m.author)} message actions` },
 		h('div', { class: 'menu-reactions', role: 'group', 'aria-label': copy.react }, reactionButtons),
-		(replyButton || openChannelButton || pinButton || editButton || deleteButton) &&
+		(replyButton || openChannelButton || unreadButton || pinButton || editButton || deleteButton) &&
 			h('div', { class: 'menu-divider', role: 'separator' }),
 		replyButton,
 		openChannelButton,
+		unreadButton,
 		pinButton,
 		editButton,
 		deleteButton,

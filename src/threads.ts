@@ -10,6 +10,7 @@ import {
 	closeThread,
 	loadNewerThread,
 	loadOlderThread,
+	markThreadRead,
 	openThread,
 	openThreadRoute,
 	showMessage,
@@ -47,6 +48,14 @@ const threadReplyIcon = () =>
 		['M3 4.25A1.25 1.25 0 0 1 4.25 3h7.5A1.25 1.25 0 0 1 13 4.25v5.5A1.25 1.25 0 0 1 11.75 10H6.5L3 13V4.25Z'],
 		15,
 	)
+const unreadMarkIcon = () =>
+	svgIcon(
+		[
+			'M2.75 4.25h10.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1Z',
+			'M2.5 5.25 8 9l5.5-3.75',
+		],
+		15,
+	)
 const moreIcon = () => {
 	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
 	svg.setAttribute('viewBox', '0 0 16 16')
@@ -81,6 +90,7 @@ function relativeTime(iso: string, nowMs: number) {
 export function threadStripView(messageId: string) {
 	const avBox = h('span', { class: 'strip-avatars' })
 	const countEl = h('span', { class: 'strip-count' })
+	const unreadEl = h('span', { class: 'strip-unread', hidden: true })
 	const lastEl = h('span', { class: 'strip-last' })
 	const chevEl = chevronRightIcon()
 	chevEl.classList.add('strip-chev')
@@ -97,6 +107,7 @@ export function threadStripView(messageId: string) {
 		},
 		avBox,
 		countEl,
+		unreadEl,
 		lastEl,
 		chevEl,
 	)
@@ -143,8 +154,10 @@ export function threadStripView(messageId: string) {
 			const m = state.messages[messageId]
 			const th = m?.thread
 			if (!m || !th || th.count <= 0) return null
+			const tr = state.threadReads[messageId]
 			return {
 				count: th.count,
+				unreadCount: tr ? tr.unreadCount : th.unreadCount,
 				lastReplyAt: th.lastReplyAt,
 				now: state.now,
 				active: threadOf(state.path) === messageId,
@@ -162,7 +175,10 @@ export function threadStripView(messageId: string) {
 			latestParticipants = th ? [...th.participants] : []
 			btn.hidden = false
 			btn.classList.toggle('is-open', v.active)
+			btn.classList.toggle('has-unread', v.unreadCount > 0)
 			countEl.textContent = copy.replies(v.count)
+			unreadEl.hidden = v.unreadCount <= 0
+			if (v.unreadCount > 0) unreadEl.textContent = copy.unreadNew(v.unreadCount)
 			lastEl.textContent = copy.lastReply(relativeTime(v.lastReplyAt, v.now))
 			paintAvatars()
 		},
@@ -214,6 +230,7 @@ export function hoverBarView(
 		inThread: boolean
 		onReact: (m: Message, emoji: string) => void
 		onReply: (m: Message) => void
+		onMarkUnread: (m: Message) => void
 		onMore: (m: Message, btn: HTMLElement) => void
 	},
 ) {
@@ -252,6 +269,23 @@ export function hoverBarView(
 				threadReplyIcon(),
 				h('span', {}, copy.reply),
 			)
+	const unreadBtn = state.me
+		? h(
+				'button',
+				{
+					type: 'button',
+					class: 'hover-btn hover-unread',
+					title: copy.markAsUnread,
+					'aria-label': copy.markAsUnread,
+					onclick: (e: MouseEvent) => {
+						e.stopPropagation()
+						const m = state.messages[messageId]
+						if (m) opts.onMarkUnread(m)
+					},
+				},
+				unreadMarkIcon(),
+			)
+		: null
 	const moreBtn = h(
 		'button',
 		{
@@ -272,6 +306,7 @@ export function hoverBarView(
 		replyBtn && h('span', { class: 'hover-sep', 'aria-hidden': 'true' }),
 		replyBtn,
 		h('span', { class: 'hover-sep', 'aria-hidden': 'true' }),
+		unreadBtn,
 		moreBtn,
 	])
 
@@ -380,9 +415,23 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 		},
 		arrowDownIcon(),
 	)
+	const unreadBarText = h('span', { class: 'unread-bar-text' })
+	const unreadBarBtn = h(
+		'button',
+		{
+			type: 'button',
+			class: 'quiet unread-bar-btn',
+			onclick: () => {
+				const tid = activeThreadId()
+				if (tid) void markThreadRead(tid)
+			},
+		},
+		copy.markAsRead,
+	)
+	const unreadBar = h('div', { class: 'unread-bar', hidden: true }, unreadBarText, unreadBarBtn)
 	inner.append(parentSlot, dividerSlot, olderSlot, repliesEl)
 	scroller.append(inner)
-	pane.append(head, scroller, composerSlot, jumpLatest)
+	pane.append(head, unreadBar, scroller, composerSlot, jumpLatest)
 
 	const activeThreadId = () => threadOf(state.path)
 	const activeChannelId = () => channelOf(state.path)
@@ -390,6 +439,54 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 	let atBottom = false
 	let anchor: { el: Element; next: Element | null; top: number } | null = null
 	let scrollToBottomAfterSend = false
+	let autoReadTimer: ReturnType<typeof setTimeout> | null = null
+	const cancelAutoRead = () => {
+		if (!autoReadTimer) return
+		clearTimeout(autoReadTimer)
+		autoReadTimer = null
+	}
+	const scheduleAutoRead = () => {
+		cancelAutoRead()
+		const tid = activeThreadId()
+		if (!tid || !state.me || document.hidden) return
+		const tr = state.threadReads[tid]
+		if (!tr || tr.unreadCount <= 0 || tr.markedUnread) return
+		if (state.threads[tid]?.after) return
+		const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60
+		if (!nearBottom) return
+		autoReadTimer = setTimeout(() => {
+			autoReadTimer = null
+			if (activeThreadId() !== tid || document.hidden) return
+			const latest = state.threadReads[tid]
+			if (!latest || latest.unreadCount <= 0 || latest.markedUnread) return
+			void markThreadRead(tid, { keepDivider: true })
+		}, 700)
+	}
+	const onVis = () => {
+		if (!document.hidden) scheduleAutoRead()
+		else cancelAutoRead()
+	}
+	document.addEventListener('visibilitychange', onVis)
+	onCleanup(() => {
+		cancelAutoRead()
+		document.removeEventListener('visibilitychange', onVis)
+	})
+
+	bind(
+		() => {
+			const tid = activeThreadId()
+			if (!tid || !state.me) return null
+			const tr = state.threadReads[tid]
+			if (!tr || (tr.unreadCount <= 0 && !tr.markedUnread)) return null
+			return [tr.unreadCount, tr.markedUnread] as const
+		},
+		(v) => {
+			unreadBar.hidden = !v
+			if (!v) return cancelAutoRead()
+			unreadBarText.textContent = v[0] > 0 ? copy.unreadReplies(v[0]) : copy.markedAsUnread
+			if (!v[1]) requestAnimationFrame(scheduleAutoRead)
+		},
+	)
 
 	const updateJumpButton = () => {
 		const tid = activeThreadId()
@@ -418,6 +515,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 			? { el: first, next: first.nextElementSibling, top: (first as HTMLElement).offsetTop - scroller.scrollTop }
 			: null
 		updateJumpButton()
+		scheduleAutoRead()
 		if (scroller.scrollTop < 160 && state.threads[tid]?.before) loadOlderThread(tid)
 		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160 && state.threads[tid]?.after)
 			loadNewerThread(tid)
@@ -439,6 +537,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 			if (target) scroller.scrollTop = (target as HTMLElement).offsetTop - anchor.top
 		}
 		updateJumpButton()
+		scheduleAutoRead()
 	}).observe(repliesEl, {
 		childList: true,
 		subtree: true,
