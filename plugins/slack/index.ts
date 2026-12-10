@@ -121,8 +121,15 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 				await Bun.sleep(Number(res.headers.get('retry-after') ?? 5) * 1000)
 				continue
 			}
-			const body = (await res.json()) as T & { ok: boolean; error?: string }
-			if (!body.ok) throw new Error(`${method}: ${body.error ?? res.status}`)
+			const raw = await res.text()
+			let body: (T & { ok?: boolean; error?: string }) | null = null
+			try {
+				body = JSON.parse(raw)
+			} catch {}
+			if (!body || typeof body !== 'object' || !body.ok) {
+				const reason = body?.error ?? res.headers.get('x-slack-failure') ?? `HTTP ${res.status} (${raw.length}B)`
+				throw new Error(`${method}: ${reason}`)
+			}
 			return body
 		}
 	}
