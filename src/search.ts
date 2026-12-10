@@ -83,8 +83,13 @@ function hitView(r: SearchResult) {
 	paintAvatar(face, m.author)
 	const channel = state.channels[m.channelId]
 	const open = () => {
-		navigate(`/c/${m.channelId}`)
-		showMessage(m.channelId, m.id)
+		if (m.threadId) {
+			navigate(`/c/${m.channelId}/t/${m.threadId}`)
+			showMessage(m.channelId, m.id, m.threadId)
+		} else {
+			navigate(`/c/${m.channelId}`)
+			showMessage(m.channelId, m.id)
+		}
 	}
 	return h(
 		'button',
@@ -98,6 +103,7 @@ function hitView(r: SearchResult) {
 				{ class: 'search-hit-meta' },
 				h('span', { class: 'nick' }, nameOf(m.author)),
 				channel && h('span', { class: 'search-hit-channel' }, `#${channel.name}`),
+				m.threadId && h('span', { class: 'search-hit-channel' }, copy.inThread),
 				h('time', { datetime: m.createdAt }, when(m.createdAt)),
 			),
 			h('p', { class: 'search-hit-text' }, ...r.excerpt.map((part, i) => (i % 2 ? h('mark', {}, part) : part))),

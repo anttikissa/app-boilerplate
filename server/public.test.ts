@@ -100,6 +100,18 @@ describe('public crawlability and content negotiation', () => {
 		expect(chMdRes.headers.get('vary')).toBe('Accept')
 		expect(await chMdRes.text()).toContain(`# #${ch.name}`)
 
+		// Public thread pages render parent + replies in HTML and Markdown; missing or wrong channel returns 404.
+		const root = chat.history(ch.id, '', 10).messages.find((m) => !m.kind)!
+		chat.post(ch.id, alice.id, 'Thread follow-up note', [], root.id, tid('n', 4))
+		const thHtmlRes = await get(`/c/${ch.id}/t/${root.id}`, { accept: 'text/html' })
+		expect(thHtmlRes.status).toBe(200)
+		const thHtml = await thHtmlRes.text()
+		expect(thHtml).toContain('Thread follow-up note')
+		const thMdRes = await get(`/c/${ch.id}/t/${root.id}`, { accept: 'text/markdown' })
+		expect(thMdRes.status).toBe(200)
+		expect(await thMdRes.text()).toContain('Thread follow-up note')
+		expect((await get(`/c/${thin.id}/t/${root.id}`, { accept: 'text/markdown' })).status).toBe(404)
+
 		const missingChannel = await get('/c/c000000000', { accept: 'text/markdown' })
 		expect(missingChannel.status).toBe(404)
 		expect(missingChannel.headers.get('content-type')).toContain('text/markdown')

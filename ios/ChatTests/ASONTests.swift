@@ -35,7 +35,9 @@ final class ASONTests: XCTestCase {
             author: User(id: "u1j1x80301", username: "bob"),
             text: "It's live! 👍\nSecond line",
             createdAt: "2026-12-07T12:07:00Z",
-            replyTo: ReplyPreview(
+            threadId: "m1j1x80300",
+            alsoSend: true,
+            threadParent: ThreadParent(
                 id: "m1j1x80300",
                 author: User(id: "u1j1x80300", username: "alice"),
                 excerpt: "Build 418 passed..."
@@ -93,7 +95,7 @@ final class ASONTests: XCTestCase {
         : ping\n\
         \n\
         id: 8\n\
-        data: {"seq":8,"type":"message","message":{"id":"m1","channelId":"c1","author":{"id":"u1","username":"alice"},"text":"hi","createdAt":"2026-12-07T12:00:00Z","replyTo":null,"reactions":[]}}\n\
+        data: {"seq":8,"type":"message","message":{"id":"m1","channelId":"c1","author":{"id":"u1","username":"alice"},"text":"hi","createdAt":"2026-12-07T12:00:00Z","threadId":null,"alsoSend":false,"threadParent":null,"thread":null,"reactions":[]}}\n\
         \n
         """
         var parser = SSEParser()

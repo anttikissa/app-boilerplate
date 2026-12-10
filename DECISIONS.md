@@ -58,10 +58,34 @@ obvious.
   private channels and their files hidden from public pages, sitemaps,
   and non-members; private apps built from the boilerplate must flip
   `crawlable` to `false` and restrict `server/public.ts`.
-- Replies stay in the channel timeline. Show the original author's
-  nick and a short excerpt snapshotted when the reply was posted (so
-  later edits or deletes do not alter the quoted context) that opens
-  the original message. No separate thread screen.
+- Slack-compatible threads (`db/migrations/0012_threads.sql`,
+  `GET /api/messages/:id/replies`, `src/threads.ts`, `ThreadView.swift`)
+  replace inline quote-replies (reversing the earlier no-threads choice,
+  migrating existing inline replies under their root message). Threads
+  are strictly one level deep (`threadId` always points to the root
+  message, even when replying to a reply). Regular thread replies stay
+  out of `GET /api/channels/:id/messages` and appear only in the thread;
+  replies posted with `alsoSend: true` broadcast to both the channel
+  timeline (with a `replied to a thread:` link back to the root) and the
+  thread (with an `Also sent to #<channel>` label). Root messages carry
+  a computed `thread` summary (`count`, `lastReplyAt`, and unique
+  `participants` ordered most recent replier first) rendered on a
+  full-width reply strip whose avatar row adapts dynamically to the
+  strip width. Posting or deleting a thread reply records both the reply
+  change and a change for the root message so reply strips update live.
+  Deleting a root message with active replies keeps the thread readable
+  and open to follow-up replies; replying to a deleted message with no
+  active replies returns `409 deleted`. Inside a thread, the root message
+  and broadcast replies link back to their position in the channel
+  timeline (`Open in channel`). On web, the open thread lives in `/c/:channelId/t/:threadId`
+  (with crawlable HTML/Markdown pages for open channels) inside a
+  resizable right-hand split pane on desktop (min 300 px, max 60% of the
+  pane) and a full-screen thread view on mobile; on iOS, threads push
+  onto the navigation stack. Search hits and pins inside a thread jump
+  directly into that thread and highlight the target reply. Push
+  notifications for regular thread replies notify thread participants
+  and `@mentioned` users, while broadcast replies notify channel members
+  and `@mentioned` users.
 - Authors can edit or delete their own messages, and members can rename
   joined channels. Edited messages show an `(edited)` label; deleted
   messages stay in place as a `Message deleted` tombstone with cleared
@@ -134,9 +158,12 @@ obvious.
 - Show a count for each emoji reaction inside rounded pills (matching
   Slack and iOS). Selecting the same pill again removes the user's own
   reaction.
-- Keep message history uncluttered: add-reaction and reply actions live
-  in a right-click context menu on desktop and a long-press menu on
-  mobile, never as inline buttons under every message.
+- Keep message history uncluttered: on desktop web, hovering or focusing
+  a non-deleted message reveals a compact floating action bar at its top
+  right with three quick emoji reactions (`👍`, `👀`, `❤️`), `Reply in
+  thread`, and `More actions` (plus right-click context menu anywhere on
+  the message); on mobile web and iOS, actions live in the long-press
+  menu, never as permanent inline buttons under every message.
 - The web app, native iOS app and documented API support the same
   chat actions. STYLE.md defines one distinctive look for both apps;
   use native navigation and text sizing on iOS.

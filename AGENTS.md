@@ -21,6 +21,7 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   `server/api/channels/[id]/pins.ts`,
   `server/api/channels/[id]/members.ts`,
   `server/api/channels/[id]/members/me.ts`, `server/api/messages/[id].ts`,
+  `server/api/messages/[id]/replies.ts`,
   `server/api/messages/[id]/pin.ts`,
   `server/api/messages/[id]/reactions/[emoji].ts`, `server/api/search.ts`,
   and `server/api/me/status.ts`.
@@ -36,9 +37,9 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   `shared/fixtures/conversation.json`, and the chat field rules in
   `shared/rules.ts` (channel name, message, emoji, status, and nonce).
 - **Web client:** `src/views.ts` (everything except sign-in and the app
-  shell), `src/mentions.ts`, `src/search.ts`, plus the chat parts of
+  shell), `src/threads.ts`, `src/mentions.ts`, `src/search.ts`, plus the chat parts of
   `src/state.ts`, `src/copy.ts`, and `src/style.css`.
-- **iOS client:** `ios/Chat/Views/` (channel list, timeline, composer,
+- **iOS client:** `ios/Chat/Views/` (channel list, timeline, thread view, composer,
   message row, image viewer, status sheet, edit-message sheet, and new-channel sheet), the chat parts of
   `ios/Chat/Core/` (`Models.swift`, `APIClient.swift`, `ChatStore.swift`,
   `OfflineCache.swift`, and `Validation.swift`), and the chat tests in

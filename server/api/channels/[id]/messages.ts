@@ -26,11 +26,13 @@ const NewMessage = body({
 			.default([]),
 	),
 	nonce: pub(rule(nonceProblem)),
-	replyTo: pub(v.string('replyTo must be a message id.').optional()),
+	threadId: pub(v.string('threadId must be a message id.').optional()),
+	alsoSend: pub(v.boolean('alsoSend must be a boolean.').default(false)),
 })
 
 export const POST = route('user', NewMessage, (c) => {
-	const { text, files, nonce, replyTo } = c.body
+	const { text, files, nonce, threadId, alsoSend } = c.body
+	if (alsoSend && !threadId) fail(422, 'invalid', 'alsoSend requires threadId.', { field: 'alsoSend' })
 	// A message needs text or a file.
 	const problem = messageProblem(text)
 	if (problem && (!files.length || text.trim())) fail(422, 'invalid', problem, { field: 'text' })
@@ -40,8 +42,9 @@ export const POST = route('user', NewMessage, (c) => {
 		c.auth.user.id,
 		text.trim() ? text : '',
 		attached,
-		replyTo ?? null,
+		threadId ?? null,
 		nonce,
+		alsoSend,
 	)
 	if (created) push.notify(m).catch((e) => log(`push ${m.id} failed: ${e.message}`))
 	return ok(m, created ? 201 : 200)

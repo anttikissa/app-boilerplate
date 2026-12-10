@@ -1,0 +1,606 @@
+// Slack-compatible thread UI for the web client: dynamic-width participant reply strips, broadcast banners,
+// desktop hover action bar, and the resizable right-hand (full-screen on mobile) thread pane.
+import { type Message, type User, nameOf } from '../shared/chat'
+import { avatar, paintAvatar } from './avatar'
+import { copy } from './copy'
+import { getOwner, onCleanup } from 'solid-js'
+import { append, bind, h, list, scope } from './dom'
+import {
+	channelOf,
+	closeThread,
+	loadNewerThread,
+	loadOlderThread,
+	openThread,
+	openThreadRoute,
+	showMessage,
+	state,
+	threadOf,
+} from './state'
+
+const quickEmojis = ['👍', '🔥', '👀']
+
+function svgIcon(paths: string[], size = 16) {
+	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+	svg.setAttribute('viewBox', '0 0 16 16')
+	svg.setAttribute('width', String(size))
+	svg.setAttribute('height', String(size))
+	svg.setAttribute('fill', 'none')
+	svg.setAttribute('stroke', 'currentColor')
+	svg.setAttribute('stroke-width', '1.6')
+	svg.setAttribute('stroke-linecap', 'round')
+	svg.setAttribute('stroke-linejoin', 'round')
+	svg.setAttribute('aria-hidden', 'true')
+	for (const d of paths) {
+		const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+		path.setAttribute('d', d)
+		svg.append(path)
+	}
+	return svg
+}
+
+const chevronRightIcon = () => svgIcon(['M6 4.25 9.75 8 6 11.75'], 14)
+const chevronLeftIcon = () => svgIcon(['M10 3.75 5.75 8 10 12.25'], 18)
+const arrowDownIcon = () => svgIcon(['M8 3.25v9.5', 'M4.25 9 8 12.75 11.75 9'], 16)
+const broadcastIcon = () => svgIcon(['M6.25 4.25 3 7.5l3.25 3.25', 'M3.5 7.5H9.5a3.5 3.5 0 0 1 3.5 3.5v1'], 13)
+const threadReplyIcon = () =>
+	svgIcon(
+		['M3 4.25A1.25 1.25 0 0 1 4.25 3h7.5A1.25 1.25 0 0 1 13 4.25v5.5A1.25 1.25 0 0 1 11.75 10H6.5L3 13V4.25Z'],
+		15,
+	)
+const moreIcon = () => {
+	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+	svg.setAttribute('viewBox', '0 0 16 16')
+	svg.setAttribute('width', '15')
+	svg.setAttribute('height', '15')
+	svg.setAttribute('fill', 'currentColor')
+	svg.setAttribute('aria-hidden', 'true')
+	for (const cx of [3.5, 8, 12.5]) {
+		const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+		c.setAttribute('cx', String(cx))
+		c.setAttribute('cy', '8')
+		c.setAttribute('r', '1.25')
+		svg.append(c)
+	}
+	return svg
+}
+
+function relativeTime(iso: string, nowMs: number) {
+	const diff = Math.max(0, Math.floor((nowMs - Date.parse(iso)) / 1000))
+	if (diff < 60) return 'just now'
+	const mins = Math.floor(diff / 60)
+	if (mins < 60) return `${mins}m ago`
+	const hrs = Math.floor(mins / 60)
+	if (hrs < 24) return `${hrs}h ago`
+	const days = Math.floor(hrs / 24)
+	if (days < 7) return `${days}d ago`
+	return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(iso))
+}
+
+// Single-line reply strip below a root message in the channel timeline: fills available width with unique
+// participant avatars (newest first) and only collapses overflow into +N when space runs out.
+export function threadStripView(messageId: string) {
+	const avBox = h('span', { class: 'strip-avatars' })
+	const countEl = h('span', { class: 'strip-count' })
+	const lastEl = h('span', { class: 'strip-last' })
+	const chevEl = chevronRightIcon()
+	chevEl.classList.add('strip-chev')
+	const btn = h(
+		'button',
+		{
+			type: 'button',
+			class: 'thread-strip',
+			hidden: true,
+			onclick: () => {
+				const m = state.messages[messageId]
+				if (m) openThreadRoute(m.channelId, m.id)
+			},
+		},
+		avBox,
+		countEl,
+		lastEl,
+		chevEl,
+	)
+
+	let latestParticipants: User[] = []
+
+	const paintAvatars = () => {
+		if (!latestParticipants.length) {
+			avBox.replaceChildren()
+			return
+		}
+		const narrow = matchMedia('(max-width: 48em)').matches
+		const totalW = btn.clientWidth
+		const countW = countEl.offsetWidth || 66
+		const reserve = countW + (narrow ? 40 : 140)
+		const avail = totalW > 0 ? Math.max(0, totalW - reserve) : 140
+		const slot = 26
+		const maxSlots = Math.max(1, Math.floor((avail + 4) / slot))
+		const overflow = latestParticipants.length > maxSlots
+		const showCount = overflow ? Math.max(1, maxSlots - 1) : latestParticipants.length
+		const nodes: Node[] = []
+		for (let i = 0; i < showCount; i++) {
+			const u = latestParticipants[i]
+			const a = avatar('strip-av')
+			paintAvatar(a, u)
+			a.title = nameOf(u)
+			nodes.push(a)
+		}
+		if (overflow) {
+			const rest = latestParticipants.length - showCount
+			nodes.push(h('span', { class: 'strip-more', title: `${rest} more` }, `+${rest}`))
+		}
+		avBox.replaceChildren(...nodes)
+	}
+
+	const ro = new ResizeObserver(() => {
+		if (!btn.hidden) paintAvatars()
+	})
+	ro.observe(btn)
+	onCleanup(() => ro.disconnect())
+
+	bind(
+		() => {
+			const m = state.messages[messageId]
+			const th = m?.thread
+			if (!m || !th || th.count <= 0) return null
+			return {
+				count: th.count,
+				lastReplyAt: th.lastReplyAt,
+				now: state.now,
+				active: threadOf(state.path) === messageId,
+				participantsKey: th.participants.map((u) => `${u.id}:${u.photo ?? ''}:${nameOf(u)}`).join('|'),
+			}
+		},
+		(v) => {
+			if (!v) {
+				btn.hidden = true
+				latestParticipants = []
+				avBox.replaceChildren()
+				return
+			}
+			const th = state.messages[messageId]?.thread
+			latestParticipants = th ? [...th.participants] : []
+			btn.hidden = false
+			btn.classList.toggle('is-open', v.active)
+			countEl.textContent = copy.replies(v.count)
+			lastEl.textContent = copy.lastReply(relativeTime(v.lastReplyAt, v.now))
+			paintAvatars()
+		},
+	)
+
+	return btn
+}
+
+// Single-line "replied to a thread: <excerpt>" banner above broadcast replies in the channel timeline.
+export function broadcastBannerView(messageId: string) {
+	const textEl = h('span', { class: 'broadcast-excerpt' })
+	const btn = h(
+		'button',
+		{
+			type: 'button',
+			class: 'broadcast-banner',
+			hidden: true,
+			onclick: () => {
+				const m = state.messages[messageId]
+				if (!m?.threadId) return
+				openThreadRoute(m.channelId, m.threadId)
+				showMessage(m.channelId, m.id, m.threadId)
+			},
+		},
+		broadcastIcon(),
+		h('span', { class: 'broadcast-prefix' }, copy.repliedToThread),
+		textEl,
+	)
+
+	bind(
+		() => {
+			const m = state.messages[messageId]
+			if (!m || !m.threadId || !m.alsoSend || !m.threadParent) return null
+			return m.threadParent.excerpt || copy.messageDeleted
+		},
+		(excerpt) => {
+			btn.hidden = excerpt === null
+			if (excerpt !== null) textEl.textContent = excerpt
+		},
+	)
+
+	return btn
+}
+
+// Compact desktop hover action pill on messages: quick reactions, 1-click Reply in thread, and More menu.
+export function hoverBarView(
+	messageId: string,
+	opts: {
+		inThread: boolean
+		onReact: (m: Message, emoji: string) => void
+		onReply: (m: Message) => void
+		onMore: (m: Message, btn: HTMLElement) => void
+	},
+) {
+	const bar = h('div', { class: 'hover-bar', role: 'toolbar', 'aria-label': copy.moreActions, hidden: true })
+	const reactButtons = quickEmojis.map((emoji) =>
+		h(
+			'button',
+			{
+				type: 'button',
+				class: 'hover-btn',
+				title: emoji,
+				'aria-label': `${copy.react} ${emoji}`,
+				onclick: (e: MouseEvent) => {
+					e.stopPropagation()
+					const m = state.messages[messageId]
+					if (m) opts.onReact(m, emoji)
+				},
+			},
+			emoji,
+		),
+	)
+	const replyBtn = opts.inThread
+		? null
+		: h(
+				'button',
+				{
+					type: 'button',
+					class: 'hover-btn hover-reply',
+					title: copy.replyInThread,
+					onclick: (e: MouseEvent) => {
+						e.stopPropagation()
+						const m = state.messages[messageId]
+						if (m) opts.onReply(m)
+					},
+				},
+				threadReplyIcon(),
+				h('span', {}, copy.reply),
+			)
+	const moreBtn = h(
+		'button',
+		{
+			type: 'button',
+			class: 'hover-btn',
+			title: copy.moreActions,
+			'aria-label': copy.moreActions,
+			onclick: (e: MouseEvent) => {
+				e.stopPropagation()
+				const m = state.messages[messageId]
+				if (m) opts.onMore(m, e.currentTarget as HTMLElement)
+			},
+		},
+		moreIcon(),
+	)
+	append(bar, [
+		...reactButtons,
+		replyBtn && h('span', { class: 'hover-sep', 'aria-hidden': 'true' }),
+		replyBtn,
+		h('span', { class: 'hover-sep', 'aria-hidden': 'true' }),
+		moreBtn,
+	])
+
+	bind(
+		() => {
+			const m = state.messages[messageId]
+			if (!m || m.deletedAt || m.kind || state.editing === messageId) return false
+			if (state.me && !state.channels[m.channelId]?.joined) return false
+			return true
+		},
+		(show) => (bar.hidden = !show),
+	)
+
+	return bar
+}
+
+export type ThreadPaneDeps = {
+	renderMessage: (id: string, opts: { inThread: boolean; listIds: () => string[] }) => HTMLElement
+	renderComposer: (channelId: string, threadId: string, onSent: () => void) => HTMLElement
+	channelTitle: (name: string, isPrivate: boolean) => (string | Node)[]
+	onGuestJoin: (channelName: string) => void
+	onGuestLogIn: () => void
+	onJoin: (channelId: string) => void
+}
+
+// Resizable desktop right-hand split pane (and full-screen view on narrow screens) for the open thread.
+export function threadPaneView(deps: ThreadPaneDeps) {
+	const owner = getOwner()
+	const savedWidth = Number(localStorage.getItem('threadWidth'))
+	let paneWidth = Number.isFinite(savedWidth) && savedWidth >= 300 && savedWidth <= 760 ? savedWidth : 400
+
+	const resizer = h('div', {
+		class: 'thread-resizer',
+		role: 'separator',
+		'aria-orientation': 'vertical',
+		'aria-label': 'Resize thread panel',
+		hidden: true,
+	})
+	const pane = h('aside', { class: 'thread-pane', 'aria-label': copy.thread, hidden: true })
+	pane.style.setProperty('--thread-w', `${paneWidth}px`)
+
+	let dragging = false
+	resizer.addEventListener('pointerdown', (e) => {
+		if (matchMedia('(max-width: 48em)').matches) return
+		dragging = true
+		resizer.classList.add('dragging')
+		resizer.setPointerCapture(e.pointerId)
+		document.body.style.cursor = 'col-resize'
+		document.body.style.userSelect = 'none'
+	})
+	resizer.addEventListener('pointermove', (e) => {
+		if (!dragging) return
+		const parentRect = pane.parentElement?.getBoundingClientRect()
+		if (!parentRect) return
+		const maxW = Math.min(760, Math.max(320, parentRect.width - 300))
+		paneWidth = Math.round(Math.max(300, Math.min(maxW, parentRect.right - e.clientX)))
+		pane.style.setProperty('--thread-w', `${paneWidth}px`)
+	})
+	const stopDrag = () => {
+		if (!dragging) return
+		dragging = false
+		resizer.classList.remove('dragging')
+		document.body.style.cursor = ''
+		document.body.style.userSelect = ''
+		localStorage.setItem('threadWidth', String(paneWidth))
+	}
+	resizer.addEventListener('pointerup', stopDrag)
+	resizer.addEventListener('pointercancel', stopDrag)
+
+	const backBtn = h('button', { type: 'button', class: 'quiet thread-back', onclick: closeThread }, chevronLeftIcon())
+	const channelLabel = h('span', { class: 'thread-channel' })
+	const closeBtn = h(
+		'button',
+		{
+			type: 'button',
+			class: 'quiet thread-close',
+			'aria-label': copy.closeThread,
+			title: copy.closeThread,
+			onclick: closeThread,
+		},
+		'×',
+	)
+	const head = h(
+		'header',
+		{ class: 'thread-head' },
+		backBtn,
+		h('div', { class: 'thread-title-wrap' }, h('h2', {}, copy.thread), channelLabel),
+		closeBtn,
+	)
+
+	const scroller = h('div', { class: 'thread-timeline' })
+	const inner = h('div', { class: 'thread-timeline-inner' })
+	const parentSlot = h('div', { class: 'thread-parent-slot' })
+	const dividerSlot = h('div', { class: 'thread-divider-slot' })
+	const olderSlot = h('div', { class: 'thread-older-slot' })
+	const repliesEl = h('div', { class: 'thread-replies', role: 'log', 'aria-live': 'polite' })
+	const composerSlot = h('div', { class: 'thread-composer-wrap' })
+	const jumpLatest = h(
+		'button',
+		{
+			type: 'button',
+			class: 'thread-jump-latest',
+			'aria-label': copy.jumpToLatest,
+			title: copy.jumpToLatest,
+			hidden: true,
+		},
+		arrowDownIcon(),
+	)
+	inner.append(parentSlot, dividerSlot, olderSlot, repliesEl)
+	scroller.append(inner, composerSlot)
+	pane.append(head, scroller, jumpLatest)
+
+	const activeThreadId = () => threadOf(state.path)
+	const activeChannelId = () => channelOf(state.path)
+
+	let atBottom = false
+	let anchor: { el: Element; next: Element | null; top: number } | null = null
+	let scrollToBottomAfterSend = false
+
+	const updateJumpButton = () => {
+		const tid = activeThreadId()
+		if (!tid) return (jumpLatest.hidden = true)
+		const dist = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+		const hasAfter = !!state.threads[tid]?.after
+		jumpLatest.hidden = !hasAfter && dist < 140
+	}
+
+	jumpLatest.addEventListener('click', async () => {
+		const tid = activeThreadId()
+		if (!tid) return
+		if (state.threads[tid]?.after) await openThread(tid)
+		atBottom = true
+		scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })
+	})
+
+	scroller.addEventListener('scroll', () => {
+		const tid = activeThreadId()
+		if (!tid) return
+		atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40
+		const first = [...repliesEl.children].find(
+			(el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,
+		)
+		anchor = first
+			? { el: first, next: first.nextElementSibling, top: (first as HTMLElement).offsetTop - scroller.scrollTop }
+			: null
+		updateJumpButton()
+		if (scroller.scrollTop < 160 && state.threads[tid]?.before) loadOlderThread(tid)
+		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160 && state.threads[tid]?.after)
+			loadNewerThread(tid)
+	})
+
+	new MutationObserver(() => {
+		const tid = activeThreadId()
+		if (!tid) return
+		if (scrollToBottomAfterSend) {
+			scrollToBottomAfterSend = false
+			atBottom = true
+			scroller.scrollTop = scroller.scrollHeight
+			updateJumpButton()
+			return
+		}
+		if (atBottom && !state.threads[tid]?.after) scroller.scrollTop = scroller.scrollHeight
+		else if (anchor) {
+			const target = anchor.el.isConnected ? anchor.el : anchor.next?.isConnected ? anchor.next : null
+			if (target) scroller.scrollTop = (target as HTMLElement).offsetTop - anchor.top
+		}
+		updateJumpButton()
+	}).observe(repliesEl, {
+		childList: true,
+		subtree: true,
+		characterData: true,
+		attributes: true,
+		attributeFilter: ['hidden', 'class'],
+	})
+
+	bind(
+		() => {
+			const cid = activeChannelId()
+			const c = cid ? state.channels[cid] : null
+			return c ? ([c.name, c.private] as const) : null
+		},
+		(v) => {
+			if (!v) return
+			channelLabel.replaceChildren(...deps.channelTitle(v[0], v[1]))
+			backBtn.setAttribute('aria-label', copy.backToChannel(v[0]))
+		},
+	)
+
+	let disposeParent: (() => void) | null = null
+	let disposeComposer: (() => void) | null = null
+	onCleanup(() => {
+		disposeParent?.()
+		disposeComposer?.()
+	})
+
+	const olderBtn = h(
+		'button',
+		{
+			type: 'button',
+			class: 'quiet thread-older-btn',
+			onclick: () => {
+				const tid = activeThreadId()
+				if (tid) loadOlderThread(tid)
+			},
+		},
+		copy.loadEarlierReplies,
+	)
+
+	bind(
+		() => {
+			const tid = activeThreadId()
+			const cid = activeChannelId()
+			const joined = !!(cid && state.channels[cid]?.joined)
+			const signedIn = !!state.me
+			return [tid, cid, joined, signedIn] as const
+		},
+		([tid, cid, joined, signedIn]) => {
+			const show = !!(tid && cid)
+			pane.hidden = !show
+			resizer.hidden = !show
+			disposeParent?.()
+			disposeParent = null
+			disposeComposer?.()
+			disposeComposer = null
+			parentSlot.replaceChildren()
+			composerSlot.replaceChildren()
+			if (!show) return
+			anchor = null
+			atBottom = false
+			scroller.scrollTop = 0
+
+			disposeParent = scope(() => {
+				parentSlot.append(deps.renderMessage(tid, { inThread: true, listIds: () => [] }))
+			}, owner)
+
+			disposeComposer = scope(() => {
+				if (!signedIn) {
+					const name = state.channels[cid]?.name ?? ''
+					composerSlot.append(
+						h(
+							'div',
+							{ class: 'join thread-guest-bar' },
+							h('p', {}, copy.guestReplyReason(name)),
+							h(
+								'div',
+								{ class: 'join-actions' },
+								h('button', { type: 'button', onclick: deps.onGuestLogIn }, copy.logIn),
+								h('button', { type: 'button', class: 'primary', onclick: () => deps.onGuestJoin(name) }, copy.signUp),
+							),
+						),
+					)
+				} else if (!joined) {
+					composerSlot.append(
+						h(
+							'div',
+							{ class: 'join thread-join-bar' },
+							h('p', {}, copy.joinToParticipate),
+							h('button', { type: 'button', class: 'primary', onclick: () => deps.onJoin(cid) }, copy.join),
+						),
+					)
+				} else {
+					composerSlot.append(
+						deps.renderComposer(cid, tid, () => {
+							scrollToBottomAfterSend = true
+						}),
+					)
+				}
+			}, owner)
+
+			if (!matchMedia('(pointer: coarse)').matches && signedIn && joined) {
+				queueMicrotask(() => {
+					if (document.querySelector('dialog[open]') || state.highlight) return
+					pane.querySelector<HTMLTextAreaElement>(`#thread-composer-${tid}`)?.focus({ preventScroll: true })
+				})
+			}
+			requestAnimationFrame(updateJumpButton)
+		},
+	)
+
+	bind(
+		() => {
+			const tid = activeThreadId()
+			if (!tid) return null
+			const parentCount = state.messages[tid]?.thread?.count ?? 0
+			const loadedCount = state.threads[tid]?.ids.length ?? 0
+			return Math.max(parentCount, loadedCount)
+		},
+		(count) => {
+			if (count === null) return dividerSlot.replaceChildren()
+			if (count === 0) {
+				dividerSlot.replaceChildren(h('p', { class: 'thread-empty' }, copy.startThreadHint))
+				return
+			}
+			dividerSlot.replaceChildren(h('div', { class: 'thread-divider' }, h('span', {}, copy.replies(count))))
+		},
+	)
+
+	bind(
+		() => {
+			const tid = activeThreadId()
+			return tid ? (state.threads[tid]?.before ?? null) : null
+		},
+		(before) => {
+			olderSlot.replaceChildren(before ? olderBtn : '')
+		},
+	)
+
+	list(
+		repliesEl,
+		() => {
+			const tid = activeThreadId()
+			return tid ? (state.threads[tid]?.ids ?? []) : []
+		},
+		(rid) =>
+			deps.renderMessage(rid, {
+				inThread: true,
+				listIds: () => {
+					const tid = activeThreadId()
+					return tid ? (state.threads[tid]?.ids ?? []) : []
+				},
+			}),
+	)
+
+	return {
+		resizer,
+		pane,
+		stick: () => {
+			const tid = activeThreadId()
+			if (tid && atBottom && !state.threads[tid]?.after) scroller.scrollTop = scroller.scrollHeight
+		},
+	}
+}

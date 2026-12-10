@@ -1,4 +1,4 @@
-// Single timeline message row showing author avatar, nick, timestamp, inline reply excerpt, body, and reaction chips.
+// Single timeline message row showing author avatar, nick, timestamp, broadcast banner, thread reply strip, body, and reaction chips.
 
 import SwiftUI
 
@@ -9,16 +9,20 @@ public struct MessageRowView: View {
     var isContinuation: Bool = false
     var isReadOnly: Bool = false
     var isOwnMessage: Bool = false
+    var inThread: Bool = false
+    var channelName: String? = nil
     var currentUserId: String? = nil
     /// The server origin that serves /files/<file>.
     var fileBase: URL? = nil
     var onOpenImage: (Attachment) -> Void = { _ in }
     var onOpenProfile: ((User) -> Void)? = nil
-    let onReply: () -> Void
+    var onReply: (() -> Void)? = nil
+    var onOpenThread: (() -> Void)? = nil
+    var onOpenBroadcast: ((String, String) -> Void)? = nil
+    var onOpenInChannel: (() -> Void)? = nil
     var onTogglePin: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
-    let onJumpToReply: (String) -> Void
     let onToggleReaction: (String) -> Void
 
     public var body: some View {
@@ -34,28 +38,49 @@ public struct MessageRowView: View {
                 .padding(.leading, 42)
             }
 
-            if let reply = message.replyTo {
+            if !inThread, message.alsoSend, let parent = message.threadParent {
                 Button {
-                    onJumpToReply(reply.id)
+                    onOpenBroadcast?(parent.id, message.id)
                 } label: {
-                    HStack(spacing: 6) {
-                        Text(reply.author.name)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.primaryText)
-                        Text(reply.excerpt)
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrowshape.turn.up.left")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.secondaryText)
+                        Text("replied to a thread:")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Text(parent.excerpt.isEmpty ? "Message deleted" : parent.excerpt)
+                            .font(.caption)
+                            .foregroundStyle(Theme.primaryText)
                             .lineLimit(1)
+                            .truncationMode(.tail)
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(Theme.surfaceBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.innerRadius))
+                    .padding(.vertical, 2)
                 }
                 .buttonStyle(.plain)
                 .padding(.leading, 42)
-                .accessibilityLabel("Reply to \(reply.author.name): \(reply.excerpt). Activate to jump to original message.")
+                .accessibilityLabel("Replied to a thread: \(parent.excerpt.isEmpty ? "Message deleted" : parent.excerpt). Open thread.")
+            } else if inThread, message.threadId != nil, message.alsoSend {
+                let label = channelName.map { "Also sent to \($0)" } ?? "Also sent to channel"
+                if let onOpenInChannel {
+                    Button {
+                        onOpenInChannel()
+                    } label: {
+                        Text(label)
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, 42)
+                    .accessibilityLabel("\(label). Open in channel.")
+                } else {
+                    Text(label)
+                        .font(.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                        .padding(.leading, 42)
+                }
             }
 
             HStack(alignment: .top, spacing: 10) {
@@ -95,9 +120,21 @@ public struct MessageRowView: View {
                                 StatusBadge(status: status, use24HourClock: use24HourClock)
                             }
 
-                            Text(TimeFormatting.messageTime(message.createdAt, use24Hour: use24HourClock))
-                                .font(.caption)
-                                .foregroundStyle(Theme.secondaryText)
+                            if inThread, let onOpenInChannel {
+                                Button {
+                                    onOpenInChannel()
+                                } label: {
+                                    Text(TimeFormatting.messageTime(message.createdAt, use24Hour: use24HourClock))
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.secondaryText)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Open in channel")
+                            } else {
+                                Text(TimeFormatting.messageTime(message.createdAt, use24Hour: use24HourClock))
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.secondaryText)
+                            }
 
                             if message.isEdited {
                                 Text("(edited)")
@@ -170,6 +207,14 @@ public struct MessageRowView: View {
                         }
                         .padding(.top, 2)
                     }
+                    if !inThread, let thread = message.thread, thread.count > 0 {
+                        ThreadReplyStrip(
+                            summary: thread,
+                            fileBase: fileBase,
+                            onTap: { onOpenThread?() }
+                        )
+                        .padding(.top, 4)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -185,10 +230,19 @@ public struct MessageRowView: View {
         .contextMenu {
             if !isReadOnly && !message.isDeleted {
                 if !message.isSystem {
-                    Button {
-                        onReply()
-                    } label: {
-                        Label("Reply", systemImage: "arrowshape.turn.up.left")
+                    if !inThread, let onReply {
+                        Button {
+                            onReply()
+                        } label: {
+                            Label("Reply in thread", systemImage: "arrowshape.turn.up.left")
+                        }
+                    }
+                    if inThread, let onOpenInChannel {
+                        Button {
+                            onOpenInChannel()
+                        } label: {
+                            Label("Open in channel", systemImage: "arrow.uturn.left")
+                        }
                     }
                     if let onTogglePin {
                         Button {
@@ -303,17 +357,85 @@ public struct MessageRowView: View {
     }
 
     /// Whether a message continues its author's group: the same person posted the message above it within 5
-    /// minutes on the same day. System messages, replies, and pinned messages always start a group.
+    /// minutes on the same day. System messages, broadcast replies, pinned messages, and messages after a
+    /// channel thread strip always start a group.
     public static func isContinuation(
         _ message: Message,
         after previous: Message?,
+        inThread: Bool = false,
         calendar: Calendar = .current
     ) -> Bool {
-        guard !message.isSystem, message.replyTo == nil, message.pinned == nil,
+        guard !message.isSystem, !(message.threadId != nil && message.alsoSend), message.pinned == nil,
             let previous, !previous.isSystem, previous.author.id == message.author.id,
+            (inThread || previous.thread == nil),
             let a = TimeFormatting.parseISO8601(previous.createdAt),
             let b = TimeFormatting.parseISO8601(message.createdAt)
         else { return false }
         return b.timeIntervalSince(a) < 5 * 60 && calendar.isDate(a, inSameDayAs: b)
+    }
+}
+
+/// Single-line reply strip filling available width with unique participant avatars before collapsing to +N.
+private struct ThreadReplyStrip: View {
+    let summary: ThreadSummary
+    let fileBase: URL?
+    let onTap: () -> Void
+
+    @State private var rowWidth: CGFloat = 0
+
+    private var replyLabel: String {
+        summary.count == 1 ? "1 reply" : "\(summary.count) replies"
+    }
+
+    private var visibleCount: Int {
+        let total = summary.participants.count
+        guard total > 0 else { return 0 }
+        let reserve: CGFloat = CGFloat(replyLabel.count) * 7.5 + 48
+        let available = max(24, (rowWidth > 0 ? rowWidth : 240) - reserve)
+        let maxSlots = max(1, Int((available + 4) / 26))
+        if total <= maxSlots { return total }
+        return max(1, maxSlots - 1)
+    }
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 6) {
+                HStack(spacing: 4) {
+                    ForEach(Array(summary.participants.prefix(visibleCount))) { user in
+                        AvatarView(user: user, fileBase: fileBase, size: 22)
+                    }
+                    let overflow = summary.participants.count - visibleCount
+                    if overflow > 0 {
+                        Text("+\(overflow)")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Theme.secondaryText)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 22, minHeight: 22)
+                            .background(Theme.surfaceBackground)
+                            .clipShape(Capsule())
+                    }
+                }
+                Text(replyLabel)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .background(
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { rowWidth = geo.size.width }
+                        .onChange(of: geo.size.width) { _, w in rowWidth = w }
+                }
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(replyLabel). Open thread.")
     }
 }

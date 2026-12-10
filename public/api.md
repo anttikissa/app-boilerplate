@@ -179,11 +179,14 @@ When `private` is `true`, only channel members can see or read the channel; priv
   "createdAt": "2026-12-07T12:07:00.000Z",
   "editedAt": null,
   "deletedAt": null,
-  "replyTo": {
+  "threadId": "m1j1x80300",
+  "alsoSend": true,
+  "threadParent": {
     "id": "m1j1x80300",
     "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "photo": null },
     "excerpt": "Build 418 passed the smoke tests on staging..."
   },
+  "thread": null,
   "reactions": [
     { "emoji": "👍", "count": 1, "mine": true }
   ],
@@ -194,7 +197,7 @@ When `private` is `true`, only channel members can see or read the channel; priv
 }
 ```
 
-`kind` is `null` for regular messages, or `"created"`, `"joined"`, `"left"`, `"renamed"`, `"added"`, `"pinned"`, or `"unpinned"` for system messages recorded when `author` creates, joins, leaves, or renames the channel, adds another user, or pins or unpins a message. For system messages, `text` is empty except for `"renamed"`, where it holds the new channel name, and `"added"`, where it holds the added user's display name (or username) at that moment. Members can react to system messages, while replying, editing, deleting, or pinning one returns `409 system_message`. System messages do not trigger push notifications. `files` is an array of `Attachment` objects (always empty on deleted messages). `mentions` lists the real users mentioned as `@username` in the message text (`{ id, username }[]`, always empty on deleted messages). `pinned` is a `Pin` object when the message is pinned, or `null` when unpinned or deleted. When replying to a file-only message, `replyTo.excerpt` (and push notifications) summarize attachments as `📎 <name>` per file.
+`kind` is `null` for regular messages, or `"created"`, `"joined"`, `"left"`, `"renamed"`, `"added"`, `"pinned"`, or `"unpinned"` for system messages recorded when `author` creates, joins, leaves, or renames the channel, adds another user, or pins or unpins a message. For system messages, `text` is empty except for `"renamed"`, where it holds the new channel name, and `"added"`, where it holds the added user's display name (or username) at that moment. Members can react to system messages, while replying, editing, deleting, or pinning one returns `409 system_message`. System messages do not trigger push notifications. `files` is an array of `Attachment` objects (always empty on deleted messages). `mentions` lists the real users mentioned as `@username` in the message text (`{ id, username }[]`, always empty on deleted messages). `pinned` is a `Pin` object when the message is pinned, or `null` when unpinned or deleted. `threadId` is `null` for top-level messages or the root message's ID for thread replies (strictly one level deep); `alsoSend` is `true` when a thread reply was also broadcast to the channel timeline; `threadParent` carries the root message's ID, author, and excerpt on thread replies (summarizing file-only parents as `📎 <name>`); and `thread` is `{ count, lastReplyAt, participants }` on root messages that have at least one non-deleted reply (`participants` are unique authors, most recent replier first).
 
 ### Session
 
@@ -899,7 +902,10 @@ Sample response (`200 OK`):
       "createdAt": "2026-12-07T12:02:00.000Z",
       "editedAt": null,
       "deletedAt": null,
-      "replyTo": null,
+      "threadId": null,
+      "alsoSend": false,
+      "threadParent": null,
+      "thread": null,
       "reactions": [],
       "mentions": [],
       "pinned": {
@@ -917,7 +923,7 @@ Errors: `401 unauthenticated`, `404 channel_not_found`.
 
 ### `GET /api/channels/:id/messages`
 
-Read a page of messages in any visible channel (including unjoined open channels for preview; non-members of a private channel get `404 channel_not_found`).
+Read a page of top-level messages and broadcast thread replies (`alsoSend: true`) in any visible channel (including unjoined open channels for preview; non-members of a private channel get `404 channel_not_found`). Non-broadcast thread replies are fetched via `GET /api/messages/:id/replies`.
 
 - **Auth:** Optional on public servers (`crawlable: true`, open channels only); required (`User`) on private servers.
 - **Query parameters:**
@@ -940,7 +946,10 @@ Sample response (`200 OK`):
       "text": "Build 418 passed the smoke tests on staging.",
       "files": [],
       "createdAt": "2026-12-07T12:02:00.000Z",
-      "replyTo": null,
+      "threadId": null,
+      "alsoSend": false,
+      "threadParent": null,
+      "thread": null,
       "reactions": [
         { "emoji": "👍", "count": 1, "mine": false }
       ],
@@ -967,7 +976,8 @@ Post a message or inline reply to a channel you have joined. Any `@username` tok
   - `text` (string, optional, default `""`): 1 to 4000 characters after trimming, or empty when `files` is non-empty.
   - `files` (array, optional, default `[]`): up to 10 `{ file, name }` entries uploaded first with `POST /api/files` (missing or invalid files return `422 invalid` with `field: "files"`). The server rebuilds `size`, `w`, and `h` from disk, and ties each newly sent file to this channel for file-access checks.
   - `nonce` (string, required): 1 to 32 characters (`[A-Za-z0-9_-]`), unique per author.
-  - `replyTo` (string, optional): ID of an existing message in the same channel.
+  - `threadId` (string, optional): ID of an existing message in the same channel. Passing a reply's ID normalizes to that thread's root message. Replying to a deleted root succeeds while the thread still has at least one non-deleted reply, and returns `409 deleted` otherwise.
+  - `alsoSend` (boolean, optional, default `false`): when `true` alongside `threadId`, also broadcasts the reply into the channel timeline.
 - **Retry behavior:** Idempotent by `(author, nonce)`. Retrying with the exact same `nonce` after a dropped connection returns `200 OK` with the previously created message instead of inserting a duplicate.
 
 Sample request:
@@ -975,7 +985,8 @@ Sample request:
 ```json
 {
   "text": "We are clear to ship.",
-  "replyTo": "m1j1x80300",
+  "threadId": "m1j1x80300",
+  "alsoSend": false,
   "nonce": "k7m2p4q8"
 }
 ```
@@ -993,11 +1004,14 @@ Sample response (`201 Created`, or `200 OK` on nonce retry):
   "createdAt": "2026-12-07T12:07:00.000Z",
   "editedAt": null,
   "deletedAt": null,
-  "replyTo": {
+  "threadId": "m1j1x80300",
+  "alsoSend": false,
+  "threadParent": {
     "id": "m1j1x80300",
     "author": { "id": "u1j1x80300", "username": "alice", "displayName": null, "photo": null },
     "excerpt": "Build 418 passed the smoke tests on staging."
   },
+  "thread": null,
   "reactions": [],
   "mentions": [],
   "pinned": null
@@ -1005,6 +1019,34 @@ Sample response (`201 Created`, or `200 OK` on nonce retry):
 ```
 
 Errors: `400 invalid_body`, `401 unauthenticated`, `403 not_member`, `403 read_only`, `404 channel_not_found`, `409 deleted`, `409 system_message`, `422 invalid`, `429 rate_limited`.
+
+---
+
+### `GET /api/messages/:id/replies`
+
+Read a thread's parent message and a page of its replies, oldest first. Passing either the root message's ID or any reply's ID resolves to the thread's root.
+
+- **Auth:** Optional on public servers (`crawlable: true`, open channels only); required (`User`) on private servers.
+- **Query parameters:**
+  - `before` (string, optional): reply ID cursor; returns replies strictly older than this ID.
+  - `after` (string, optional): reply ID cursor; returns replies strictly newer than this ID.
+  - `around` (string, optional): reply ID; returns a window centered on this reply.
+  - `limit` (integer, optional, default `100`, bounds `1..100`): maximum number of replies to return.
+
+Sample response (`200 OK`):
+
+```json
+{
+  "parent": { "id": "m1j1x80300", "channelId": "c1j1x80301", "..." : "..." },
+  "messages": [
+    { "id": "m1j1x80302", "threadId": "m1j1x80300", "alsoSend": false, "..." : "..." }
+  ],
+  "before": null,
+  "after": null
+}
+```
+
+Errors: `401 unauthenticated`, `404 message_not_found`, `422 invalid`.
 
 ---
 

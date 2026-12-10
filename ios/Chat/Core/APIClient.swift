@@ -119,11 +119,12 @@ public protocol ChatAPI: Sendable {
     func joinChannel(baseURL: URL, token: String, id: String) async throws -> Channel
     func leaveChannel(baseURL: URL, token: String, id: String) async throws -> Channel
     func getMessages(baseURL: URL, token: String, channelId: String, before: String?, after: String?, around: String?, limit: Int) async throws -> HistoryResponse
+    func getReplies(baseURL: URL, token: String, messageId: String, before: String?, after: String?, around: String?, limit: Int) async throws -> ThreadResponse
     func search(baseURL: URL, token: String, query: String, offset: Int) async throws -> SearchResponse
     func getPins(baseURL: URL, token: String, channelId: String) async throws -> [Message]
     func getMembers(baseURL: URL, token: String, channelId: String) async throws -> [User]
     func uploadFile(baseURL: URL, token: String, data: Data, name: String) async throws -> Attachment
-    func postMessage(baseURL: URL, token: String, channelId: String, text: String, files: [Attachment], replyTo: String?, nonce: String) async throws -> Message
+    func postMessage(baseURL: URL, token: String, channelId: String, text: String, files: [Attachment], threadId: String?, alsoSend: Bool, nonce: String) async throws -> Message
     func editMessage(baseURL: URL, token: String, messageId: String, text: String, files: [Attachment]) async throws -> Message
     func deleteMessage(baseURL: URL, token: String, messageId: String) async throws -> Message
     func pinMessage(baseURL: URL, token: String, messageId: String) async throws -> Message
@@ -376,6 +377,30 @@ public final class LiveChatAPI: ChatAPI {
         )
     }
 
+    public func getReplies(
+        baseURL: URL,
+        token: String,
+        messageId: String,
+        before: String?,
+        after: String?,
+        around: String?,
+        limit: Int
+    ) async throws -> ThreadResponse {
+        let encoded = encodePathSegment(messageId)
+        var items: [URLQueryItem] = [URLQueryItem(name: "limit", value: String(limit))]
+        if let before { items.append(URLQueryItem(name: "before", value: before)) }
+        if let after { items.append(URLQueryItem(name: "after", value: after)) }
+        if let around { items.append(URLQueryItem(name: "around", value: around)) }
+        return try await request(
+            baseURL: baseURL,
+            method: "GET",
+            path: "/api/messages/\(encoded)/replies",
+            queryItems: items,
+            token: token,
+            retrySafe: true
+        )
+    }
+
     public func search(baseURL: URL, token: String, query: String, offset: Int) async throws -> SearchResponse {
         try await request(
             baseURL: baseURL,
@@ -431,7 +456,8 @@ public final class LiveChatAPI: ChatAPI {
         channelId: String,
         text: String,
         files: [Attachment],
-        replyTo: String?,
+        threadId: String?,
+        alsoSend: Bool,
         nonce: String
     ) async throws -> Message {
         let encoded = encodePathSegment(channelId)
@@ -441,7 +467,13 @@ public final class LiveChatAPI: ChatAPI {
             method: "POST",
             path: "/api/channels/\(encoded)/messages",
             token: token,
-            body: PostMessageRequest(text: text, files: files, replyTo: replyTo, nonce: nonce),
+            body: PostMessageRequest(
+                text: text,
+                files: files,
+                threadId: threadId,
+                alsoSend: threadId != nil && alsoSend ? true : nil,
+                nonce: nonce
+            ),
             retrySafe: true
         )
     }

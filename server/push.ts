@@ -89,24 +89,40 @@ async function send(t: Target, n: { title: string; body: string; url: string; ta
 	return 'no push address'
 }
 
-// Notifies the devices of every other member and of every mentioned user, after the response went out.
+// Notifies devices after a message is posted: channel members + @mentioned users for channel posts and
+// broadcast replies; thread participants + @mentioned users for regular thread replies.
 export async function notify(m: Message) {
 	const channel = db.query<{ name: string }, [string]>('SELECT name FROM channels WHERE id = ?').get(m.channelId)!
-	const targets = db
-		.query<Target, [string, string, string]>(
-			`${targetSql} WHERE user_id != ? AND (push_endpoint IS NOT NULL OR apns_token IS NOT NULL)
-			AND (user_id IN (SELECT user_id FROM members WHERE channel_id = ?2)
-				OR (user_id IN (SELECT user_id FROM mentions WHERE message_id = ?3)
-					AND NOT (SELECT private FROM channels WHERE id = ?2)))`,
-		)
-		.all(m.author.id, m.channelId, m.id)
+	const targets =
+		m.threadId && !m.alsoSend
+			? db
+					.query<Target, [string, string, string, string]>(
+						`${targetSql} WHERE user_id != ?1 AND (push_endpoint IS NOT NULL OR apns_token IS NOT NULL)
+						AND (NOT (SELECT private FROM channels WHERE id = ?2)
+							OR user_id IN (SELECT user_id FROM members WHERE channel_id = ?2))
+						AND (user_id = (SELECT user_id FROM messages WHERE id = ?3)
+							OR user_id IN (SELECT user_id FROM messages WHERE thread_id = ?3 AND deleted_at IS NULL)
+							OR user_id IN (SELECT user_id FROM mentions WHERE message_id = ?4))`,
+					)
+					.all(m.author.id, m.channelId, m.threadId, m.id)
+			: db
+					.query<Target, [string, string, string, string | null]>(
+						`${targetSql} WHERE user_id != ?1 AND (push_endpoint IS NOT NULL OR apns_token IS NOT NULL)
+						AND (user_id IN (SELECT user_id FROM members WHERE channel_id = ?2)
+							OR ((NOT (SELECT private FROM channels WHERE id = ?2))
+								AND (user_id IN (SELECT user_id FROM mentions WHERE message_id = ?3)
+									OR (?4 IS NOT NULL AND (user_id = (SELECT user_id FROM messages WHERE id = ?4)
+										OR user_id IN (SELECT user_id FROM messages WHERE thread_id = ?4 AND deleted_at IS NULL))))))`,
+					)
+					.all(m.author.id, m.channelId, m.id, m.threadId)
 	const mentioned = new Set(m.mentions.map((u) => u.id))
 	if (!targets.length) return
+	const url = m.threadId ? `/c/${m.channelId}/t/${m.threadId}` : `/c/${m.channelId}`
 	const n = {
-		title: `#${channel.name}`,
+		title: m.threadId && !m.alsoSend ? `Reply in #${channel.name}` : `#${channel.name}`,
 		body: `${nameOf(m.author)}: ${summaryOf(m).slice(0, 300)}`,
-		url: `/c/${m.channelId}`,
-		tag: m.channelId,
+		url,
+		tag: m.threadId ?? m.channelId,
 	}
 	const mention = {
 		...n,

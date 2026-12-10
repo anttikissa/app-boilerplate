@@ -395,7 +395,7 @@ async function main() {
 		pendingBotPosts.set(key, action.hop)
 		try {
 			const payload: Record<string, unknown> = { text: action.text, nonce: tid('n', 4) }
-			if (action.replyTo) payload.replyTo = action.replyTo
+			if (action.replyTo) payload.threadId = action.replyTo
 			const res = await apiFetch(opts.url, token, `/api/channels/${action.channelId}/messages`, {
 				method: 'POST',
 				body: payload,

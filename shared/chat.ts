@@ -45,11 +45,26 @@ export function systemText(kind: MessageKind, text: string) {
 // A file attached to a message, at /files/<file>. Images have their size in pixels.
 export type Attachment = { file: string; name: string; size: number; w?: number; h?: number }
 
-// The text a message stands for where only text fits (a reply quote, a push): its text, else its file names.
+// The text a message stands for where only text fits (a thread excerpt, a push): its text, else its file names.
 export const summaryOf = (m: { text: string; files: Attachment[] }) =>
 	m.text || m.files.map((f) => `📎 ${f.name}`).join(' ')
 
 export type Pin = { by: User; at: string }
+
+// Summary attached to a root message that has at least one non-deleted reply.
+export type ThreadSummary = {
+	count: number
+	lastReplyAt: string
+	// Unique authors of non-deleted replies, most recent replier first.
+	participants: User[]
+}
+
+// Root message preview attached to thread replies (shown on broadcast replies in the channel).
+export type ThreadParent = {
+	id: string
+	author: User
+	excerpt: string
+}
 
 export type Channel = {
 	id: string
@@ -73,7 +88,14 @@ export type Message = {
 	editedAt: string | null
 	deletedAt: string | null
 	pinned: Pin | null
-	replyTo: { id: string; author: User; excerpt: string } | null
+	// Non-null for a thread reply: always the root message's id.
+	threadId: string | null
+	// True when a thread reply was also broadcast to the channel timeline.
+	alsoSend: boolean
+	// Root message preview on thread replies (shown on broadcast replies in the channel).
+	threadParent: ThreadParent | null
+	// Non-null on root messages that have at least one non-deleted reply.
+	thread: ThreadSummary | null
 	reactions: { emoji: string; count: number; mine: boolean }[]
 	// The users the text mentions; clients highlight their @username.
 	mentions: { id: string; username: string }[]

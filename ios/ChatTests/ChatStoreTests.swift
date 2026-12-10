@@ -99,6 +99,16 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
     func getMessages(baseURL: URL, token: String, channelId: String, before: String?, after: String?, around: String?, limit: Int) async throws -> HistoryResponse {
         history
     }
+    var threadResponse: ThreadResponse?
+    func getReplies(baseURL: URL, token: String, messageId: String, before: String?, after: String?, around: String?, limit: Int) async throws -> ThreadResponse {
+        if let threadResponse { return threadResponse }
+        return ThreadResponse(
+            parent: Message(id: messageId, channelId: "c1", author: me.user, text: "root", createdAt: "2026-12-07T12:00:00Z", reactions: []),
+            messages: [],
+            before: nil,
+            after: nil
+        )
+    }
     func search(baseURL: URL, token: String, query: String, offset: Int) async throws -> SearchResponse {
         SearchResponse(results: [], total: 0, next: nil)
     }
@@ -106,7 +116,7 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
     func uploadFile(baseURL: URL, token: String, data: Data, name: String) async throws -> Attachment {
         Attachment(file: "f.pdf", name: name, size: data.count)
     }
-    func postMessage(baseURL: URL, token: String, channelId: String, text: String, files: [Attachment], replyTo: String?, nonce: String) async throws -> Message {
+    func postMessage(baseURL: URL, token: String, channelId: String, text: String, files: [Attachment], threadId: String?, alsoSend: Bool, nonce: String) async throws -> Message {
         Message(
             id: "m_posted",
             channelId: channelId,
@@ -114,7 +124,8 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
             text: text,
             files: files,
             createdAt: "2026-12-07T12:11:00Z",
-            replyTo: nil,
+            threadId: threadId,
+            alsoSend: alsoSend,
             reactions: []
         )
     }
@@ -127,7 +138,6 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
             files: files,
             createdAt: "2026-12-07T12:11:00Z",
             editedAt: "2026-12-07T12:12:00Z",
-            replyTo: nil,
             reactions: []
         )
     }
@@ -139,7 +149,6 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
             text: "",
             createdAt: "2026-12-07T12:11:00Z",
             deletedAt: "2026-12-07T12:13:00Z",
-            replyTo: nil,
             reactions: []
         )
     }
@@ -151,7 +160,6 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
             text: "hi",
             createdAt: "2026-12-07T12:11:00Z",
             pinned: Pin(by: me.user, at: "2026-12-07T12:14:00Z"),
-            replyTo: nil,
             reactions: []
         )
     }
@@ -163,7 +171,6 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
             text: "hi",
             createdAt: "2026-12-07T12:11:00Z",
             pinned: nil,
-            replyTo: nil,
             reactions: []
         )
     }
@@ -199,7 +206,6 @@ final class ChatStoreTests: XCTestCase {
             author: alice,
             text: "Build 418 passed.",
             createdAt: "2026-12-07T12:02:00Z",
-            replyTo: nil,
             reactions: [Reaction(emoji: "👍", count: 1, mine: false)]
         )
         cache.save(CachedState(
@@ -234,7 +240,6 @@ final class ChatStoreTests: XCTestCase {
             author: alice,
             text: "Are we clear to cut the release?",
             createdAt: "2026-12-07T12:02:00Z",
-            replyTo: nil,
             reactions: []
         )
         let msg2 = Message(
@@ -243,7 +248,6 @@ final class ChatStoreTests: XCTestCase {
             author: alice,
             text: "Starting release now.",
             createdAt: "2026-12-07T12:09:00Z",
-            replyTo: nil,
             reactions: []
         )
 
@@ -281,8 +285,8 @@ final class ChatStoreTests: XCTestCase {
         let api = StubChatAPI()
         let alice = User(id: "u1", username: "alice")
         let builds = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
-        let old = Message(id: "m1", channelId: "c1", author: alice, text: "old", createdAt: "2026-12-07T12:02:00Z", replyTo: nil, reactions: [])
-        let live = Message(id: "m9", channelId: "c1", author: alice, text: "live", createdAt: "2026-12-07T12:09:00Z", replyTo: nil, reactions: [])
+        let old = Message(id: "m1", channelId: "c1", author: alice, text: "old", createdAt: "2026-12-07T12:02:00Z", reactions: [])
+        let live = Message(id: "m9", channelId: "c1", author: alice, text: "live", createdAt: "2026-12-07T12:09:00Z", reactions: [])
         let tokenStore = MemoryTokenStore()
         tokenStore.token = "tok_test"
         let cache = MemoryCache()
@@ -308,10 +312,10 @@ final class ChatStoreTests: XCTestCase {
         let alice = User(id: "u1", username: "alice")
         let builds = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
         let foo = Channel(id: "c2", name: "foo", createdAt: "2026-12-07T12:01:00Z", memberCount: 2, joined: true)
-        let m1 = Message(id: "m1", channelId: "c1", author: alice, text: "v1", createdAt: "2026-12-07T12:02:00Z", replyTo: nil, reactions: [])
-        let m2 = Message(id: "m2", channelId: "c1", author: alice, text: "bye", createdAt: "2026-12-07T12:03:00Z", replyTo: nil, reactions: [])
-        let m1Edited = Message(id: "m1", channelId: "c1", author: alice, text: "v2", createdAt: "2026-12-07T12:02:00Z", editedAt: "2026-12-07T12:05:00Z", replyTo: nil, reactions: [])
-        let m2Deleted = Message(id: "m2", channelId: "c1", author: alice, text: "", createdAt: "2026-12-07T12:03:00Z", deletedAt: "2026-12-07T12:06:00Z", replyTo: nil, reactions: [])
+        let m1 = Message(id: "m1", channelId: "c1", author: alice, text: "v1", createdAt: "2026-12-07T12:02:00Z", reactions: [])
+        let m2 = Message(id: "m2", channelId: "c1", author: alice, text: "bye", createdAt: "2026-12-07T12:03:00Z", reactions: [])
+        let m1Edited = Message(id: "m1", channelId: "c1", author: alice, text: "v2", createdAt: "2026-12-07T12:02:00Z", editedAt: "2026-12-07T12:05:00Z", reactions: [])
+        let m2Deleted = Message(id: "m2", channelId: "c1", author: alice, text: "", createdAt: "2026-12-07T12:03:00Z", deletedAt: "2026-12-07T12:06:00Z", reactions: [])
         let bar = Channel(id: "c2", name: "bar", createdAt: "2026-12-07T12:01:00Z", memberCount: 2, joined: true)
 
         api.channels = [builds, foo]
@@ -346,8 +350,8 @@ final class ChatStoreTests: XCTestCase {
         let builds = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 1, joined: true)
         let img1 = Attachment(file: "aaaaaaaaaaaaaaaa.png", name: "one.png", size: 40, w: 3, h: 2)
         let img2 = Attachment(file: "bbbbbbbbbbbbbbbb.png", name: "two.png", size: 40, w: 4, h: 3)
-        let mImg = Message(id: "m1", channelId: "c1", author: alice, text: "", files: [img1], createdAt: "2026-12-07T12:02:00Z", replyTo: nil, reactions: [])
-        let mTxt = Message(id: "m2", channelId: "c1", author: alice, text: "plain", files: [], createdAt: "2026-12-07T12:03:00Z", replyTo: nil, reactions: [])
+        let mImg = Message(id: "m1", channelId: "c1", author: alice, text: "", files: [img1], createdAt: "2026-12-07T12:02:00Z", reactions: [])
+        let mTxt = Message(id: "m2", channelId: "c1", author: alice, text: "plain", files: [], createdAt: "2026-12-07T12:03:00Z", reactions: [])
         api.channels = [builds]
         api.history = HistoryResponse(messages: [mImg, mTxt], before: nil)
 
@@ -377,8 +381,8 @@ final class ChatStoreTests: XCTestCase {
         let bob = api.me.user
         let alice = User(id: "u_alice", username: "alice")
         let builds = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
-        let mBob = Message(id: "m1", channelId: "c1", author: bob, text: "hi", createdAt: "2026-12-07T12:02:00Z", replyTo: nil, reactions: [])
-        let mAlice = Message(id: "m2", channelId: "c1", author: alice, text: "hey", createdAt: "2026-12-07T12:03:00Z", replyTo: nil, reactions: [])
+        let mBob = Message(id: "m1", channelId: "c1", author: bob, text: "hi", createdAt: "2026-12-07T12:02:00Z", reactions: [])
+        let mAlice = Message(id: "m2", channelId: "c1", author: alice, text: "hey", createdAt: "2026-12-07T12:03:00Z", reactions: [])
         api.channels = [builds]
         api.history = HistoryResponse(messages: [mBob, mAlice], before: nil)
         api.changes = ChangesResponse(
@@ -417,14 +421,14 @@ final class ChatStoreTests: XCTestCase {
         utc.timeZone = TimeZone(secondsFromGMT: 0)!
         let anna = User(id: "u1", username: "anna")
         let mikko = User(id: "u2", username: "mikko")
-        let m1 = Message(id: "m1", channelId: "c1", author: anna, text: "a", createdAt: "2026-12-08T23:58:00Z", replyTo: nil, reactions: [])
-        let m2 = Message(id: "m2", channelId: "c1", author: anna, text: "b", createdAt: "2026-12-08T23:59:30Z", replyTo: nil, reactions: [])
-        let mNextDay = Message(id: "m3", channelId: "c1", author: anna, text: "c", createdAt: "2026-12-09T00:01:00Z", replyTo: nil, reactions: [])
-        let mLater = Message(id: "m4", channelId: "c1", author: anna, text: "d", createdAt: "2026-12-09T00:06:00Z", replyTo: nil, reactions: [])
-        let mReply = Message(id: "m5", channelId: "c1", author: anna, text: "e", createdAt: "2026-12-09T00:07:00Z", replyTo: ReplyPreview(id: "m4", author: anna, excerpt: "d"), reactions: [])
-        let mSys = Message(id: "m6", channelId: "c1", author: anna, kind: "joined", text: "", createdAt: "2026-12-09T00:07:10Z", replyTo: nil, reactions: [])
-        let mAfterSys = Message(id: "m7", channelId: "c1", author: anna, text: "f", createdAt: "2026-12-09T00:07:20Z", replyTo: nil, reactions: [])
-        let mOther = Message(id: "m8", channelId: "c1", author: mikko, text: "g", createdAt: "2026-12-09T00:07:30Z", replyTo: nil, reactions: [])
+        let m1 = Message(id: "m1", channelId: "c1", author: anna, text: "a", createdAt: "2026-12-08T23:58:00Z", reactions: [])
+        let m2 = Message(id: "m2", channelId: "c1", author: anna, text: "b", createdAt: "2026-12-08T23:59:30Z", reactions: [])
+        let mNextDay = Message(id: "m3", channelId: "c1", author: anna, text: "c", createdAt: "2026-12-09T00:01:00Z", reactions: [])
+        let mLater = Message(id: "m4", channelId: "c1", author: anna, text: "d", createdAt: "2026-12-09T00:06:00Z", reactions: [])
+        let mReply = Message(id: "m5", channelId: "c1", author: anna, text: "e", createdAt: "2026-12-09T00:07:00Z", threadId: "m4", alsoSend: true, threadParent: ThreadParent(id: "m4", author: anna, excerpt: "d"), reactions: [])
+        let mSys = Message(id: "m6", channelId: "c1", author: anna, kind: "joined", text: "", createdAt: "2026-12-09T00:07:10Z", reactions: [])
+        let mAfterSys = Message(id: "m7", channelId: "c1", author: anna, text: "f", createdAt: "2026-12-09T00:07:20Z", reactions: [])
+        let mOther = Message(id: "m8", channelId: "c1", author: mikko, text: "g", createdAt: "2026-12-09T00:07:30Z", reactions: [])
 
         XCTAssertFalse(MessageRowView.isContinuation(m1, after: nil, calendar: utc))
         XCTAssertTrue(MessageRowView.isContinuation(m2, after: m1, calendar: utc))
@@ -440,7 +444,7 @@ final class ChatStoreTests: XCTestCase {
         let api = StubChatAPI()
         let bob = api.me.user
         let builds = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, pinCount: 0, joined: true)
-        let msg = Message(id: "m1", channelId: "c1", author: bob, text: "hi", createdAt: "2026-12-07T12:11:00Z", replyTo: nil, reactions: [])
+        let msg = Message(id: "m1", channelId: "c1", author: bob, text: "hi", createdAt: "2026-12-07T12:11:00Z", reactions: [])
         api.channels = [builds]
         api.history = HistoryResponse(messages: [msg], before: nil)
 
@@ -459,9 +463,76 @@ final class ChatStoreTests: XCTestCase {
         XCTAssertEqual(store.channelsById["c1"]?.pinCount, 0)
         XCTAssertNil(store.messagesByChannel["c1"]?.first?.pinned)
 
-        let pinSys = Message(id: "m2", channelId: "c1", author: bob, kind: "pinned", text: "", createdAt: "2026-12-07T12:12:00Z", replyTo: nil, reactions: [])
-        let unpinSys = Message(id: "m3", channelId: "c1", author: bob, kind: "unpinned", text: "", createdAt: "2026-12-07T12:13:00Z", replyTo: nil, reactions: [])
+        let pinSys = Message(id: "m2", channelId: "c1", author: bob, kind: "pinned", text: "", createdAt: "2026-12-07T12:12:00Z", reactions: [])
+        let unpinSys = Message(id: "m3", channelId: "c1", author: bob, kind: "unpinned", text: "", createdAt: "2026-12-07T12:13:00Z", reactions: [])
         XCTAssertEqual(pinSys.systemText, "pinned a message")
         XCTAssertEqual(unpinSys.systemText, "unpinned a message")
+    }
+
+    func testThreadsSeparateChannelAndThreadTimelinesAndSupportBroadcast() async throws {
+        let api = StubChatAPI()
+        let bob = api.me.user
+        let alice = User(id: "u1", username: "alice")
+        let builds = Channel(id: "c1", name: "builds", createdAt: "2026-12-07T12:00:00Z", memberCount: 2, joined: true)
+        let root = Message(id: "m1", channelId: "c1", author: alice, text: "Root post", createdAt: "2026-12-07T12:01:00Z", reactions: [])
+        api.channels = [builds]
+        api.history = HistoryResponse(messages: [root], before: nil)
+
+        let tokenStore = MemoryTokenStore()
+        tokenStore.token = "tok_test"
+        let store = ChatStore(api: api, tokenStore: tokenStore, cache: MemoryCache())
+        await store.syncAndConnect()
+        store.stopEventStream()
+
+        let reply = Message(
+            id: "m2",
+            channelId: "c1",
+            author: bob,
+            text: "Thread only",
+            createdAt: "2026-12-07T12:02:00Z",
+            threadId: "m1",
+            alsoSend: false,
+            threadParent: ThreadParent(id: "m1", author: alice, excerpt: "Root post"),
+            reactions: []
+        )
+        let broadcast = Message(
+            id: "m3",
+            channelId: "c1",
+            author: bob,
+            text: "Broadcast reply",
+            createdAt: "2026-12-07T12:03:00Z",
+            threadId: "m1",
+            alsoSend: true,
+            threadParent: ThreadParent(id: "m1", author: alice, excerpt: "Root post"),
+            reactions: []
+        )
+        api.threadResponse = ThreadResponse(parent: root, messages: [reply], before: nil, after: nil)
+        try await store.fetchThread(rootId: "m1", reset: true)
+        XCTAssertEqual(store.repliesByThread["m1"]?.map(\.id), ["m2"])
+        XCTAssertEqual(store.messagesByChannel["c1"]?.map(\.id), ["m1"])
+
+        store.upsert(message: broadcast)
+        XCTAssertEqual(store.repliesByThread["m1"]?.map(\.id), ["m2", "m3"])
+        XCTAssertEqual(store.messagesByChannel["c1"]?.map(\.id), ["m1", "m3"])
+
+        let rootWithThread = Message(
+            id: "m1",
+            channelId: "c1",
+            author: alice,
+            text: "Root post",
+            createdAt: "2026-12-07T12:01:00Z",
+            thread: ThreadSummary(count: 2, lastReplyAt: "2026-12-07T12:03:00Z", participants: [bob]),
+            reactions: []
+        )
+        let nextSameAuthor = Message(
+            id: "m4",
+            channelId: "c1",
+            author: alice,
+            text: "Follow-up",
+            createdAt: "2026-12-07T12:02:00Z",
+            reactions: []
+        )
+        XCTAssertFalse(MessageRowView.isContinuation(nextSameAuthor, after: rootWithThread))
+        XCTAssertTrue(MessageRowView.isContinuation(reply, after: Message(id: "m1b", channelId: "c1", author: bob, text: "First reply", createdAt: "2026-12-07T12:01:30Z", threadId: "m1", reactions: []), inThread: true))
     }
 }

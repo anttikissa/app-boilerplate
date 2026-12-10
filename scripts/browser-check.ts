@@ -263,6 +263,51 @@ try {
 	await shows(alice, ['alice: Live', 'alice: Missed'], 'alice removing hers')
 	await shows(bob, ['alice: Live', 'alice: Missed'], 'alice removing hers, seen by bob')
 
+	// Threads: Bob opens a thread on "Live", sends a thread-only reply, then a broadcast reply; Alice sees both live.
+	await bob.evaluate(`${message('Live')}.querySelector('.hover-bar button.hover-reply').click()`)
+	await bob.until(
+		`!document.querySelector('.thread-pane').hidden && document.querySelector('.thread-pane .composer textarea')`,
+		'thread pane opens',
+	)
+	assert.ok((await bob.evaluate('location.pathname')).includes('/t/'), 'thread URL includes /t/')
+	await bob.evaluate(`(() => {
+		const input = document.querySelector('.thread-pane .composer textarea');
+		input.value = 'Thread note';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.thread-pane .composer button.primary').click();
+	})()`)
+	await bob.until(
+		`[...document.querySelectorAll('.thread-pane .thread-replies .message .text')].some((el) => el.textContent === 'Thread note')`,
+		'bob sees thread reply',
+	)
+	await alice.until(
+		`${message('Live')}.querySelector('.strip-count')?.textContent === '1 reply'`,
+		'alice sees live thread strip',
+	)
+	assert.deepEqual(await lines(alice), ['alice: Live', 'alice: Missed'], 'regular thread reply stays out of channel')
+	await bob.evaluate(`(() => {
+		const cb = document.querySelector('.thread-pane .also-send-row input[type="checkbox"]');
+		cb.checked = true;
+		cb.dispatchEvent(new Event('change', { bubbles: true }));
+		const input = document.querySelector('.thread-pane .composer textarea');
+		input.value = 'Thread broadcast';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.thread-pane .composer button.primary').click();
+	})()`)
+	await shows(alice, ['alice: Live', 'alice: Missed', 'bob: Thread broadcast'], 'alice sees broadcast reply in channel')
+	await alice.until(
+		`${message('Live')}.querySelector('.strip-count')?.textContent === '2 replies'`,
+		'alice sees updated thread count',
+	)
+	// Clicking a broadcast reply's timestamp inside the thread highlights that message in the channel timeline.
+	await bob.evaluate(`document.querySelector('.thread-pane .thread-replies .message .time-link.is-link').click()`)
+	await bob.until(
+		`${message('Thread broadcast')}.classList.contains('highlight')`,
+		'open in channel highlights broadcast reply in main timeline',
+	)
+	await bob.evaluate(`document.querySelector('.thread-pane .thread-close').click()`)
+	await bob.until(`document.querySelector('.thread-pane').hidden`, 'thread pane closes')
+
 	// Fine-grained SolidJS rendering, 1,000-message scroll pinning, and sleep-wake catch-up across edit/delete/rename.
 	const longChannel = await alice.evaluate(`fetch('/api/channels', {
 		method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'long' }),

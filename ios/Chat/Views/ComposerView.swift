@@ -1,4 +1,4 @@
-// Message composer with active reply preview banner, photo and file attachments, and send validation.
+// Message and thread composer with photo/file attachments, @mentions, optional thread broadcast toggle, and validation.
 
 import ImageIO
 import PhotosUI
@@ -6,32 +6,33 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 public struct ComposerView: View {
-    let channelName: String
-    let replyingTo: Message?
+    let placeholder: String
+    let broadcastChannelTitle: String?
+    let sendButtonTitle: String
     let isSending: Bool
     let currentUserId: String?
-    let onCancelReply: () -> Void
     let onEditLastOwn: (() -> Bool)?
     let onLoadMembers: () async -> [User]
     let onUpload: (Data, String) async -> Attachment?
-    let onSend: (String, [Attachment]) async -> Bool
+    let onSend: (String, [Attachment], Bool) async -> Bool
 
     public init(
         channelName: String,
-        replyingTo: Message?,
+        placeholder: String? = nil,
+        broadcastChannelTitle: String? = nil,
+        sendButtonTitle: String = "Send",
         isSending: Bool,
         currentUserId: String? = nil,
-        onCancelReply: @escaping () -> Void,
         onEditLastOwn: (() -> Bool)? = nil,
         onLoadMembers: @escaping () async -> [User] = { [] },
         onUpload: @escaping (Data, String) async -> Attachment?,
-        onSend: @escaping (String, [Attachment]) async -> Bool
+        onSend: @escaping (String, [Attachment], Bool) async -> Bool
     ) {
-        self.channelName = channelName
-        self.replyingTo = replyingTo
+        self.placeholder = placeholder ?? "Message \(channelName)"
+        self.broadcastChannelTitle = broadcastChannelTitle
+        self.sendButtonTitle = sendButtonTitle
         self.isSending = isSending
         self.currentUserId = currentUserId
-        self.onCancelReply = onCancelReply
         self.onEditLastOwn = onEditLastOwn
         self.onLoadMembers = onLoadMembers
         self.onUpload = onUpload
@@ -39,6 +40,7 @@ public struct ComposerView: View {
     }
 
     @State private var draft: String = ""
+    @State private var alsoSend: Bool = false
     @State private var sendError: String?
     /// A picked file: a thumbnail for an image at once, its attachment once the upload is done.
     private struct Item: Identifiable {
@@ -75,32 +77,6 @@ public struct ComposerView: View {
     public var body: some View {
         VStack(spacing: 0) {
             Divider()
-
-            if let reply = replyingTo {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Replying to \(reply.author.name)")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.accent)
-                        Text(reply.text)
-                            .font(.caption)
-                            .foregroundStyle(Theme.secondaryText)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    Button {
-                        onCancelReply()
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Cancel reply")
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(Theme.surfaceBackground)
-            }
 
             if let sendError {
                 Text(sendError)
@@ -180,7 +156,7 @@ public struct ComposerView: View {
                         ProgressView()
                             .frame(width: 22, height: 22)
                     } else {
-                        Text("Send")
+                        Text(sendButtonTitle)
                             .font(.subheadline.weight(.semibold))
                     }
                 }
@@ -192,8 +168,31 @@ public struct ComposerView: View {
                 )
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 10)
+            .padding(.top, 10)
+            .padding(.bottom, broadcastChannelTitle == nil ? 10 : 6)
             .background(Theme.pageBackground)
+
+            if let broadcastChannelTitle {
+                Button {
+                    alsoSend.toggle()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: alsoSend ? "checkmark.square.fill" : "square")
+                            .foregroundStyle(alsoSend ? Theme.accent : Theme.secondaryText)
+                        Text("Also send to \(broadcastChannelTitle)")
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .background(Theme.pageBackground)
+                .accessibilityIdentifier("composer.alsoSend")
+                .accessibilityAddTraits(alsoSend ? .isSelected : [])
+            }
         }
         .onChange(of: mentionRange != nil) { _, typing in
             members = nil
@@ -324,7 +323,7 @@ public struct ComposerView: View {
 
     @ViewBuilder
     private var composerField: some View {
-        let field = TextField("Message \(channelName)", text: $draft, axis: .vertical)
+        let field = TextField(placeholder, text: $draft, axis: .vertical)
             .accessibilityIdentifier("composer.input")
             .lineLimit(1...5)
             .padding(.horizontal, 12)
@@ -357,9 +356,11 @@ public struct ComposerView: View {
             sendError = problem
             return
         }
-        let ok = await onSend(text, files)
+        let sendAlso = broadcastChannelTitle != nil && alsoSend
+        let ok = await onSend(text, files, sendAlso)
         if ok {
             draft = ""
+            alsoSend = false
             items = []
             sendError = nil
         }

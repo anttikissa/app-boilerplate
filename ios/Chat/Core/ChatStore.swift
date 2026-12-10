@@ -25,17 +25,20 @@ public final class ChatStore {
     // MARK: - Normalized Entity State
     public private(set) var channelsById: [String: Channel] = [:]
     public private(set) var messagesByChannel: [String: [Message]] = [:]
+    public private(set) var threadParentsById: [String: Message] = [:]
+    public private(set) var repliesByThread: [String: [Message]] = [:]
     public private(set) var profilesByUsername: [String: User] = [:]
     public private(set) var beforeCursorByChannel: [String: String] = [:]
     /// Set while a channel shows an older window (after a jump), so live messages wait until it reaches the newest.
     public private(set) var afterCursorByChannel: [String: String] = [:]
+    public private(set) var beforeCursorByThread: [String: String] = [:]
+    public private(set) var afterCursorByThread: [String: String] = [:]
     public private(set) var sessions: [SessionInfo] = []
     public private(set) var lastSeq: Int = 0
     public private(set) var serverVersion: String?
 
     // MARK: - UI & Navigation State
     public var selectedChannelId: String?
-    public var replyingTo: Message?
     public var use24HourClock: Bool {
         didSet { persistCache() }
     }
@@ -43,6 +46,9 @@ public final class ChatStore {
     public private(set) var isLoadingHistory: Bool = false
     public private(set) var isLoadingOlder: Bool = false
     public private(set) var isLoadingNewer: Bool = false
+    public private(set) var isLoadingThread: Bool = false
+    public private(set) var isLoadingOlderReplies: Bool = false
+    public private(set) var isLoadingNewerReplies: Bool = false
     /// A message to show once its channel opens, such as a search result.
     public var jumpTarget: JumpTarget?
     public private(set) var isSending: Bool = false
@@ -183,13 +189,16 @@ public final class ChatStore {
         currentUser = response.user
         channelsById = [:]
         messagesByChannel = [:]
+        threadParentsById = [:]
+        repliesByThread = [:]
         profilesByUsername = [response.user.username.lowercased(): response.user]
         beforeCursorByChannel = [:]
         afterCursorByChannel = [:]
+        beforeCursorByThread = [:]
+        afterCursorByThread = [:]
         sessions = []
         lastSeq = 0
         selectedChannelId = nil
-        replyingTo = nil
         bannerError = nil
         tokenStore.saveToken(response.token)
         syncFileCookie()
@@ -210,13 +219,16 @@ public final class ChatStore {
         currentSession = nil
         channelsById = [:]
         messagesByChannel = [:]
+        threadParentsById = [:]
+        repliesByThread = [:]
         profilesByUsername = [:]
         beforeCursorByChannel = [:]
         afterCursorByChannel = [:]
+        beforeCursorByThread = [:]
+        afterCursorByThread = [:]
         sessions = []
         lastSeq = 0
         selectedChannelId = nil
-        replyingTo = nil
         connectionState = .offline
         tokenStore.deleteToken()
         syncFileCookie()
@@ -383,9 +395,6 @@ public final class ChatStore {
                     return
                 }
                 channelsById[incoming.id] = incoming
-                if !incoming.joined, replyingTo?.channelId == incoming.id {
-                    replyingTo = nil
-                }
             } else if var existing = channelsById[incoming.id] {
                 existing.memberCount = incoming.memberCount
                 existing.pinCount = incoming.pinCount
@@ -394,12 +403,8 @@ public final class ChatStore {
                 channelsById[incoming.id] = incoming
             }
         case .message(let message):
-            if let after = afterCursorByChannel[message.channelId], message.id > after,
-               !(messagesByChannel[message.channelId]?.contains(where: { $0.id == message.id }) ?? false) {
-                return
-            }
-            let insertedNew = upsert(message: message)
-            if insertedNew, message.channelId != selectedChannelId {
+            let insertedInChannel = upsert(message: message)
+            if insertedInChannel, message.channelId != selectedChannelId {
                 unreadNewCountByChannel[message.channelId, default: 0] += 1
             }
         case .user(let user):
@@ -409,20 +414,43 @@ public final class ChatStore {
         }
     }
 
+    private func patchUser(_ user: User, in m: Message) -> Message {
+        var m = m
+        if m.author.id == user.id {
+            m.author.displayName = user.displayName
+            m.author.photo = user.photo
+            m.author.status = user.status
+        }
+        if m.threadParent?.author.id == user.id {
+            m.threadParent?.author.displayName = user.displayName
+            m.threadParent?.author.photo = user.photo
+            m.threadParent?.author.status = user.status
+        }
+        if var th = m.thread {
+            var changed = false
+            for idx in th.participants.indices where th.participants[idx].id == user.id {
+                th.participants[idx].displayName = user.displayName
+                th.participants[idx].photo = user.photo
+                th.participants[idx].status = user.status
+                changed = true
+            }
+            if changed { m.thread = th }
+        }
+        return m
+    }
+
     /// Updates the cached profile, current user, and loaded message authors from a user change or profile fetch.
     private func applyUser(_ user: User) {
         profilesByUsername[user.username.lowercased()] = user
         if currentUser?.id == user.id { currentUser = user }
         for (channelId, list) in messagesByChannel {
-            messagesByChannel[channelId] = list.map { m in
-                var m = m
-                if m.author.id == user.id {
-                    m.author.displayName = user.displayName
-                    m.author.photo = user.photo
-                    m.author.status = user.status
-                }
-                return m
-            }
+            messagesByChannel[channelId] = list.map { patchUser(user, in: $0) }
+        }
+        for (rootId, parent) in threadParentsById {
+            threadParentsById[rootId] = patchUser(user, in: parent)
+        }
+        for (rootId, list) in repliesByThread {
+            repliesByThread[rootId] = list.map { patchUser(user, in: $0) }
         }
     }
 
@@ -440,6 +468,17 @@ public final class ChatStore {
                 return m
             }
         }
+        for (rootId, var parent) in threadParentsById where parent.author.id == userId {
+            parent.author.status = status
+            threadParentsById[rootId] = parent
+        }
+        for (rootId, list) in repliesByThread where list.contains(where: { $0.author.id == userId }) {
+            repliesByThread[rootId] = list.map { m in
+                var m = m
+                if m.author.id == userId { m.author.status = status }
+                return m
+            }
+        }
     }
 
     /// Puts a user's new profile photo on the current user, cached profile, and on every loaded message they wrote.
@@ -449,8 +488,25 @@ public final class ChatStore {
             profile.photo = photo
             profilesByUsername[key] = profile
         }
-        for (channelId, list) in messagesByChannel where list.contains(where: { $0.author.id == userId }) {
+        for (channelId, list) in messagesByChannel {
             messagesByChannel[channelId] = list.map { m in
+                var m = m
+                if m.author.id == userId { m.author.photo = photo }
+                if var th = m.thread {
+                    for i in th.participants.indices where th.participants[i].id == userId {
+                        th.participants[i].photo = photo
+                    }
+                    m.thread = th
+                }
+                return m
+            }
+        }
+        for (rootId, var parent) in threadParentsById where parent.author.id == userId {
+            parent.author.photo = photo
+            threadParentsById[rootId] = parent
+        }
+        for (rootId, list) in repliesByThread where list.contains(where: { $0.author.id == userId }) {
+            repliesByThread[rootId] = list.map { m in
                 var m = m
                 if m.author.id == userId { m.author.photo = photo }
                 return m
@@ -531,21 +587,48 @@ public final class ChatStore {
 
     @discardableResult
     public func upsert(message: Message) -> Bool {
-        var list = messagesByChannel[message.channelId] ?? []
-        if let idx = list.firstIndex(where: { $0.id == message.id }) {
-            list[idx] = message
-            messagesByChannel[message.channelId] = list
-            return false
-        }
-        list.append(message)
-        list.sort { lhs, rhs in
-            if lhs.createdAt != rhs.createdAt {
-                return lhs.createdAt < rhs.createdAt
+        var insertedInChannel = false
+        let inChannelTimeline = message.threadId == nil || message.alsoSend
+        if inChannelTimeline {
+            var list = messagesByChannel[message.channelId] ?? []
+            if let idx = list.firstIndex(where: { $0.id == message.id }) {
+                list[idx] = message
+                messagesByChannel[message.channelId] = list
+            } else if let after = afterCursorByChannel[message.channelId], message.id > after {
+                // Skip newer messages while viewing an older window.
+            } else {
+                list.append(message)
+                list.sort { lhs, rhs in
+                    if lhs.createdAt != rhs.createdAt {
+                        return lhs.createdAt < rhs.createdAt
+                    }
+                    return lhs.id < rhs.id
+                }
+                messagesByChannel[message.channelId] = list
+                insertedInChannel = true
             }
-            return lhs.id < rhs.id
         }
-        messagesByChannel[message.channelId] = list
-        return true
+        if threadParentsById[message.id] != nil {
+            threadParentsById[message.id] = message
+        }
+        if let rootId = message.threadId, var replies = repliesByThread[rootId] {
+            if let idx = replies.firstIndex(where: { $0.id == message.id }) {
+                replies[idx] = message
+                repliesByThread[rootId] = replies
+            } else if let after = afterCursorByThread[rootId], message.id > after {
+                // Skip newer replies while viewing an older thread window.
+            } else {
+                replies.append(message)
+                replies.sort { lhs, rhs in
+                    if lhs.createdAt != rhs.createdAt {
+                        return lhs.createdAt < rhs.createdAt
+                    }
+                    return lhs.id < rhs.id
+                }
+                repliesByThread[rootId] = replies
+            }
+        }
+        return insertedInChannel
     }
 
     public func replaceChannels(_ channels: [Channel]) {
@@ -584,13 +667,92 @@ public final class ChatStore {
 
     public func selectChannel(_ id: String) async {
         selectedChannelId = id
-        replyingTo = nil
         unreadNewCountByChannel[id] = 0
         persistCache()
 
         guard let channel = channelsById[id], jumpTarget?.channelId != id else { return }
         if !channel.joined || messagesByChannel[id] == nil {
             try? await fetchHistory(channelId: id, reset: true)
+        }
+    }
+
+    // MARK: - Threads
+
+    public func parentMessage(for rootId: String, in channelId: String) -> Message? {
+        threadParentsById[rootId] ?? messagesByChannel[channelId]?.first(where: { $0.id == rootId })
+    }
+
+    public func fetchThread(
+        rootId: String,
+        reset: Bool = true,
+        around: String? = nil
+    ) async throws {
+        guard let baseURL, let token else { return }
+        if reset { isLoadingThread = true } else { isLoadingOlderReplies = true }
+        defer {
+            if reset { isLoadingThread = false } else { isLoadingOlderReplies = false }
+        }
+        let before = reset ? nil : beforeCursorByThread[rootId]
+        let response = try await api.getReplies(
+            baseURL: baseURL,
+            token: token,
+            messageId: rootId,
+            before: before,
+            after: nil,
+            around: around,
+            limit: 100
+        )
+        let actualRoot = response.parent.id
+        threadParentsById[actualRoot] = response.parent
+        upsert(message: response.parent)
+        if reset {
+            repliesByThread[actualRoot] = response.messages
+            afterCursorByThread[actualRoot] = response.after
+        } else {
+            mergeReplies(response.messages, into: actualRoot)
+        }
+        if let beforeCursor = response.before {
+            beforeCursorByThread[actualRoot] = beforeCursor
+        } else {
+            beforeCursorByThread.removeValue(forKey: actualRoot)
+        }
+    }
+
+    public func loadOlderReplies(for rootId: String) async {
+        guard beforeCursorByThread[rootId] != nil, !isLoadingOlderReplies else { return }
+        try? await fetchThread(rootId: rootId, reset: false)
+    }
+
+    public func loadNewerReplies(for rootId: String) async {
+        guard let baseURL, let token, let after = afterCursorByThread[rootId], !isLoadingNewerReplies else { return }
+        isLoadingNewerReplies = true
+        defer { isLoadingNewerReplies = false }
+        guard let response = try? await api.getReplies(
+            baseURL: baseURL, token: token, messageId: rootId, before: nil, after: after, around: nil, limit: 100
+        ) else { return }
+        threadParentsById[response.parent.id] = response.parent
+        mergeReplies(response.messages, into: response.parent.id)
+        afterCursorByThread[response.parent.id] = response.after
+    }
+
+    public func loadAroundReply(_ id: String, in rootId: String) async -> Bool {
+        let has = { self.repliesByThread[rootId]?.contains(where: { $0.id == id }) ?? false }
+        if has() { return true }
+        try? await fetchThread(rootId: rootId, reset: true, around: id)
+        return has()
+    }
+
+    private func mergeReplies(_ messages: [Message], into rootId: String) {
+        let existing = repliesByThread[rootId] ?? []
+        var byId = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
+        for msg in messages {
+            byId[msg.id] = msg
+        }
+        repliesByThread[rootId] = byId.values.sorted { lhs, rhs in
+            if lhs.createdAt != rhs.createdAt {
+                return lhs.createdAt < rhs.createdAt
+            }
+            return lhs.id < rhs.id
         }
     }
 
@@ -642,9 +804,9 @@ public final class ChatStore {
         try? await fetchHistory(channelId: channelId, reset: true)
     }
 
-    /// Opens a channel at a message, for a search result.
-    public func openMessage(_ messageId: String, in channelId: String) {
-        jumpTarget = JumpTarget(channelId: channelId, messageId: messageId)
+    /// Opens a channel at a message (or its thread if it is a thread reply), for a search result.
+    public func openMessage(_ messageId: String, in channelId: String, threadId: String? = nil) {
+        jumpTarget = JumpTarget(channelId: channelId, messageId: messageId, threadId: threadId)
         selectedChannelId = channelId
     }
 
@@ -686,9 +848,6 @@ public final class ChatStore {
         } else {
             channelsById[channel.id] = channel
         }
-        if replyingTo?.channelId == channelId {
-            replyingTo = nil
-        }
         persistCache()
     }
 
@@ -706,7 +865,13 @@ public final class ChatStore {
         beforeCursorByChannel.removeValue(forKey: channelId)
         afterCursorByChannel.removeValue(forKey: channelId)
         unreadNewCountByChannel.removeValue(forKey: channelId)
-        if replyingTo?.channelId == channelId { replyingTo = nil }
+        let droppedRoots = threadParentsById.filter { $0.value.channelId == channelId }.map(\.key)
+        for rootId in droppedRoots {
+            threadParentsById.removeValue(forKey: rootId)
+            repliesByThread.removeValue(forKey: rootId)
+            beforeCursorByThread.removeValue(forKey: rootId)
+            afterCursorByThread.removeValue(forKey: rootId)
+        }
         if selectedChannelId == channelId { selectedChannelId = nil }
     }
 
@@ -715,8 +880,14 @@ public final class ChatStore {
         return try await api.uploadFile(baseURL: baseURL, token: token, data: data, name: name)
     }
 
-    public func sendMessage(text: String, files: [Attachment] = []) async throws {
-        guard let baseURL, let token, let channelId = selectedChannelId else {
+    public func sendMessage(
+        text: String,
+        files: [Attachment] = [],
+        channelId explicitChannelId: String? = nil,
+        threadId: String? = nil,
+        alsoSend: Bool = false
+    ) async throws {
+        guard let baseURL, let token, let channelId = explicitChannelId ?? selectedChannelId else {
             throw APIError.network("Select a channel first.")
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -726,20 +897,22 @@ public final class ChatStore {
         defer { isSending = false }
 
         let nonce = Crockford.randomNonce(length: 8)
-        let replyId = replyingTo?.id
         let message = try await api.postMessage(
             baseURL: baseURL,
             token: token,
             channelId: channelId,
             text: trimmed,
             files: files,
-            replyTo: replyId,
+            threadId: threadId,
+            alsoSend: threadId != nil && alsoSend,
             nonce: nonce
         )
         upsert(message: message)
-        replyingTo = nil
-        if afterCursorByChannel[channelId] != nil {
+        if (threadId == nil || alsoSend), afterCursorByChannel[channelId] != nil {
             try? await fetchHistory(channelId: channelId, reset: true)
+        }
+        if let rootId = threadId, afterCursorByThread[rootId] != nil {
+            try? await fetchThread(rootId: rootId, reset: true)
         }
         persistCache()
     }
@@ -756,16 +929,19 @@ public final class ChatStore {
     public func deleteMessage(_ messageId: String) async throws {
         guard let baseURL, let token else { throw APIError.network("Not signed in.") }
         let updated = try await api.deleteMessage(baseURL: baseURL, token: token, messageId: messageId)
-        let wasPinned = messagesByChannel[updated.channelId]?.first(where: { $0.id == messageId })?.pinned != nil
+        let wasPinned = existingMessage(id: messageId, channelId: updated.channelId, threadId: updated.threadId)?.pinned != nil
         upsert(message: updated)
         if wasPinned, updated.pinned == nil, var ch = channelsById[updated.channelId] {
             ch.pinCount = max(0, ch.pinCount - 1)
             channelsById[ch.id] = ch
         }
-        if replyingTo?.id == messageId {
-            replyingTo = nil
-        }
         persistCache()
+    }
+
+    private func existingMessage(id: String, channelId: String, threadId: String?) -> Message? {
+        if let found = messagesByChannel[channelId]?.first(where: { $0.id == id }) { return found }
+        if let tid = threadId, let found = repliesByThread[tid]?.first(where: { $0.id == id }) { return found }
+        return threadParentsById[id]
     }
 
     public func pins(in channelId: String) async throws -> [Message] {
@@ -776,7 +952,7 @@ public final class ChatStore {
     public func pinMessage(_ message: Message) async throws {
         guard let baseURL, let token else { throw APIError.network("Not signed in.") }
         let updated = try await api.pinMessage(baseURL: baseURL, token: token, messageId: message.id)
-        let wasPinned = messagesByChannel[updated.channelId]?.first(where: { $0.id == message.id })?.pinned != nil
+        let wasPinned = existingMessage(id: message.id, channelId: updated.channelId, threadId: updated.threadId)?.pinned != nil
         upsert(message: updated)
         if !wasPinned, updated.pinned != nil, var ch = channelsById[updated.channelId] {
             ch.pinCount += 1
@@ -788,7 +964,7 @@ public final class ChatStore {
     public func unpinMessage(_ message: Message) async throws {
         guard let baseURL, let token else { throw APIError.network("Not signed in.") }
         let updated = try await api.unpinMessage(baseURL: baseURL, token: token, messageId: message.id)
-        let wasPinned = messagesByChannel[updated.channelId]?.first(where: { $0.id == message.id })?.pinned != nil
+        let wasPinned = existingMessage(id: message.id, channelId: updated.channelId, threadId: updated.threadId)?.pinned != nil
         upsert(message: updated)
         if wasPinned, updated.pinned == nil, var ch = channelsById[updated.channelId] {
             ch.pinCount = max(0, ch.pinCount - 1)
@@ -888,4 +1064,11 @@ public final class ChatStore {
 public struct JumpTarget: Equatable, Sendable {
     public let channelId: String
     public let messageId: String
+    public let threadId: String?
+
+    public init(channelId: String, messageId: String, threadId: String? = nil) {
+        self.channelId = channelId
+        self.messageId = messageId
+        self.threadId = threadId
+    }
 }

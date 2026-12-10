@@ -13,7 +13,7 @@ import { upload } from './attach'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { deep, getOwner, onCleanup, snapshot } from 'solid-js'
-import { bind, dialog, h, list, pastedFiles, scope, toast, trackKeyboard, typeToFocus } from './dom'
+import { append, bind, dialog, h, list, pastedFiles, scope, toast, trackKeyboard, typeToFocus } from './dom'
 import { field, form } from './form'
 import { mentionNodes, mentionSuggest } from './mentions'
 import { pickEmoji } from './emoji-picker'
@@ -22,6 +22,7 @@ import {
 	buildVersion,
 	channelOf,
 	clearStatus,
+	closeThread,
 	addMember,
 	createChannel,
 	deleteMessage,
@@ -33,6 +34,8 @@ import {
 	loadNewer,
 	loadOlder,
 	navigate,
+	openInChannel,
+	openThreadRoute,
 	pinMessage,
 	setStatus,
 	shownStatus,
@@ -41,11 +44,13 @@ import {
 	setState,
 	showMessage,
 	state,
+	threadOf,
 	toggleReaction,
 	unpinMessage,
 } from './state'
 import { settingsView } from './settings'
 import { bindProfileTrigger, profilePane } from './profile'
+import { broadcastBannerView, hoverBarView, threadPaneView, threadStripView } from './threads'
 import { openViewer } from './viewer'
 import { searchField, searching, searchInput, searchView } from './search'
 
@@ -330,19 +335,25 @@ export function appView() {
 	const settings = guest ? null : settingsView()
 	const results = searchView()
 	const owner = getOwner()
+	const threadPane = threadPaneView({
+		renderMessage: (mid, opts) => messageView(mid, opts),
+		renderComposer: (cid, tid, onSent) => composerView(cid, tid, onSent),
+		channelTitle,
+		onGuestLogIn: () => openAuthModal(false, copy.guestLogInReason),
+		onGuestJoin: (name) => openAuthModal(true, copy.guestReplyReason(name)),
+		onJoin: (cid) => join(cid).catch((e) => toast(e.message)),
+	})
 	bind(
-		() => `${state.path} ${channelId() ?? ''} ${searching()}`,
-		() => {
-			const path = state.path
-			const id = channelId()
+		() => (searching() ? 'search' : state.path === '/settings' ? 'settings' : (channelId() ?? 'empty')),
+		(mode) => {
 			content.replaceChildren()
-			if (searching()) return content.append(results)
-			if (path === '/settings') {
+			if (mode === 'search') return content.append(results)
+			if (mode === 'settings') {
 				if (settings) return content.append(settings)
 				queueMicrotask(() => openAuthModal(false, copy.guestSettingsReason))
 				return content.append(h('p', { class: 'empty' }, copy.guestSettingsReason))
 			}
-			if (!id) {
+			if (mode === 'empty') {
 				if (!guest) return content.append(h('p', { class: 'empty' }, copy.pickChannel))
 				const hasChannels = Object.keys(state.channels).length > 0
 				return content.append(
@@ -363,17 +374,17 @@ export function appView() {
 					),
 				)
 			}
-			if (!timelines.has(id)) scope(() => timelines.set(id, channelView(id)), owner)
-			content.append(timelines.get(id)!.el)
+			if (!timelines.has(mode)) scope(() => timelines.set(mode, channelView(mode)), owner)
+			content.append(timelines.get(mode)!.el, threadPane.resizer, threadPane.pane)
 		},
 	)
 	bind(
 		() => {
 			const id = channelId()
-			return [id, !!(id && state.channels[id]?.joined)] as const
+			return [id, !!(id && state.channels[id]?.joined), threadOf(state.path)] as const
 		},
-		([id, joined]) => {
-			if (!id || !joined || matchMedia('(pointer: coarse)').matches) return
+		([id, joined, tid]) => {
+			if (!id || !joined || tid || matchMedia('(pointer: coarse)').matches) return
 			queueMicrotask(() => {
 				if (document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea')) return
 				content.querySelector<HTMLTextAreaElement>(`#composer-${id}`)?.focus({ preventScroll: true })
@@ -386,12 +397,19 @@ export function appView() {
 			const id = channelId()
 			if (!id || !state.channels[id]?.joined) return null
 			if (state.editing) return content.querySelector<HTMLTextAreaElement>('.edit-input')
+			const tid = threadOf(state.path)
+			if (tid) return content.querySelector<HTMLTextAreaElement>(`#thread-composer-${tid}`)
 			return content.querySelector<HTMLTextAreaElement>(`#composer-${id}`)
 		},
 		() => {
 			const id = channelId()
 			if (!id || !state.channels[id]?.joined || state.editing) return false
-			const ids = state.timelines[id]?.ids ?? []
+			const tid = threadOf(state.path)
+			const inThreadComposer = !!document.activeElement?.closest('.thread-pane')
+			const ids =
+				tid && (inThreadComposer || !document.activeElement?.closest('.channel'))
+					? (state.threads[tid]?.ids ?? [])
+					: (state.timelines[id]?.ids ?? [])
 			for (let i = ids.length - 1; i >= 0; i--) {
 				const m = state.messages[ids[i]]
 				if (m && !m.deletedAt && !m.kind && m.author.id === state.me?.id) {
@@ -403,11 +421,25 @@ export function appView() {
 		},
 	)
 	trackKeyboard(() => {
+		if (document.activeElement?.closest('.thread-pane .composer')) {
+			threadPane.stick()
+			return true
+		}
 		const id = channelId()
 		if (!id || !document.activeElement?.closest('.composer')) return false
 		timelines.get(id)?.stick()
 		return true
 	})
+	const onKeyDown = (e: KeyboardEvent) => {
+		if (e.key !== 'Escape' || e.defaultPrevented) return
+		if (document.querySelector('dialog[open]') || state.editing || state.profile) return
+		if (threadOf(state.path)) {
+			e.preventDefault()
+			closeThread()
+		}
+	}
+	document.addEventListener('keydown', onKeyDown)
+	onCleanup(() => document.removeEventListener('keydown', onKeyDown))
 	const offline = h('div', { class: 'offline', role: 'status' }, copy.reconnecting)
 	bind(
 		() => state.connected,
@@ -484,6 +516,20 @@ const time = (iso: string, clock: string) => {
 		...(today ? {} : { month: 'short', day: 'numeric' }),
 		hour12: clock === 'auto' ? undefined : clock === '12',
 	}).format(d)
+}
+
+const fullTime = (iso: string, clock: string) => {
+	const d = new Date(iso)
+	const today = d.toDateString() === new Date().toDateString()
+	const clockPart = new Intl.DateTimeFormat(undefined, {
+		hour: 'numeric',
+		minute: '2-digit',
+		second: '2-digit',
+		hour12: clock === 'auto' ? undefined : clock === '12',
+	}).format(d)
+	if (today) return `Today at ${clockPart}`
+	const datePart = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(d)
+	return `${datePart} at ${clockPart}`
 }
 
 const emojis = ['👍', '❤️', '😂', '🎉', '😮', '😢']
@@ -611,7 +657,12 @@ function openPins(channelId: string) {
 							class: 'pin-jump',
 							onclick: () => {
 								d.close()
-								showMessage(channelId, m.id)
+								if (m.threadId) {
+									openThreadRoute(channelId, m.threadId)
+									showMessage(channelId, m.id, m.threadId)
+								} else {
+									showMessage(channelId, m.id)
+								}
 							},
 						},
 						h(
@@ -1260,8 +1311,9 @@ function inlineEditView(id: string) {
 	return { el: box, dispose: tray.dispose }
 }
 
-function messageView(id: string) {
-	const el = h('article', { class: 'message', id: `m-${id}` })
+function messageView(id: string, opts: { inThread?: boolean; listIds?: () => string[] } = {}) {
+	const inThread = !!opts.inThread
+	const el = h('article', { class: 'message', id: inThread ? `tm-${id}` : `m-${id}` })
 	const currentActionable = () => {
 		const raw = state.messages[id]
 		if (!raw || raw.deletedAt || (state.me && !state.channels[raw.channelId]?.joined)) return null
@@ -1288,7 +1340,7 @@ function messageView(id: string) {
 			if (!m || !point) return
 			longPressedAt = Date.now()
 			window.getSelection()?.removeAllRanges()
-			openMessageMenu(m, el, point)
+			openMessageMenu(m, el, point, { inThread })
 		}, 450)
 	})
 	el.addEventListener('pointermove', (e) => {
@@ -1304,11 +1356,35 @@ function messageView(id: string) {
 		if (!m) return
 		e.preventDefault()
 		if (Date.now() - longPressedAt < 500) return
-		openMessageMenu(m, el, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined)
+		openMessageMenu(m, el, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : undefined, { inThread })
 	})
 
+	const hoverBar = hoverBarView(id, {
+		inThread,
+		onReact: (m, emoji) => {
+			if (!state.me) return openAuthModal(true, copy.guestReactReason(state.channels[m.channelId]?.name ?? ''))
+			toggleReaction(snapshot(deep(m)), emoji).catch((x) => toast(x.message))
+		},
+		onReply: (m) => openThreadRoute(m.channelId, m.threadId ?? m.id),
+		onMore: (m, btn) => {
+			const r = btn.getBoundingClientRect()
+			openMessageMenu(snapshot(deep(m)), el, { x: r.left, y: r.bottom + 4 }, { inThread })
+		},
+	})
 	const pinSlot = h('div', { class: 'pin-slot', hidden: true })
-	const replySlot = h('div', { class: 'reply-slot', hidden: true })
+	const broadcastBanner = inThread ? null : broadcastBannerView(id)
+	const alsoSentEl = inThread
+		? h('button', {
+				type: 'button',
+				class: 'also-sent-note',
+				hidden: true,
+				onclick: () => {
+					const m = state.messages[id]
+					if (m) openInChannel(m.channelId, m.id)
+				},
+			})
+		: null
+	if (alsoSentEl) tooltip(alsoSentEl, () => copy.openInChannel)
 	const avatarEl = avatar()
 	const avatarBtn = h('button', { type: 'button', class: 'avatar-button' }, avatarEl)
 	const gutterTime = h('time', { class: 'gutter-time' })
@@ -1317,15 +1393,51 @@ function messageView(id: string) {
 	bindProfileTrigger(nick, () => state.messages[id]?.author)
 	const statusEl = h('button', { type: 'button', class: 'status-emoji', hidden: true })
 	const timeEl = h('time', {})
+	const timeWrap = inThread
+		? h(
+				'button',
+				{
+					type: 'button',
+					class: 'time-link',
+					onclick: () => {
+						const m = state.messages[id]
+						if (m && (!m.threadId || m.alsoSend)) openInChannel(m.channelId, m.id)
+					},
+				},
+				timeEl,
+			)
+		: timeEl
+	if (inThread) {
+		tooltip(timeWrap as HTMLElement, () => {
+			const m = state.messages[id]
+			if (!m || (m.threadId && !m.alsoSend)) return ''
+			return `${copy.openInChannel}\n${fullTime(m.createdAt, state.clock)}`
+		})
+		bind(
+			() => {
+				const m = state.messages[id]
+				return !!m && (!m.threadId || m.alsoSend)
+			},
+			(inChannel) => {
+				;(timeWrap as HTMLButtonElement).disabled = !inChannel
+				timeWrap.classList.toggle('is-link', inChannel)
+				if (inChannel) timeWrap.setAttribute('aria-label', copy.openInChannel)
+				else timeWrap.removeAttribute('aria-label')
+			},
+		)
+	}
 	const editedEl = h('span', { class: 'edited', hidden: true }, copy.edited)
 	const bodyEl = h('p', { class: 'text' })
 	const editSlot = h('div', { class: 'edit-slot', hidden: true })
 	const filesEl = h('div', { class: 'files', hidden: true })
 	const reactionsEl = h('div', { class: 'reactions', hidden: true })
+	const threadStrip = inThread ? null : threadStripView(id)
 
-	el.append(
+	append(el, [
+		hoverBar,
 		pinSlot,
-		replySlot,
+		broadcastBanner,
+		alsoSentEl,
 		h(
 			'div',
 			{ class: 'message-row' },
@@ -1333,14 +1445,15 @@ function messageView(id: string) {
 			h(
 				'div',
 				{ class: 'message-main' },
-				h('header', {}, nick, statusEl, timeEl, editedEl),
+				h('header', {}, nick, statusEl, timeWrap, editedEl),
 				bodyEl,
 				editSlot,
 				filesEl,
 				reactionsEl,
+				threadStrip,
 			),
 		),
-	)
+	])
 
 	bind(
 		() => {
@@ -1358,15 +1471,16 @@ function messageView(id: string) {
 		},
 	)
 	bind(
-		() => continues(id),
+		() => continues(id, opts.listIds, inThread),
 		(c) => el.classList.toggle('continued', c),
 	)
 
 	bind(
-		() => state.highlight === id,
+		() => (state.highlight?.id === id && state.highlight.inThread === inThread ? state.highlight : null),
 		(highlighted) => {
-			el.classList.toggle('highlight', highlighted)
-			if (highlighted) requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }))
+			const active = !!highlighted
+			el.classList.toggle('highlight', active)
+			if (active) requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }))
 		},
 	)
 	bind(
@@ -1389,27 +1503,19 @@ function messageView(id: string) {
 			pinSlot.replaceChildren(h('div', { class: 'pinned-badge' }, pinIcon(), h('span', {}, copy.pinnedBy(by))))
 		},
 	)
-	bind(
-		() => state.messages[id]?.replyTo?.id ?? null,
-		(replyId) => {
-			const m = state.messages[id]
-			if (!replyId || !m?.replyTo) {
-				replySlot.hidden = true
-				replySlot.replaceChildren()
-				return
-			}
-			replySlot.hidden = false
-			replySlot.replaceChildren(
-				h(
-					'button',
-					{ type: 'button', class: 'reply-to', onclick: () => showMessage(m.channelId, replyId) },
-					h('span', { class: 'nick' }, nameOf(m.replyTo.author)),
-					' ',
-					m.replyTo.excerpt,
-				),
-			)
-		},
-	)
+	if (alsoSentEl) {
+		bind(
+			() => {
+				const m = state.messages[id]
+				if (!m || !m.threadId || !m.alsoSend) return null
+				return state.channels[m.channelId]?.name ?? null
+			},
+			(name) => {
+				alsoSentEl.hidden = !name
+				if (name) alsoSentEl.textContent = copy.alsoSentToChannel(name)
+			},
+		)
+	}
 	bind(
 		() => {
 			const m = state.messages[id]
@@ -1503,13 +1609,17 @@ function messageView(id: string) {
 }
 
 // Whether a message continues its author's group: the same person posted the message above it within 5
-// minutes on the same day. System messages, replies, and pinned messages always start a group.
-function continues(id: string) {
+// minutes on the same day. System messages, broadcast replies, pinned messages, and messages after a
+// channel thread strip always start a group.
+function continues(id: string, listIds?: () => string[], inThread = false) {
 	const m = state.messages[id]
-	if (!m || m.kind || m.replyTo || m.pinned) return false
-	const ids = state.timelines[m.channelId]?.ids ?? []
-	const p = state.messages[ids[ids.indexOf(id) - 1] ?? '']
+	if (!m || m.kind || m.pinned || (m.threadId && m.alsoSend)) return false
+	const ids = listIds ? listIds() : (state.timelines[m.channelId]?.ids ?? [])
+	const idx = ids.indexOf(id)
+	if (idx <= 0) return false
+	const p = state.messages[ids[idx - 1] ?? '']
 	if (!p || p.kind || p.author.id !== m.author.id) return false
+	if (!inThread && p.thread) return false
 	const [a, b] = [new Date(p.createdAt), new Date(m.createdAt)]
 	return b.getTime() - a.getTime() < 5 * 60_000 && a.toDateString() === b.toDateString()
 }
@@ -1544,11 +1654,16 @@ function fileView(id: string, f: Attachment) {
 	)
 }
 
-// Opens the viewer on one image, with every loaded image of the channel to turn through.
+// Opens the viewer on one image, with every loaded image of the channel or open thread to turn through.
 function openGallery(id: string, file: string) {
-	const channelId = state.messages[id]?.channelId
-	if (!channelId) return
-	const items = (state.timelines[channelId]?.ids ?? []).flatMap((mid) => {
+	const msg = state.messages[id]
+	if (!msg) return
+	const tid = threadOf(state.path)
+	const ids =
+		tid && (id === tid || msg.threadId === tid)
+			? [tid, ...(state.threads[tid]?.ids ?? [])]
+			: (state.timelines[msg.channelId]?.ids ?? [])
+	const items = ids.flatMap((mid) => {
 		const m = state.messages[mid]
 		if (!m || m.deletedAt) return []
 		return m.files
@@ -1608,7 +1723,12 @@ function confirmDeleteMessage(m: Message) {
 	)
 }
 
-function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y: number }) {
+function openMessageMenu(
+	m: Message,
+	anchor: HTMLElement,
+	point?: { x: number; y: number },
+	opts: { inThread?: boolean } = {},
+) {
 	const mine = new Set(m.reactions.filter((r) => r.mine).map((r) => r.emoji))
 	const reactionButtons = emojis.map((e) =>
 		h(
@@ -1627,23 +1747,38 @@ function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y
 			e,
 		),
 	)
-	const replyButton = m.kind
-		? null
-		: h(
-				'button',
-				{
-					type: 'button',
-					class: 'menu-item',
-					onclick: () => {
-						d.close()
-						if (!state.me) return openAuthModal(true, copy.guestReplyReason(state.channels[m.channelId]?.name ?? ''))
-						setState((s) => void (s.replyTo = m.id))
-						document.querySelector<HTMLTextAreaElement>(`#composer-${m.channelId}`)?.focus()
+	const replyButton =
+		m.kind || opts.inThread
+			? null
+			: h(
+					'button',
+					{
+						type: 'button',
+						class: 'menu-item',
+						onclick: () => {
+							d.close()
+							openThreadRoute(m.channelId, m.threadId ?? m.id)
+						},
 					},
-				},
-				replyIcon(),
-				h('span', {}, copy.reply),
-			)
+					replyIcon(),
+					h('span', {}, copy.replyInThread),
+				)
+	const openChannelButton =
+		!m.kind && opts.inThread && (!m.threadId || m.alsoSend)
+			? h(
+					'button',
+					{
+						type: 'button',
+						class: 'menu-item',
+						onclick: () => {
+							d.close()
+							openInChannel(m.channelId, m.id)
+						},
+					},
+					replyIcon(),
+					h('span', {}, copy.openInChannel),
+				)
+			: null
 	const pinButton =
 		!m.kind && state.me && state.channels[m.channelId]?.joined
 			? h(
@@ -1695,8 +1830,10 @@ function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y
 		'dialog',
 		{ class: 'message-menu', tabindex: -1, 'aria-label': `${nameOf(m.author)} message actions` },
 		h('div', { class: 'menu-reactions', role: 'group', 'aria-label': copy.react }, reactionButtons),
-		replyButton && h('div', { class: 'menu-divider', role: 'separator' }),
+		(replyButton || openChannelButton || pinButton || editButton || deleteButton) &&
+			h('div', { class: 'menu-divider', role: 'separator' }),
 		replyButton,
+		openChannelButton,
 		pinButton,
 		editButton,
 		deleteButton,
@@ -1730,31 +1867,28 @@ function openMessageMenu(m: Message, anchor: HTMLElement, point?: { x: number; y
 	else (replyButton ?? reactionButtons[0]).focus()
 }
 
-function composerView(channelId: string) {
+function composerView(channelId: string, threadId: string | null = null, onSent?: () => void) {
+	const isThread = !!threadId
+	const placeholder = isThread ? copy.replyInThreadPlaceholder : copy.messagePlaceholder
 	const input = h('textarea', {
-		id: `composer-${channelId}`,
+		id: isThread ? `thread-composer-${threadId}` : `composer-${channelId}`,
 		rows: 1,
-		placeholder: copy.messagePlaceholder,
-		'aria-label': copy.messagePlaceholder,
+		placeholder,
+		'aria-label': placeholder,
 	})
 	const error = h('div', { class: 'field-error', role: 'alert' })
-	const replying = h('div', { class: 'replying' })
-	bind(
-		() => {
-			const r = state.replyTo && state.messages[state.replyTo]
-			return r && r.channelId === channelId ? nameOf(r.author) : null
-		},
-		(name) => {
-			replying.replaceChildren()
-			if (!name) return
-			const cancel = h(
-				'button',
-				{ type: 'button', class: 'quiet', onclick: () => setState((s) => void (s.replyTo = null)) },
-				copy.cancelReply,
-			)
-			replying.append(copy.replyingTo(name), ' ', cancel)
-		},
-	)
+	const alsoSendInput = isThread ? h('input', { type: 'checkbox' }) : null
+	const alsoSendText = isThread ? h('span', {}) : null
+	const alsoSendRow =
+		isThread && alsoSendInput && alsoSendText
+			? h('label', { class: 'checkbox also-send-row' }, alsoSendInput, alsoSendText)
+			: null
+	if (isThread && alsoSendText) {
+		bind(
+			() => state.channels[channelId]?.name ?? '',
+			(name) => (alsoSendText.textContent = copy.alsoSendToChannel(name)),
+		)
+	}
 	// Files upload as soon as they are picked; Send waits for the ones still on the way.
 	const tray = attachmentTray({
 		onError: (msg) => (error.textContent = msg),
@@ -1763,26 +1897,31 @@ function composerView(channelId: string) {
 	onCleanup(() => tray.dispose())
 	bindFilePaste(input, tray.addFiles)
 	const mentions = mentionSuggest(input, channelId, () => state.me?.id)
+	const submitLabel = isThread ? copy.reply : copy.send
 	const submit = async () => {
 		const text = input.value
 		const problem = messageProblem(text)
 		if (problem && !(tray.count() && !text.trim())) return (error.textContent = problem)
 		error.textContent = ''
-		const replyTo = state.replyTo && state.messages[state.replyTo]?.channelId === channelId ? state.replyTo : null
+		const alsoSend = !!alsoSendInput?.checked
 		const sending = tray.take()
 		input.value = ''
-		setState((s) => void (s.replyTo = null))
+		if (alsoSendInput) alsoSendInput.checked = false
 		try {
 			button.disabled = true
 			if (sending.length) button.textContent = copy.uploading
 			const files = (await Promise.all(sending.map((p) => p.done))).filter((f): f is Attachment => f !== null)
-			if (text.trim() || files.length) await send(channelId, text.trim() ? text : '', files, replyTo)
+			if (text.trim() || files.length) {
+				onSent?.()
+				await send(channelId, text.trim() ? text : '', files, threadId, alsoSend)
+			}
 		} catch (e) {
 			input.value ||= text
+			if (alsoSendInput) alsoSendInput.checked = alsoSend
 			error.textContent = (e as Error).message
 		} finally {
 			button.disabled = false
-			button.textContent = copy.send
+			button.textContent = submitLabel
 			for (const p of sending) if (p.revoke && p.preview) URL.revokeObjectURL(p.preview)
 		}
 	}
@@ -1792,14 +1931,14 @@ function composerView(channelId: string) {
 			submit()
 		}
 	})
-	const button = h('button', { type: 'button', class: 'primary', onclick: submit }, copy.send)
+	const button = h('button', { type: 'button', class: 'primary', onclick: submit }, submitLabel)
 	const composer = h(
 		'div',
-		{ class: 'composer' },
+		{ class: isThread ? 'composer thread-composer' : 'composer' },
 		mentions,
-		replying,
 		tray.el,
 		h('div', { class: 'composer-row' }, tray.attachButton(), tray.picker, input, button),
+		alsoSendRow,
 		error,
 	)
 	composer.addEventListener('dragover', (e) => {

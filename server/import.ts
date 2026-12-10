@@ -209,7 +209,7 @@ export function importHistory(dir: string) {
 		private: boolean
 		createdAt: number
 		members: Map<string, number>
-		messages: (Event & { id: string; replyTo: string | null; excerpt: string | null })[]
+		messages: (Event & { id: string; threadId: string | null })[]
 	}[] = []
 	const chatDir = join(dir, 'chat')
 	for (const folder of readdirSync(chatDir).sort()) {
@@ -244,8 +244,7 @@ export function importHistory(dir: string) {
 			if (e.kind === 'message' && !e.deleted && !e.text.trim() && !e.files.length)
 				return bad('a message needs text or a file')
 			for (const f of e.files) if (!existsSync(join(dir, 'files', f))) bad(`files/${f} does not exist`)
-			let replyTo: string | null = null
-			let excerpt: string | null = null
+			let threadId: string | null = null
 			if (e.reply) {
 				const { user, minute } = e.reply
 				const target = messages.findLast(
@@ -253,9 +252,7 @@ export function importHistory(dir: string) {
 				)
 				if (!target) return bad(`no message from ${user} at that minute to reply to`)
 				if (target.deleted) return bad('a deleted message cannot be replied to')
-				replyTo = target.id
-				const summary = target.text || target.files.map((f) => `📎 ${basename(f)}`).join(' ')
-				excerpt = summary.length > 100 ? summary.slice(0, 99).trimEnd() + '…' : summary
+				threadId = target.threadId ?? target.id
 			}
 			for (const r of e.reactions) {
 				if (!known.has(r.user)) bad(`${r.user} is not in users.ason`)
@@ -268,7 +265,7 @@ export function importHistory(dir: string) {
 				if (!known.has(e.pinnedBy)) bad(`${e.pinnedBy} is not in users.ason`)
 				else if (!members.has(e.pinnedBy)) bad(`${e.pinnedBy} must join before pinning`)
 			}
-			messages.push({ ...e, id: tidAt('m', e.ms), replyTo, excerpt })
+			messages.push({ ...e, id: tidAt('m', e.ms), threadId })
 		})
 		if (events.length)
 			channels.push({
@@ -320,7 +317,7 @@ export function importHistory(dir: string) {
 		const names = new Map(users.map((u) => [u.username, u.name]))
 		const member = db.query('INSERT INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)')
 		const message = db.query(
-			`INSERT INTO messages (id, channel_id, user_id, kind, text, files, reply_to, reply_excerpt, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by)
+			`INSERT INTO messages (id, channel_id, user_id, kind, text, files, thread_id, also_send, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		)
 		const reaction = db.query('INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)')
@@ -345,8 +342,8 @@ export function importHistory(dir: string) {
 								),
 								'short',
 							),
-					m.replyTo,
-					m.excerpt,
+					m.threadId,
+					0,
 					m.id,
 					m.ms,
 					m.edited === undefined ? null : Math.max(m.edited, m.ms + 60_000),
@@ -357,22 +354,7 @@ export function importHistory(dir: string) {
 				if (m.deleted) continue
 				if (pinnedAt && pinnedBy) {
 					const pinMsgId = tidAt('m', pinnedAt)
-					message.run(
-						pinMsgId,
-						c.id,
-						pinnedBy,
-						'pinned',
-						'',
-						null,
-						null,
-						null,
-						pinMsgId,
-						pinnedAt,
-						null,
-						null,
-						null,
-						null,
-					)
+					message.run(pinMsgId, c.id, pinnedBy, 'pinned', '', null, null, 0, pinMsgId, pinnedAt, null, null, null, null)
 				}
 				saveMentions(m.id, m.text)
 				for (const r of m.reactions) {

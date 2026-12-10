@@ -84,6 +84,9 @@ function knownUser(username: string, fallback?: BasicUser | null): User | Profil
 	if (state.me?.username.toLowerCase() === key) return state.me
 	for (const m of Object.values(state.messages)) {
 		if (m.author.username.toLowerCase() === key) return m.author
+		if (m.threadParent?.author.username.toLowerCase() === key) return m.threadParent.author
+		const participant = m.thread?.participants.find((u) => u.username.toLowerCase() === key)
+		if (participant) return participant
 	}
 	if (!fallback) return null
 	return {

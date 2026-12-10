@@ -1,118 +1,139 @@
 {
-  "channels": {
-    "channels": [
-      {
-        "id": "c1m98601g0qp",
-        "name": "builds",
-        "createdAt": "2026-12-07T12:00:00Z",
-        "memberCount": 3,
-        "joined": true
-      }
-    ]
-  },
-  "history": {
-    "messages": [
-      {
-        "id": "m1m9863pp0en",
-        "channelId": "c1m98601g0qp",
-        "author": {
-          "id": "u1m98601g02r",
-          "username": "alice"
-        },
-        "text": "Build 418 passed the smoke tests on staging. Are we clear to cut the release today, or should we hold for the iOS cache fix?",
-        "createdAt": "2026-12-07T12:02:00Z",
-        "replyTo": null,
-        "reactions": [
-          {
-            "emoji": "👍",
-            "count": 2,
-            "mine": true
-          },
-          {
-            "emoji": "👀",
-            "count": 1,
-            "mine": false
-          }
-        ]
-      },
-      {
-        "id": "m1m98696f0he",
-        "channelId": "c1m98601g0qp",
-        "author": {
-          "id": "u1m98601g04j",
-          "username": "carol"
-        },
-        "text": "Web reconnect looks solid now — I tested a dropped connection mid-post and the retry kept a single message.",
-        "createdAt": "2026-12-07T12:05:00Z",
-        "replyTo": null,
-        "reactions": [
-          {
-            "emoji": "🎉",
-            "count": 1,
-            "mine": false
-          }
-        ]
-      },
-      {
-        "id": "m1m986cvn0qf",
-        "channelId": "c1m98601g0qp",
-        "author": {
-          "id": "u1m98601g07a",
-          "username": "bob"
-        },
-        "text": "We are clear to ship. The iOS offline cache opens cleanly on the last state and catches up once the stream connects.",
-        "createdAt": "2026-12-07T12:07:00Z",
-        "replyTo": {
-          "id": "m1m9863pp0en",
-          "author": {
-            "id": "u1m98601g02r",
-            "username": "alice"
-          },
-          "excerpt": "Build 418 passed the smoke tests on staging..."
-        },
-        "reactions": [
-          {
-            "emoji": "👍",
-            "count": 1,
-            "mine": false
-          }
-        ]
-      },
-      {
-        "id": "m1m986ggv00j",
-        "channelId": "c1m98601g0qp",
-        "author": {
-          "id": "u1m98601g02r",
-          "username": "alice"
-        },
-        "text": "Great, starting the release now. I will post here once the server restarts.",
-        "createdAt": "2026-12-07T12:09:00Z",
-        "replyTo": null,
-        "reactions": []
-      }
-    ],
-    "before": null
-  },
-  "changes": {
-    "changes": [
-      {
-        "seq": 4,
-        "type": "message",
-        "message": {
-          "id": "m1m986ggv00j",
-          "channelId": "c1m98601g0qp",
-          "author": {
-            "id": "u1m98601g02r",
-            "username": "alice"
-          },
-          "text": "Great, starting the release now. I will post here once the server restarts.",
-          "createdAt": "2026-12-07T12:09:00Z",
-          "replyTo": null,
-          "reactions": []
-        }
-      }
-    ],
-    "seq": 4,
-    "more": false
-  }
+	"channels": {
+		"channels": [
+			{
+				"id": "c1m98601g0qp",
+				"name": "builds",
+				"createdAt": "2026-12-07T12:00:00Z",
+				"memberCount": 3,
+				"joined": true
+			}
+		]
+	},
+	"history": {
+		"messages": [
+			{
+				"id": "m1m9863pp0en",
+				"channelId": "c1m98601g0qp",
+				"author": {
+					"id": "u1m98601g02r",
+					"username": "alice"
+				},
+				"text": "Build 418 passed the smoke tests on staging. Are we clear to cut the release today, or should we hold for the iOS cache fix?",
+				"createdAt": "2026-12-07T12:02:00Z",
+				"threadId": null,
+				"alsoSend": false,
+				"threadParent": null,
+				"thread": {
+					"count": 1,
+					"lastReplyAt": "2026-12-07T12:07:00Z",
+					"participants": [
+						{
+							"id": "u1m98601g07a",
+							"username": "bob"
+						}
+					]
+				},
+				"reactions": [
+					{
+						"emoji": "👍",
+						"count": 2,
+						"mine": true
+					},
+					{
+						"emoji": "👀",
+						"count": 1,
+						"mine": false
+					}
+				]
+			},
+			{
+				"id": "m1m98696f0he",
+				"channelId": "c1m98601g0qp",
+				"author": {
+					"id": "u1m98601g04j",
+					"username": "carol"
+				},
+				"text": "Web reconnect looks solid now — I tested a dropped connection mid-post and the retry kept a single message.",
+				"createdAt": "2026-12-07T12:05:00Z",
+				"threadId": null,
+				"alsoSend": false,
+				"threadParent": null,
+				"thread": null,
+				"reactions": [
+					{
+						"emoji": "🎉",
+						"count": 1,
+						"mine": false
+					}
+				]
+			},
+			{
+				"id": "m1m986cvn0qf",
+				"channelId": "c1m98601g0qp",
+				"author": {
+					"id": "u1m98601g07a",
+					"username": "bob"
+				},
+				"text": "We are clear to ship. The iOS offline cache opens cleanly on the last state and catches up once the stream connects.",
+				"createdAt": "2026-12-07T12:07:00Z",
+				"threadId": "m1m9863pp0en",
+				"alsoSend": true,
+				"threadParent": {
+					"id": "m1m9863pp0en",
+					"author": {
+						"id": "u1m98601g02r",
+						"username": "alice"
+					},
+					"excerpt": "Build 418 passed the smoke tests on staging..."
+				},
+				"thread": null,
+				"reactions": [
+					{
+						"emoji": "👍",
+						"count": 1,
+						"mine": false
+					}
+				]
+			},
+			{
+				"id": "m1m986ggv00j",
+				"channelId": "c1m98601g0qp",
+				"author": {
+					"id": "u1m98601g02r",
+					"username": "alice"
+				},
+				"text": "Great, starting the release now. I will post here once the server restarts.",
+				"createdAt": "2026-12-07T12:09:00Z",
+				"threadId": null,
+				"alsoSend": false,
+				"threadParent": null,
+				"thread": null,
+				"reactions": []
+			}
+		],
+		"before": null
+	},
+	"changes": {
+		"changes": [
+			{
+				"seq": 4,
+				"type": "message",
+				"message": {
+					"id": "m1m986ggv00j",
+					"channelId": "c1m98601g0qp",
+					"author": {
+						"id": "u1m98601g02r",
+						"username": "alice"
+					},
+					"text": "Great, starting the release now. I will post here once the server restarts.",
+					"createdAt": "2026-12-07T12:09:00Z",
+					"replyTo": null,
+					"reactions": []
+				}
+			}
+		],
+		"seq": 4,
+		"more": false
+	}
 }

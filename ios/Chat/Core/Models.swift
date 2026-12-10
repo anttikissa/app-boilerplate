@@ -118,9 +118,24 @@ public struct Channel: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-public struct ReplyPreview: Codable, Equatable, Sendable {
+/// Summary attached to a root message that has at least one non-deleted reply.
+public struct ThreadSummary: Codable, Equatable, Sendable {
+    public let count: Int
+    public let lastReplyAt: String
+    /// Unique authors of non-deleted replies, most recent replier first.
+    public var participants: [User]
+
+    public init(count: Int, lastReplyAt: String, participants: [User]) {
+        self.count = count
+        self.lastReplyAt = lastReplyAt
+        self.participants = participants
+    }
+}
+
+/// Root message preview attached to thread replies (shown on broadcast replies in the channel).
+public struct ThreadParent: Codable, Equatable, Sendable {
     public let id: String
-    public let author: User
+    public var author: User
     public let excerpt: String
 
     public init(id: String, author: User, excerpt: String) {
@@ -185,7 +200,14 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public let editedAt: String?
     public let deletedAt: String?
     public let pinned: Pin?
-    public let replyTo: ReplyPreview?
+    /// Non-null for a thread reply: always the root message's id.
+    public let threadId: String?
+    /// True when a thread reply was also broadcast to the channel timeline.
+    public let alsoSend: Bool
+    /// Root message preview on thread replies (shown on broadcast replies in the channel).
+    public var threadParent: ThreadParent?
+    /// Non-null on root messages that have at least one non-deleted reply.
+    public var thread: ThreadSummary?
     public var reactions: [Reaction]
     public let mentions: [Mention]
 
@@ -193,7 +215,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public var isEdited: Bool { editedAt != nil && deletedAt == nil }
     public var isSystem: Bool { kind != nil }
 
-    /// The text a message stands for where only text fits (pins list, replies): its text, else its file names.
+    /// The text a message stands for where only text fits (pins list, threads): its text, else its file names.
     public var summary: String {
         if !text.isEmpty { return text }
         return files.map { "📎 \($0.name)" }.joined(separator: " ")
@@ -223,7 +245,10 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         editedAt: String? = nil,
         deletedAt: String? = nil,
         pinned: Pin? = nil,
-        replyTo: ReplyPreview?,
+        threadId: String? = nil,
+        alsoSend: Bool = false,
+        threadParent: ThreadParent? = nil,
+        thread: ThreadSummary? = nil,
         reactions: [Reaction],
         mentions: [Mention] = []
     ) {
@@ -237,13 +262,16 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         self.editedAt = editedAt
         self.deletedAt = deletedAt
         self.pinned = pinned
-        self.replyTo = replyTo
+        self.threadId = threadId
+        self.alsoSend = alsoSend
+        self.threadParent = threadParent
+        self.thread = thread
         self.reactions = reactions
         self.mentions = mentions
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, channelId, author, kind, text, files, createdAt, editedAt, deletedAt, pinned, replyTo, reactions, mentions
+        case id, channelId, author, kind, text, files, createdAt, editedAt, deletedAt, pinned, threadId, alsoSend, threadParent, thread, reactions, mentions
     }
 
     public init(from decoder: Decoder) throws {
@@ -258,7 +286,10 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
         editedAt = try c.decodeIfPresent(String.self, forKey: .editedAt)
         deletedAt = try c.decodeIfPresent(String.self, forKey: .deletedAt)
         pinned = try c.decodeIfPresent(Pin.self, forKey: .pinned)
-        replyTo = try c.decodeIfPresent(ReplyPreview.self, forKey: .replyTo)
+        threadId = try c.decodeIfPresent(String.self, forKey: .threadId)
+        alsoSend = try c.decodeIfPresent(Bool.self, forKey: .alsoSend) ?? false
+        threadParent = try c.decodeIfPresent(ThreadParent.self, forKey: .threadParent)
+        thread = try c.decodeIfPresent(ThreadSummary.self, forKey: .thread)
         reactions = try c.decodeIfPresent([Reaction].self, forKey: .reactions) ?? []
         mentions = try c.decodeIfPresent([Mention].self, forKey: .mentions) ?? []
     }
@@ -384,6 +415,13 @@ public struct HistoryResponse: Codable, Equatable, Sendable {
     public var after: String? = nil
 }
 
+public struct ThreadResponse: Codable, Equatable, Sendable {
+    public let parent: Message
+    public let messages: [Message]
+    public let before: String?
+    public var after: String? = nil
+}
+
 /// One search hit: the message and its excerpt, where odd entries are the matched words.
 public struct SearchResult: Codable, Equatable, Identifiable, Sendable {
     public let message: Message
@@ -480,7 +518,8 @@ public struct EditMessageRequest: Codable, Sendable {
 public struct PostMessageRequest: Codable, Sendable {
     public let text: String
     public let files: [Attachment]
-    public let replyTo: String?
+    public let threadId: String?
+    public let alsoSend: Bool?
     public let nonce: String
 }
 

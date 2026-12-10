@@ -46,7 +46,7 @@ const toChannel = (c: ChannelRow): Channel => ({
 // channel, its messages or its files goes through it.
 export const visibleSql = '(NOT c.private OR EXISTS (SELECT 1 FROM members WHERE channel_id = c.id AND user_id = ?1))'
 
-const canSee = (channelId: string, viewer: string | null) =>
+export const canSee = (channelId: string, viewer: string | null) =>
 	!!db.query(`SELECT 1 FROM channels c WHERE c.id = ?2 AND ${visibleSql}`).get(viewer, channelId)
 
 const notFound = () => fail(404, 'channel_not_found', 'No channel has this id. List channels with GET /api/channels.')
@@ -181,21 +181,25 @@ type MessageRow = StatusRow & {
 	pinned_by: string | null
 	pinned_username: string | null
 	pinned_display_name: string | null
-	reply_id: string | null
-	reply_user_id: string | null
-	reply_username: string | null
-	reply_display_name: string | null
-	reply_text: string | null
+	thread_id: string | null
+	also_send: number
+	parent_user_id: string | null
+	parent_username: string | null
+	parent_display_name: string | null
+	parent_photo: string | null
+	parent_text: string | null
+	parent_files: string | null
+	parent_deleted_at: number | null
 }
 
 const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, u.photo, u.status_text, u.status_emoji, u.status_expires_at, m.kind, m.text, m.files, m.created_at,
 	m.edited_at, m.deleted_at, m.pinned_at, m.pinned_by, pu.username AS pinned_username, pu.display_name AS pinned_display_name,
-	r.id AS reply_id, r.user_id AS reply_user_id, ru.username AS reply_username,
-	ru.display_name AS reply_display_name,
-	coalesce(m.reply_excerpt, r.text) AS reply_text
+	m.thread_id, m.also_send,
+	p.user_id AS parent_user_id, paru.username AS parent_username, paru.display_name AS parent_display_name, paru.photo AS parent_photo,
+	p.text AS parent_text, p.files AS parent_files, p.deleted_at AS parent_deleted_at
 	FROM messages m JOIN users u ON u.id = m.user_id
 	LEFT JOIN users pu ON pu.id = m.pinned_by
-	LEFT JOIN messages r ON r.id = m.reply_to LEFT JOIN users ru ON ru.id = r.user_id`
+	LEFT JOIN messages p ON p.id = m.thread_id LEFT JOIN users paru ON paru.id = p.user_id`
 
 const excerpt = (text: string) => (text.length > 100 ? text.slice(0, 99).trimEnd() + '…' : text)
 
@@ -207,41 +211,90 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 	const mentions = db.query<{ id: string; username: string }, [string]>(
 		'SELECT u.id, u.username FROM mentions JOIN users u ON u.id = mentions.user_id WHERE message_id = ?',
 	)
-	return rows.map((m) => ({
-		id: m.id,
-		channelId: m.channel_id,
-		author: {
-			id: m.user_id,
-			username: m.username,
-			displayName: m.display_name,
-			photo: m.photo,
-			status: statusOf(m),
-		},
-		kind: m.kind,
-		text: m.deleted_at ? '' : m.text,
-		files: m.deleted_at || !m.files ? [] : (parse(m.files) as Attachment[]),
-		createdAt: iso(m.created_at),
-		editedAt: m.edited_at ? iso(m.edited_at) : null,
-		deletedAt: m.deleted_at ? iso(m.deleted_at) : null,
-		pinned:
-			!m.deleted_at && m.pinned_at && m.pinned_by
-				? {
-						by: { id: m.pinned_by, username: m.pinned_username!, displayName: m.pinned_display_name },
-						at: iso(m.pinned_at),
-					}
-				: null,
-		replyTo: m.reply_id
-			? {
-					id: m.reply_id,
-					author: { id: m.reply_user_id!, username: m.reply_username!, displayName: m.reply_display_name },
-					excerpt: excerpt(m.reply_text ?? ''),
+	const threadStats = db.query<{ count: number; last_at: number | null }, [string]>(
+		'SELECT count(*) AS count, max(created_at) AS last_at FROM messages WHERE thread_id = ? AND deleted_at IS NULL',
+	)
+	const threadParticipants = db.query<
+		StatusRow & { id: string; username: string; display_name: string | null; photo: string | null },
+		[string]
+	>(
+		`SELECT u.id, u.username, u.display_name, u.photo, u.status_text, u.status_emoji, u.status_expires_at
+		FROM messages r JOIN users u ON u.id = r.user_id
+		WHERE r.thread_id = ? AND r.deleted_at IS NULL
+		GROUP BY u.id
+		ORDER BY max(r.id) DESC`,
+	)
+	return rows.map((m) => {
+		let thread: Message['thread'] = null
+		if (!m.thread_id && !m.kind) {
+			const stats = threadStats.get(m.id)
+			if (stats && stats.count > 0 && stats.last_at !== null) {
+				thread = {
+					count: stats.count,
+					lastReplyAt: iso(stats.last_at),
+					participants: threadParticipants.all(m.id).map((u) => ({
+						id: u.id,
+						username: u.username,
+						displayName: u.display_name,
+						photo: u.photo,
+						status: statusOf(u),
+					})),
 				}
-			: null,
-		reactions: m.deleted_at
-			? []
-			: reactions.all(m.id, viewer).map((r) => ({ emoji: r.emoji, count: r.count, mine: !!r.mine })),
-		mentions: m.deleted_at ? [] : mentions.all(m.id),
-	}))
+			}
+		}
+		const threadParent: Message['threadParent'] =
+			m.thread_id && m.parent_user_id && m.parent_username
+				? {
+						id: m.thread_id,
+						author: {
+							id: m.parent_user_id,
+							username: m.parent_username,
+							displayName: m.parent_display_name,
+							photo: m.parent_photo,
+						},
+						excerpt: m.parent_deleted_at
+							? ''
+							: excerpt(
+									summaryOf({
+										text: m.parent_text ?? '',
+										files: m.parent_files ? (parse(m.parent_files) as Attachment[]) : [],
+									}),
+								),
+					}
+				: null
+		return {
+			id: m.id,
+			channelId: m.channel_id,
+			author: {
+				id: m.user_id,
+				username: m.username,
+				displayName: m.display_name,
+				photo: m.photo,
+				status: statusOf(m),
+			},
+			kind: m.kind,
+			text: m.deleted_at ? '' : m.text,
+			files: m.deleted_at || !m.files ? [] : (parse(m.files) as Attachment[]),
+			createdAt: iso(m.created_at),
+			editedAt: m.edited_at ? iso(m.edited_at) : null,
+			deletedAt: m.deleted_at ? iso(m.deleted_at) : null,
+			pinned:
+				!m.deleted_at && m.pinned_at && m.pinned_by
+					? {
+							by: { id: m.pinned_by, username: m.pinned_username!, displayName: m.pinned_display_name },
+							at: iso(m.pinned_at),
+						}
+					: null,
+			threadId: m.thread_id,
+			alsoSend: !!m.also_send,
+			threadParent,
+			thread,
+			reactions: m.deleted_at
+				? []
+				: reactions.all(m.id, viewer).map((r) => ({ emoji: r.emoji, count: r.count, mine: !!r.mine })),
+			mentions: m.deleted_at ? [] : mentions.all(m.id),
+		}
+	})
 }
 
 // A message in a channel the viewer may see.
@@ -305,9 +358,10 @@ export function messagesById(ids: string[], viewer: string) {
 	)
 }
 
-// A page of history, oldest first: the newest messages; those before `before` or after `after`; or those
-// around `around`, half before it and half from it on. `before` in the answer fetches the next older page and
-// `after` the next newer one; null means the page reaches the first or the newest message.
+// A page of channel history (top-level messages and broadcast thread replies), oldest first: the newest
+// messages; those before `before` or after `after`; or those around `around`, half before it and half from
+// it on. `before` in the answer fetches the next older page and `after` the next newer one; null means the
+// page reaches the first or the newest message.
 export function history(
 	channelId: string,
 	viewer: string,
@@ -315,11 +369,12 @@ export function history(
 	at: { before?: string | null; after?: string | null; around?: string | null } = {},
 ) {
 	channel(channelId, viewer)
+	const inTimeline = '(m.thread_id IS NULL OR m.also_send = 1)'
 	const older = db.query<MessageRow, [string, string, number]>(
-		`${messageSql} WHERE m.channel_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`,
+		`${messageSql} WHERE m.channel_id = ? AND ${inTimeline} AND m.id < ? ORDER BY m.id DESC LIMIT ?`,
 	)
 	const newer = db.query<MessageRow, [string, string, number]>(
-		`${messageSql} WHERE m.channel_id = ? AND m.id >= ? ORDER BY m.id LIMIT ?`,
+		`${messageSql} WHERE m.channel_id = ? AND ${inTimeline} AND m.id >= ? ORDER BY m.id LIMIT ?`,
 	)
 	let page: MessageRow[]
 	if (at.around) {
@@ -328,15 +383,57 @@ export function history(
 	} else if (at.after)
 		page = db
 			.query<MessageRow, [string, string, number]>(
-				`${messageSql} WHERE m.channel_id = ? AND m.id > ? ORDER BY m.id LIMIT ?`,
+				`${messageSql} WHERE m.channel_id = ? AND ${inTimeline} AND m.id > ? ORDER BY m.id LIMIT ?`,
 			)
 			.all(channelId, at.after, limit)
 	else page = older.all(channelId, at.before ?? '~', limit).reverse()
 	const has = (sql: string, id: string) =>
-		!!db.query(`SELECT 1 FROM messages WHERE channel_id = ? AND id ${sql} ?`).get(channelId, id)
+		!!db
+			.query(`SELECT 1 FROM messages WHERE channel_id = ? AND (thread_id IS NULL OR also_send = 1) AND id ${sql} ?`)
+			.get(channelId, id)
 	const first = page[0]?.id
 	const last = page.at(-1)?.id
 	return {
+		messages: toMessages(page, viewer),
+		before: first && has('<', first) ? first : null,
+		after: last && has('>', last) ? last : null,
+	}
+}
+
+// A thread's parent message and a page of its replies, oldest first. Passing any reply id resolves to its
+// root message so threads stay one level deep.
+export function replies(
+	messageId: string,
+	viewer: string,
+	limit: number,
+	at: { before?: string | null; after?: string | null; around?: string | null } = {},
+) {
+	const target = message(messageId, viewer)
+	const rootId = target.threadId ?? target.id
+	const parent = rootId === target.id ? target : message(rootId, viewer)
+	const older = db.query<MessageRow, [string, string, number]>(
+		`${messageSql} WHERE m.thread_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`,
+	)
+	const newer = db.query<MessageRow, [string, string, number]>(
+		`${messageSql} WHERE m.thread_id = ? AND m.id >= ? ORDER BY m.id LIMIT ?`,
+	)
+	let page: MessageRow[]
+	if (at.around) {
+		const half = Math.ceil(limit / 2)
+		page = [...older.all(rootId, at.around, limit - half).reverse(), ...newer.all(rootId, at.around, half)]
+	} else if (at.after)
+		page = db
+			.query<MessageRow, [string, string, number]>(
+				`${messageSql} WHERE m.thread_id = ? AND m.id > ? ORDER BY m.id LIMIT ?`,
+			)
+			.all(rootId, at.after, limit)
+	else page = older.all(rootId, at.before ?? '~', limit).reverse()
+	const has = (sql: string, id: string) =>
+		!!db.query(`SELECT 1 FROM messages WHERE thread_id = ? AND id ${sql} ?`).get(rootId, id)
+	const first = page[0]?.id
+	const last = page.at(-1)?.id
+	return {
+		parent,
 		messages: toMessages(page, viewer),
 		before: first && has('<', first) ? first : null,
 		after: last && has('>', last) ? last : null,
@@ -349,48 +446,57 @@ export function post(
 	viewer: string,
 	text: string,
 	files: Attachment[],
-	replyTo: string | null,
+	threadId: string | null,
 	nonce: string,
+	alsoSend = false,
 ) {
 	const existing = db
 		.query<{ id: string }, [string, string]>('SELECT id FROM messages WHERE user_id = ? AND nonce = ?')
 		.get(viewer, nonce)
 	if (existing) return { message: message(existing.id, viewer), created: false }
 	requireMember(channelId, viewer)
-	let replyExcerpt: string | null = null
-	if (replyTo) {
+	let rootId: string | null = null
+	if (threadId) {
 		const original = db
 			.query<
-				{ channel_id: string; kind: string | null; text: string; files: string | null; deleted_at: number | null },
+				{ id: string; channel_id: string; thread_id: string | null; kind: string | null; deleted_at: number | null },
 				[string]
-			>('SELECT channel_id, kind, text, files, deleted_at FROM messages WHERE id = ?')
-			.get(replyTo)
+			>('SELECT id, channel_id, thread_id, kind, deleted_at FROM messages WHERE id = ?')
+			.get(threadId)
 		if (original?.channel_id !== channelId)
-			fail(422, 'invalid', 'replyTo must be the id of a message in the same channel.', { field: 'replyTo' })
+			fail(422, 'invalid', 'threadId must be the id of a message in the same channel.', { field: 'threadId' })
 		if (original.kind) fail(409, 'system_message', 'System messages cannot be replied to.')
-		if (original.deleted_at) fail(409, 'deleted', 'Deleted messages cannot be replied to.')
-		replyExcerpt = excerpt(
-			summaryOf({ text: original.text, files: original.files ? (parse(original.files) as Attachment[]) : [] }),
-		)
+		rootId = original.thread_id ?? original.id
+		const root =
+			rootId === original.id
+				? original
+				: db.query<{ deleted_at: number | null }, [string]>('SELECT deleted_at FROM messages WHERE id = ?').get(rootId)
+		if (root?.deleted_at) {
+			const hasReplies = !!db
+				.query('SELECT 1 FROM messages WHERE thread_id = ? AND deleted_at IS NULL LIMIT 1')
+				.get(rootId)
+			if (!hasReplies) fail(409, 'deleted', 'Deleted messages cannot be replied to.')
+		}
 	}
 	const id = tid('m')
 	db.transaction(() => {
 		db.query(
-			'INSERT INTO messages (id, channel_id, user_id, text, files, reply_to, reply_excerpt, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+			'INSERT INTO messages (id, channel_id, user_id, text, files, thread_id, also_send, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
 		).run(
 			id,
 			channelId,
 			viewer,
 			text,
 			files.length ? stringify(files, 'short') : null,
-			replyTo,
-			replyExcerpt,
+			rootId,
+			rootId && alsoSend ? 1 : 0,
 			nonce,
 			Date.now(),
 		)
 		saveMentions(id, text)
 		sendFiles(files, channelId)
 		record('message', id, channelId)
+		if (rootId) record('message', rootId, channelId)
 	})()
 	return { message: message(id, viewer), created: true }
 }
@@ -436,6 +542,7 @@ export function deleteMessage(messageId: string, viewer: string) {
 		db.query('DELETE FROM reactions WHERE message_id = ?').run(messageId)
 		db.query('DELETE FROM mentions WHERE message_id = ?').run(messageId)
 		record('message', messageId, m.channelId)
+		if (m.threadId) record('message', m.threadId, m.channelId)
 		if (m.pinned) record('channel', m.channelId, m.channelId)
 	})()
 	return message(messageId, viewer)

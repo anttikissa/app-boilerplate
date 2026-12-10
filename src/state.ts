@@ -12,6 +12,7 @@ export type Clock = 'auto' | '12' | '24'
 // message. A timeline opened far back at a message has an after cursor until the reader reaches the newest.
 type Timeline = { ids: string[]; before: string | null; after: string | null }
 type Page = { messages: Message[]; before: string | null; after: string | null }
+type ThreadPage = { parent: Message; messages: Message[]; before: string | null; after: string | null }
 
 export const [state, setState] = createStore({
 	me: null as Profile | null,
@@ -19,6 +20,8 @@ export const [state, setState] = createStore({
 	channels: {} as Record<string, Channel>,
 	messages: {} as Record<string, Message>,
 	timelines: {} as Record<string, Timeline>,
+	// Thread reply timelines keyed by root message id.
+	threads: {} as Record<string, Timeline>,
 	// Full user profiles keyed by lowercase username; loaded on demand and updated live from user changes.
 	profiles: {} as Record<string, Profile>,
 	profileErrors: {} as Record<string, string>,
@@ -28,9 +31,8 @@ export const [state, setState] = createStore({
 	serverVersion: BUILD_VERSION,
 	updateHidden: false,
 	connected: true,
-	replyTo: null as string | null,
 	editing: null as string | null,
-	highlight: null as string | null,
+	highlight: null as { id: string; inThread: boolean } | null,
 	// The text in the search field, kept in the URL as /search?q=; while it has words, results fill the main pane.
 	search: searchOf(location),
 	clock: (localStorage.getItem('clock') ?? 'auto') as Clock,
@@ -47,7 +49,8 @@ export function searchOf(at: Location) {
 export function profileOf(at: Location) {
 	return new URLSearchParams(at.search).get('profile')?.trim().toLowerCase() || null
 }
-export const channelOf = (path: string) => /^\/c\/([0-9a-z]+)$/.exec(path)?.[1] ?? null
+export const channelOf = (path: string) => /^\/c\/([0-9a-z]+)(?:\/t\/[0-9a-z]+)?$/.exec(path)?.[1] ?? null
+export const threadOf = (path: string) => /^\/c\/[0-9a-z]+\/t\/([0-9a-z]+)$/.exec(path)?.[1] ?? null
 
 function urlWithProfile(username: string | null) {
 	const params = new URLSearchParams(location.search)
@@ -66,11 +69,19 @@ export function navigate(path: string, replace = false) {
 		s.path = path
 		s.search = ''
 		s.profile = null
-		s.replyTo = null
 		s.editing = null
 	})
 	const id = channelOf(path)
 	if (id) openChannel(id)
+	const tid = threadOf(path)
+	if (tid) openThread(tid)
+}
+export function openThreadRoute(channelId: string, threadId: string) {
+	navigate(`/c/${channelId}/t/${threadId}`)
+}
+export function closeThread() {
+	const cid = channelOf(state.path)
+	if (cid && threadOf(state.path)) navigate(`/c/${cid}`)
 }
 addEventListener('popstate', () => {
 	const profile = profileOf(location)
@@ -82,6 +93,8 @@ addEventListener('popstate', () => {
 	})
 	const id = channelOf(location.pathname)
 	if (id) openChannel(id)
+	const tid = threadOf(location.pathname)
+	if (tid) openThread(tid)
 	if (profile) loadProfile(profile)
 })
 
@@ -118,6 +131,8 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 		}
 		const id = channelOf(state.path)
 		if (id) await openChannel(id)
+		const tid = threadOf(state.path)
+		if (tid) await openThread(tid)
 		if (state.profile) loadProfile(state.profile)
 		return 'guest'
 	}
@@ -134,6 +149,8 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 	listen(seq)
 	const id = channelOf(state.path)
 	if (id) await openChannel(id)
+	const tid = threadOf(state.path)
+	if (tid) await openThread(tid)
 	if (state.profile) loadProfile(state.profile)
 	return 'signedIn'
 }
@@ -225,22 +242,27 @@ function upsertMessage(s: State, m: Message) {
 	else s.messages[m.id] = m
 }
 
+function insertSorted(t: Timeline, id: string) {
+	if (t.ids.includes(id)) return
+	if ((t.before === null || !t.ids.length || id > t.ids[0]) && (t.after === null || id < t.after)) {
+		const i = t.ids.findIndex((x) => x > id)
+		t.ids.splice(i === -1 ? t.ids.length : i, 0, id)
+	}
+}
+
 function applyDraft(s: State, c: Change) {
 	if (c.type === 'message') {
 		const m = c.message
-		const t = s.timelines[m.channelId]
-		if (s.messages[m.id]) {
-			reconcile(m, 'emoji')(s.messages[m.id])
-			if (m.deletedAt && s.editing === m.id) s.editing = null
-			if (m.deletedAt && s.replyTo === m.id) s.replyTo = null
-			return
+		const existed = !!s.messages[m.id]
+		upsertMessage(s, m)
+		if (m.deletedAt && s.editing === m.id) s.editing = null
+		if (!existed || m.alsoSend) {
+			const t = s.timelines[m.channelId]
+			if (t && (!m.threadId || m.alsoSend)) insertSorted(t, m.id)
 		}
-		if (!t) return
-		// A timeline opened far back skips newer messages; they load when the reader scrolls down to them.
-		if ((t.before === null || !t.ids.length || m.id > t.ids[0]) && (t.after === null || m.id < t.after)) {
-			s.messages[m.id] = m
-			const i = t.ids.findIndex((id) => id > m.id)
-			t.ids.splice(i === -1 ? t.ids.length : i, 0, m.id)
+		if (m.threadId) {
+			const th = s.threads[m.threadId]
+			if (th) insertSorted(th, m.id)
 		}
 		return
 	}
@@ -261,10 +283,19 @@ function applyUser(s: State, u: Profile) {
 			m.author.photo = u.photo
 			m.author.status = u.status
 		}
-		if (m.replyTo?.author.id === u.id) {
-			m.replyTo.author.displayName = u.displayName
-			m.replyTo.author.photo = u.photo
-			m.replyTo.author.status = u.status
+		if (m.threadParent?.author.id === u.id) {
+			m.threadParent.author.displayName = u.displayName
+			m.threadParent.author.photo = u.photo
+			m.threadParent.author.status = u.status
+		}
+		if (m.thread) {
+			for (const p of m.thread.participants) {
+				if (p.id === u.id) {
+					p.displayName = u.displayName
+					p.photo = u.photo
+					p.status = u.status
+				}
+			}
 		}
 		if (m.pinned?.by.id === u.id) {
 			m.pinned.by.displayName = u.displayName
@@ -277,7 +308,10 @@ function applyUser(s: State, u: Profile) {
 function applyStatus(s: State, userId: string, status: Status | null) {
 	if (s.me?.id === userId) s.me.status = status
 	for (const p of Object.values(s.profiles)) if (p.id === userId) p.status = status
-	for (const m of Object.values(s.messages)) if (m.author.id === userId) m.author.status = status
+	for (const m of Object.values(s.messages)) {
+		if (m.author.id === userId) m.author.status = status
+		if (m.thread) for (const p of m.thread.participants) if (p.id === userId) p.status = status
+	}
 }
 
 // --- Channels ---
@@ -390,27 +424,119 @@ export async function join(id: string) {
 	await loadLatest(id)
 }
 
+// --- Threads ---
+
+const openingThread = new Map<string, Promise<void>>()
+
+// Loads a thread's parent message and newest replies (or a window around `around`).
+export function openThread(id: string, around?: string) {
+	const p = (async () => {
+		const page = await api<ThreadPage>('GET', `/api/messages/${id}/replies${around ? `?around=${around}` : ''}`).catch(
+			() => null,
+		)
+		if (!page) return
+		const rootId = page.parent.id
+		setState((s) => {
+			upsertMessage(s, page.parent)
+			for (const m of page.messages) upsertMessage(s, m)
+			const ids = page.messages.map((m) => m.id)
+			const existing = s.threads[rootId]
+			if (existing) {
+				reconcile(ids)(existing.ids)
+				existing.before = page.before
+				existing.after = page.after
+			} else {
+				s.threads[rootId] = { ids, before: page.before, after: page.after }
+			}
+		})
+	})().finally(() => openingThread.get(id) === p && openingThread.delete(id))
+	openingThread.set(id, p)
+	return p
+}
+
+const loadingOlderThread = new Set<string>()
+
+export async function loadOlderThread(rootId: string) {
+	const t = state.threads[rootId]
+	if ((t && t.before === null) || loadingOlderThread.has(rootId)) return false
+	loadingOlderThread.add(rootId)
+	try {
+		const q = t ? `?before=${t.before}` : ''
+		const page = await api<ThreadPage>('GET', `/api/messages/${rootId}/replies${q}`)
+		setState((s) => {
+			upsertMessage(s, page.parent)
+			for (const m of page.messages) upsertMessage(s, m)
+			const old = s.threads[rootId]
+			if (!old) {
+				s.threads[rootId] = { ids: page.messages.map((m) => m.id), before: page.before, after: page.after }
+				return
+			}
+			const have = new Set(old.ids)
+			const prepend = page.messages.map((m) => m.id).filter((x) => !have.has(x))
+			if (prepend.length) old.ids.splice(0, 0, ...prepend)
+			old.before = page.before
+		})
+		return page.before !== null
+	} finally {
+		loadingOlderThread.delete(rootId)
+	}
+}
+
+const loadingNewerThread = new Set<string>()
+
+export async function loadNewerThread(rootId: string) {
+	const after = state.threads[rootId]?.after
+	if (!after || loadingNewerThread.has(rootId)) return false
+	loadingNewerThread.add(rootId)
+	try {
+		const page = await api<ThreadPage>('GET', `/api/messages/${rootId}/replies?after=${after}`)
+		setState((s) => {
+			const t = s.threads[rootId]
+			if (t?.after !== after) return
+			upsertMessage(s, page.parent)
+			for (const m of page.messages) upsertMessage(s, m)
+			const have = new Set(t.ids)
+			t.ids.push(...page.messages.map((m) => m.id).filter((x) => !have.has(x)))
+			t.after = page.after
+		})
+		return page.after !== null
+	} finally {
+		loadingNewerThread.delete(rootId)
+	}
+}
+
 export async function leave(id: string) {
 	const c = await api<Channel>('DELETE', `/api/channels/${id}/members/me`)
 	setState((s) => {
 		upsertChannel(s, c)
-		if (s.replyTo && s.messages[s.replyTo]?.channelId === id) s.replyTo = null
 		if (s.editing && s.messages[s.editing]?.channelId === id) s.editing = null
 	})
 }
 
 // --- Messages ---
 
-// Sends a message. A retry after a lost answer reuses the nonce, so the server keeps one copy.
-export async function send(channelId: string, text: string, files: Attachment[], replyTo: string | null) {
+// Sends a message or thread reply. A retry after a lost answer reuses the nonce, so the server keeps one copy.
+export async function send(
+	channelId: string,
+	text: string,
+	files: Attachment[],
+	threadId: string | null = null,
+	alsoSend = false,
+) {
 	const nonce = tid('n', 4)
 	for (let attempt = 0; ; attempt++) {
 		try {
-			const m = await api<Message>('POST', `/api/channels/${channelId}/messages`, { text, files, replyTo, nonce })
+			const payload: Record<string, unknown> = { text, files, nonce }
+			if (threadId) {
+				payload.threadId = threadId
+				if (alsoSend) payload.alsoSend = true
+			}
+			const m = await api<Message>('POST', `/api/channels/${channelId}/messages`, payload)
 			// Sending from far back returns to the newest messages, where the new one shows.
-			if (state.timelines[channelId]?.after) await loadLatest(channelId)
+			if ((!threadId || alsoSend) && state.timelines[channelId]?.after) await loadLatest(channelId)
+			if (threadId && state.threads[threadId]?.after) await openThread(threadId)
 			setState((s) => applyDraft(s, { seq: 0, type: 'message', message: m }))
-			return
+			return m
 		} catch (e) {
 			if ((e as { code?: string }).code !== 'offline' || attempt >= 4) throw e
 			await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt))
@@ -434,7 +560,6 @@ export async function deleteMessage(id: string) {
 		const c = s.channels[updated.channelId]
 		if (c && wasPinned && !updated.pinned) c.pinCount = Math.max(0, c.pinCount - 1)
 		if (s.editing === id) s.editing = null
-		if (s.replyTo === id) s.replyTo = null
 	})
 }
 
@@ -474,12 +599,24 @@ export async function toggleReaction(m: Message, emoji: string) {
 	setState((s) => upsertMessage(s, updated))
 }
 
-// Shows a message in its channel's timeline and highlights it; one far back opens the page around it.
-export async function showMessage(channelId: string, id: string) {
-	await opening.get(channelId)
-	if (!state.timelines[channelId]?.ids.includes(id)) await loadLatest(channelId, id)
-	setState((s) => void (s.highlight = id))
-	setTimeout(() => setState((s) => void (s.highlight = s.highlight === id ? null : s.highlight)), 2000)
+// Shows a message in its channel or thread timeline and highlights it; one far back opens the page around it.
+export async function showMessage(channelId: string, id: string, threadId?: string | null) {
+	if (threadId) {
+		await openingThread.get(threadId)
+		if (!state.threads[threadId]?.ids.includes(id)) await openThread(threadId, id)
+	} else {
+		await opening.get(channelId)
+		if (!state.timelines[channelId]?.ids.includes(id)) await loadLatest(channelId, id)
+	}
+	const target = { id, inThread: !!threadId }
+	setState((s) => void (s.highlight = target))
+	setTimeout(() => setState((s) => void (s.highlight = s.highlight === target ? null : s.highlight)), 2000)
+}
+
+// Jumps the channel timeline to a message from a thread (root or broadcast reply); closes the thread on narrow screens.
+export function openInChannel(channelId: string, id: string) {
+	if (matchMedia('(max-width: 48em)').matches && threadOf(state.path)) closeThread()
+	void showMessage(channelId, id)
 }
 
 // --- Status ---
@@ -507,7 +644,10 @@ export async function clearStatus() {
 function applyPhoto(s: State, userId: string, photo: string | null) {
 	if (s.me?.id === userId) s.me.photo = photo
 	for (const p of Object.values(s.profiles)) if (p.id === userId) p.photo = photo
-	for (const m of Object.values(s.messages)) if (m.author.id === userId) m.author.photo = photo
+	for (const m of Object.values(s.messages)) {
+		if (m.author.id === userId) m.author.photo = photo
+		if (m.thread) for (const p of m.thread.participants) if (p.id === userId) p.photo = photo
+	}
 }
 
 export async function setPhoto(file: string) {

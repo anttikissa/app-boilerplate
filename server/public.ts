@@ -114,6 +114,8 @@ export function infoPage(path: string): PublicPage | null {
 
 export function publicPage(path: string): PublicPage | null {
 	if (path === '/') return homePage()
+	const thread = /^\/c\/([0-9a-z]+)\/t\/([0-9a-z]+)$/.exec(path)
+	if (thread) return threadPage(thread[1], thread[2])
 	const match = /^\/c\/([0-9a-z]+)$/.exec(path)
 	if (match) return channelPage(match[1])
 	return null
@@ -250,8 +252,8 @@ function channelPage(id: string): PublicPage | null {
 	const msgHtml = messages.length
 		? `<ol>${messages
 				.map((m) => {
-					const reply = m.replyTo
-						? `<blockquote>Replying to ${esc(nameOf(m.replyTo.author))}: ${esc(m.replyTo.excerpt)}</blockquote>`
+					const reply = m.threadParent
+						? `<blockquote>Replied to a thread: <a href="/c/${esc(c.id)}/t/${esc(m.threadParent.id)}">${esc(m.threadParent.excerpt || 'Message deleted')}</a></blockquote>`
 						: ''
 					const text = m.kind
 						? `<p><em>${esc(systemText(m.kind, m.text))}</em></p>`
@@ -261,7 +263,10 @@ function channelPage(id: string): PublicPage | null {
 					const reactions = m.reactions.length
 						? `<p>${m.reactions.map((r) => `${esc(r.emoji)} ${r.count}`).join(' ')}</p>`
 						: ''
-					return `<li><article><header><strong>${esc(nameOf(m.author))}</strong> <time datetime="${esc(m.createdAt)}">${esc(m.createdAt)}</time></header>${reply}${text}${reactions}</article></li>`
+					const threadLink = m.thread
+						? `<p><a href="/c/${esc(c.id)}/t/${esc(m.id)}">${m.thread.count} ${m.thread.count === 1 ? 'reply' : 'replies'}</a></p>`
+						: ''
+					return `<li><article><header><strong>${esc(nameOf(m.author))}</strong> <time datetime="${esc(m.createdAt)}">${esc(m.createdAt)}</time></header>${reply}${text}${reactions}${threadLink}</article></li>`
 				})
 				.join('')}</ol>`
 		: '<p>No messages yet. Create a free account and join this channel to start the conversation.</p>'
@@ -285,10 +290,60 @@ function channelPage(id: string): PublicPage | null {
 					const reactions = m.reactions.length
 						? `\nReactions: ${m.reactions.map((r) => `${r.emoji} ${r.count}`).join(' ')}`
 						: ''
-					return `### ${nameOf(m.author)} (${m.createdAt})\n\n${text}${reactions}`
+					const threadLink = m.thread
+						? `\n[${m.thread.count} ${m.thread.count === 1 ? 'reply' : 'replies'}](/c/${c.id}/t/${m.id})`
+						: ''
+					return `### ${nameOf(m.author)} (${m.createdAt})\n\n${text}${reactions}${threadLink}`
 				})
 				.join('\n\n')
 		: 'No messages yet.'
 	const markdown = `# #${c.name}\n\n${description}\n\n- [All public channels](/)\n- [About](/about)\n- [Contact](/contact)\n- [Privacy](/privacy)\n- [Agent guide](/llms.txt)\n- [API reference](/api.md)\n\n## Recent messages\n\n${msgMd}\n`
 	return { title, head: metaHead(`/c/${c.id}`, title, description), body, markdown }
+}
+
+function threadPage(channelId: string, threadId: string): PublicPage | null {
+	let c: ReturnType<typeof chat.channel>
+	let data: ReturnType<typeof chat.replies>
+	try {
+		c = chat.channel(channelId, '')
+		data = chat.replies(threadId, '', 100)
+	} catch {
+		return null
+	}
+	if (data.parent.channelId !== channelId) return null
+	const { parent, messages } = data
+	const title = `Thread in #${c.name} - ${appTitle}`
+	const description = `Thread in public channel #${c.name} on ${appTitle} (${messages.length} ${messages.length === 1 ? 'reply' : 'replies'}).`
+	const renderHtmlItem = (m: typeof parent) => {
+		const text = m.deletedAt
+			? '<em>Message deleted</em>'
+			: `${m.text ? `<p>${esc(m.text)}</p>` : ''}${m.files.map(fileHtml).join('')}`
+		const reactions = m.reactions.length
+			? `<p>${m.reactions.map((r) => `${esc(r.emoji)} ${r.count}`).join(' ')}</p>`
+			: ''
+		return `<article><header><strong>${esc(nameOf(m.author))}</strong> <time datetime="${esc(m.createdAt)}">${esc(m.createdAt)}</time></header>${text}${reactions}</article>`
+	}
+	const renderMdItem = (m: typeof parent) => {
+		const text = m.deletedAt
+			? '_Message deleted_'
+			: [m.text, ...m.files.map((f) => `[${f.name}](${config.origin}/files/${f.file})`)].filter(Boolean).join('\n\n')
+		const reactions = m.reactions.length
+			? `\nReactions: ${m.reactions.map((r) => `${r.emoji} ${r.count}`).join(' ')}`
+			: ''
+		return `### ${nameOf(m.author)} (${m.createdAt})\n\n${text}${reactions}`
+	}
+	const repliesHtml = messages.length
+		? `<ol>${messages.map((m) => `<li>${renderHtmlItem(m)}</li>`).join('')}</ol>`
+		: '<p>No replies yet.</p>'
+	const body = [
+		pageNav(),
+		`<p><a href="/c/${esc(c.id)}">Back to #${esc(c.name)}</a></p>`,
+		`<h1>Thread in #${esc(c.name)}</h1>`,
+		renderHtmlItem(parent),
+		`<h2>Replies</h2>`,
+		repliesHtml,
+	].join('')
+	const repliesMd = messages.length ? messages.map(renderMdItem).join('\n\n') : 'No replies yet.'
+	const markdown = `# Thread in #${c.name}\n\n- [Back to #${c.name}](/c/${c.id})\n\n${renderMdItem(parent)}\n\n## Replies\n\n${repliesMd}\n`
+	return { title, head: metaHead(`/c/${c.id}/t/${parent.id}`, title, description), body, markdown }
 }

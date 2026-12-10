@@ -111,7 +111,7 @@ describe('membership boundary', () => {
 		const reply = await call('POST', `/api/channels/${c.id}/messages`, alice.token, {
 			text: 'hi',
 			nonce: 's1',
-			replyTo: joined.id,
+			threadId: joined.id,
 		})
 		expect(reply.body.error).toBe('system_message')
 		expect((await call('PATCH', `/api/messages/${messages[0].id}`, alice.token, { text: 'x' })).body.error).toBe(
@@ -242,11 +242,13 @@ describe('writes', () => {
 		const reply = await call('POST', `/api/channels/${c.id}/messages`, alice.token, {
 			text: 'reply',
 			nonce: 'n2',
-			replyTo: first.body.id,
+			threadId: first.body.id,
 		})
-		expect(reply.body.replyTo).toEqual({
+		expect(reply.body.threadId).toBe(first.body.id)
+		expect(reply.body.alsoSend).toBe(false)
+		expect(reply.body.threadParent).toEqual({
 			id: first.body.id,
-			author: { id: alice.id, username: alice.username, displayName: null },
+			author: { id: alice.id, username: alice.username, displayName: null, photo: null },
 			excerpt: 'once',
 		})
 	})
@@ -285,11 +287,11 @@ describe('writes', () => {
 		const reply: Message = (
 			await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
 				text: 'replying to original',
-				replyTo: m1.id,
+				threadId: m1.id,
 				nonce: 'e2',
 			})
 		).body
-		expect(reply.replyTo?.excerpt).toBe('original text')
+		expect(reply.threadParent?.excerpt).toBe('original text')
 
 		// Non-author cannot edit or delete.
 		expect((await call('PATCH', `/api/messages/${m1.id}`, bob.token, { text: 'hijack' })).status).toBe(403)
@@ -304,9 +306,9 @@ describe('writes', () => {
 		expect(edited.body.text).toBe('updated text')
 		expect(edited.body.editedAt).toBeTruthy()
 
-		// Reply still shows the original snapshot excerpt.
+		// Thread parent preview reflects the edited root text.
 		const refetchedReply = (await call('GET', `/api/messages/${reply.id}`, bob.token)).body as Message
-		expect(refetchedReply.replyTo?.excerpt).toBe('original text')
+		expect(refetchedReply.threadParent?.excerpt).toBe('updated text')
 
 		// Channel rename works and rejects taken names.
 		const renamed = await call('PATCH', `/api/channels/${foo.id}`, alice.token, { name: 'bar' })
@@ -314,21 +316,28 @@ describe('writes', () => {
 		expect(renamed.body.name).toBe('bar')
 		expect((await call('PATCH', `/api/channels/${foo.id}`, alice.token, { name: 'editroom' })).status).toBe(409)
 
-		// Delete clears text and reactions, leaves a tombstone, and blocks further edits/reactions/replies.
+		// Delete clears text and reactions, leaves a tombstone, and keeps existing thread summary intact.
 		const deleted = await call('DELETE', `/api/messages/${m1.id}`, alice.token)
 		expect(deleted.status).toBe(200)
 		expect(deleted.body.deletedAt).toBeTruthy()
 		expect(deleted.body.text).toBe('')
 		expect(deleted.body.reactions).toEqual([])
+		expect(deleted.body.thread?.count).toBe(1)
 		expect((await call('PATCH', `/api/messages/${m1.id}`, alice.token, { text: 'again' })).status).toBe(409)
 		expect((await call('PUT', `/api/messages/${m1.id}/reactions/${encodeURIComponent('👍')}`, bob.token)).status).toBe(
 			409,
 		)
+
+		// A deleted message with no replies cannot start a new thread.
+		const m2: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, alice.token, { text: 'solo', nonce: 'e2b' })
+		).body
+		await call('DELETE', `/api/messages/${m2.id}`, alice.token)
 		expect(
 			(
 				await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
 					text: 'late reply',
-					replyTo: m1.id,
+					threadId: m2.id,
 					nonce: 'e3',
 				})
 			).status,
@@ -341,6 +350,73 @@ describe('writes', () => {
 		).toBe(true)
 		const msgChange = caughtUp.changes.findLast((c: Change) => c.type === 'message' && c.message.id === m1.id)
 		expect(msgChange?.message.deletedAt).toBeTruthy()
+	})
+
+	test('threads stay one level deep, filter channel timelines, support broadcasts, and update live on reply/delete', async () => {
+		const alice = await account()
+		const bob = await account()
+		const c: Channel = (await call('POST', '/api/channels', alice.token, { name: 'threads' })).body
+		await call('PUT', `/api/channels/${c.id}/members/me`, bob.token)
+
+		// alsoSend requires threadId.
+		expect(
+			(await call('POST', `/api/channels/${c.id}/messages`, alice.token, { text: 'bad', alsoSend: true, nonce: 't0' }))
+				.status,
+		).toBe(422)
+
+		const root: Message = (
+			await call('POST', `/api/channels/${c.id}/messages`, alice.token, { text: 'root message', nonce: 't1' })
+		).body
+		expect(root.thread).toBe(null)
+
+		const since = (await call('GET', '/api/version')).body.seq
+		const r1: Message = (
+			await call('POST', `/api/channels/${c.id}/messages`, bob.token, {
+				text: 'first reply',
+				threadId: root.id,
+				nonce: 't2',
+			})
+		).body
+		expect(r1.threadId).toBe(root.id)
+		expect(r1.alsoSend).toBe(false)
+
+		// Replying to a reply flattens to the root message (one level deep).
+		const r2: Message = (
+			await call('POST', `/api/channels/${c.id}/messages`, alice.token, {
+				text: 'broadcast reply',
+				threadId: r1.id,
+				alsoSend: true,
+				nonce: 't3',
+			})
+		).body
+		expect(r2.threadId).toBe(root.id)
+		expect(r2.alsoSend).toBe(true)
+
+		// Channel history shows root and broadcast r2, but hides thread-only r1.
+		const chHistory = (await call('GET', `/api/channels/${c.id}/messages`, alice.token)).body.messages as Message[]
+		const chIds = chHistory.filter((m) => !m.kind).map((m) => m.id)
+		expect(chIds).toEqual([root.id, r2.id])
+		const rootInHistory = chHistory.find((m) => m.id === root.id)!
+		expect(rootInHistory.thread?.count).toBe(2)
+		// Most recent replier (alice) comes first, followed by bob.
+		expect(rootInHistory.thread?.participants.map((u) => u.id)).toEqual([alice.id, bob.id])
+
+		// Thread endpoint returns parent + all replies oldest first.
+		const threadPage = (await call('GET', `/api/messages/${root.id}/replies`, bob.token)).body
+		expect(threadPage.parent.id).toBe(root.id)
+		expect(threadPage.messages.map((m: Message) => m.id)).toEqual([r1.id, r2.id])
+
+		// Change log emitted an updated root message alongside the replies.
+		const caught = (await call('GET', `/api/changes?since=${since}`, bob.token)).body.changes as Change[]
+		expect(
+			caught.some((ch) => ch.type === 'message' && ch.message.id === root.id && ch.message.thread?.count === 2),
+		).toBe(true)
+
+		// Deleting a reply updates the root summary count and participants.
+		await call('DELETE', `/api/messages/${r2.id}`, alice.token)
+		const rootAfter = (await call('GET', `/api/messages/${root.id}`, alice.token)).body as Message
+		expect(rootAfter.thread?.count).toBe(1)
+		expect(rootAfter.thread?.participants.map((u) => u.id)).toEqual([bob.id])
 	})
 })
 
@@ -596,8 +672,8 @@ describe('attachments', () => {
 		expect((await post({ text: ' ', nonce: 'f2' })).status).toBe(422)
 		expect((await post({ files: [{ file: 'aaaaaaaaaaaaaaaa.png', name: 'x' }], nonce: 'f3' })).status).toBe(422)
 
-		const reply = await post({ text: 'nice', replyTo: sent.body.id, nonce: 'f4' })
-		expect(reply.body.replyTo.excerpt).toBe('📎 photo.jpg 📎 page.html')
+		const reply = await post({ text: 'nice', threadId: sent.body.id, nonce: 'f4' })
+		expect(reply.body.threadParent.excerpt).toBe('📎 photo.jpg 📎 page.html')
 		const served = await fetch(new Request(`http://localhost/files/${image.body.file}`))
 		expect(served.headers.get('content-type')).toBe('image/png')
 		const html = await fetch(new Request(`http://localhost/files/${page.body.file}`))
@@ -937,6 +1013,142 @@ describe('search', () => {
 		expect(after.messages.map((m: Message) => m.text)).toEqual(['m6', 'm7', 'm8'])
 		expect(after.after).toBe(null)
 		expect((await page('')).body.after).toBe(null)
+	})
+})
+
+describe('threads', () => {
+	test('replies stay out of channel history unless broadcast, normalize to root, update summary, and survive root deletion', async () => {
+		const alice = await account()
+		const bob = await account()
+		const carol = await account()
+		const ch: Channel = (await call('POST', '/api/channels', alice.token, { name: `th-${tid('x').slice(-6)}` })).body
+		await call('PUT', `/api/channels/${ch.id}/members/me`, bob.token)
+		await call('PUT', `/api/channels/${ch.id}/members/me`, carol.token)
+
+		const root: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, alice.token, { text: 'Root post', nonce: 'th1' })
+		).body
+		const seqBefore = (await call('GET', '/api/version')).body.seq
+
+		// Regular thread reply does not appear in channel history, updates root thread summary, and emits both changes.
+		const r1: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+				text: 'First reply',
+				threadId: root.id,
+				nonce: 'th2',
+			})
+		).body
+		expect(r1.threadId).toBe(root.id)
+		expect(r1.alsoSend).toBe(false)
+		expect(r1.threadParent?.id).toBe(root.id)
+
+		const chHistory1 = (
+			(await call('GET', `/api/channels/${ch.id}/messages`, alice.token)).body.messages as Message[]
+		).filter((m) => !m.kind)
+		expect(chHistory1.map((m) => m.id)).toEqual([root.id])
+		expect(chHistory1[0].thread?.count).toBe(1)
+		expect(chHistory1[0].thread?.participants.map((u) => u.id)).toEqual([bob.id])
+
+		// Replying to a thread reply normalizes threadId to the root (one level deep).
+		const r2: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, carol.token, {
+				text: 'Second reply via r1',
+				threadId: r1.id,
+				nonce: 'th3',
+			})
+		).body
+		expect(r2.threadId).toBe(root.id)
+
+		// Broadcast reply appears in BOTH channel history and thread replies.
+		const r3: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+				text: 'Broadcast reply',
+				threadId: root.id,
+				alsoSend: true,
+				nonce: 'th4',
+			})
+		).body
+		expect(r3.threadId).toBe(root.id)
+		expect(r3.alsoSend).toBe(true)
+
+		const chHistory2 = (
+			(await call('GET', `/api/channels/${ch.id}/messages`, alice.token)).body.messages as Message[]
+		).filter((m) => !m.kind)
+		expect(chHistory2.map((m) => m.id)).toEqual([root.id, r3.id])
+		// Participants are unique and ordered most recent replier first: bob (r3), carol (r2).
+		expect(chHistory2[0].thread?.count).toBe(3)
+		expect(chHistory2[0].thread?.participants.map((u) => u.id)).toEqual([bob.id, carol.id])
+
+		// GET /api/messages/:id/replies returns parent + oldest-first replies, and also works when given a reply id.
+		const threadRes = await call('GET', `/api/messages/${root.id}/replies`, alice.token)
+		expect(threadRes.status).toBe(200)
+		expect(threadRes.body.parent.id).toBe(root.id)
+		expect(threadRes.body.messages.map((m: Message) => m.id)).toEqual([r1.id, r2.id, r3.id])
+
+		const viaReply = await call('GET', `/api/messages/${r2.id}/replies`, alice.token)
+		expect(viaReply.status).toBe(200)
+		expect(viaReply.body.parent.id).toBe(root.id)
+
+		// Pagination on /replies supports limit and around.
+		const paged = await call('GET', `/api/messages/${root.id}/replies?limit=2&around=${r2.id}`, alice.token)
+		expect(paged.body.messages.map((m: Message) => m.id)).toEqual([r1.id, r2.id])
+		expect(paged.body.after).toBe(r2.id)
+
+		// Changes feed delivered both reply messages and updated root summaries.
+		const feed = (await call('GET', `/api/changes?since=${seqBefore}`, alice.token)).body.changes as Change[]
+		const msgChanges = feed.filter((c): c is Extract<Change, { type: 'message' }> => c.type === 'message')
+		expect(msgChanges.some((c) => c.message.id === r1.id)).toBe(true)
+		expect(msgChanges.some((c) => c.message.id === root.id && c.message.thread?.count === 3)).toBe(true)
+
+		// Search finds thread replies and returns threadId.
+		const found = await call('GET', '/api/search?q=Second+reply', alice.token)
+		expect(
+			found.body.results.some(
+				(hit: { message: Message }) => hit.message.id === r2.id && hit.message.threadId === root.id,
+			),
+		).toBe(true)
+
+		// Deleting a reply lowers the thread count on the root.
+		await call('DELETE', `/api/messages/${r2.id}`, carol.token)
+		const afterDel = (await call('GET', `/api/messages/${root.id}`, alice.token)).body as Message
+		expect(afterDel.thread?.count).toBe(2)
+		expect(afterDel.thread?.participants.map((u) => u.id)).toEqual([bob.id])
+
+		// Deleting a root that still has active replies keeps the thread readable and open to follow-up replies.
+		await call('DELETE', `/api/messages/${root.id}`, alice.token)
+		const afterRootDel = await call('GET', `/api/messages/${root.id}/replies`, alice.token)
+		expect(afterRootDel.status).toBe(200)
+		expect(afterRootDel.body.parent.deletedAt).toBeTruthy()
+		expect(afterRootDel.body.messages.length).toBe(3)
+		const continued = await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+			text: 'Still going',
+			threadId: root.id,
+			nonce: 'th5',
+		})
+		expect(continued.status).toBe(201)
+
+		// Replying to a deleted message with no active replies returns 409 deleted.
+		const lone: Message = (
+			await call('POST', `/api/channels/${ch.id}/messages`, alice.token, { text: 'Gone soon', nonce: 'th6' })
+		).body
+		await call('DELETE', `/api/messages/${lone.id}`, alice.token)
+		const blocked = await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+			text: 'Too late',
+			threadId: lone.id,
+			nonce: 'th7',
+		})
+		expect(blocked.status).toBe(409)
+		expect(blocked.body.error).toBe('deleted')
+
+		// Private channel thread replies are hidden from outsiders and guests.
+		const priv: Channel = (
+			await call('POST', '/api/channels', alice.token, { name: `pth-${tid('x').slice(-6)}`, private: true })
+		).body
+		const privRoot: Message = (
+			await call('POST', `/api/channels/${priv.id}/messages`, alice.token, { text: 'Secret root', nonce: 'pth1' })
+		).body
+		expect((await call('GET', `/api/messages/${privRoot.id}/replies`, bob.token)).status).toBe(404)
+		expect((await call('GET', `/api/messages/${privRoot.id}/replies`)).status).toBe(404)
 	})
 })
 

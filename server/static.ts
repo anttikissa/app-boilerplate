@@ -1,6 +1,6 @@
 // Serves the web client build, robots.txt, sitemap.xml, public HTML/Markdown fallbacks, agent guides, and 404s.
 import { authenticate } from './auth'
-import { mayOpen } from './chat'
+import { canSee, mayOpen } from './chat'
 import { config } from './config'
 import { serveFile } from './files'
 import { infoPage, privatePage, publicPage, publicUrls } from './public'
@@ -12,7 +12,7 @@ const serviceDoc = { link: '</llms.txt>; rel="service-doc"' }
 const fallbackTemplate =
 	'<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>Hello</title><!--head--></head><body><main id="loading"><!--body--></main></body></html>'
 
-const channelRoute = /^\/c\/[0-9a-z]+$/
+const channelRoute = /^\/c\/([0-9a-z]+)(?:\/t\/([0-9a-z]+))?$/
 const wantsMarkdown = (req: Request) => (req.headers.get('accept') ?? '').includes('text/markdown')
 
 export async function requireBuild() {
@@ -123,10 +123,15 @@ export async function serveStatic(req: Request, path: string) {
 		if (!config.crawlable) return renderHtml(privatePage(), { vary: 'Accept', 'x-robots-tag': 'noindex' })
 		return renderHtml(publicPage('/')!, { vary: 'Accept' })
 	}
-	if (channelRoute.test(path)) {
+	const channelMatch = channelRoute.exec(path)
+	if (channelMatch) {
 		if (!config.crawlable) return renderHtml(privatePage(), { 'x-robots-tag': 'noindex' })
 		const found = publicPage(path)
-		if (!found) return notFound(req, path)
+		if (!found) {
+			const viewer = viewerOf(req)
+			if (viewer && canSee(channelMatch[1], viewer)) return renderHtml(privatePage(), { 'x-robots-tag': 'noindex' })
+			return notFound(req, path)
+		}
 		if (wantsMarkdown(req))
 			return new Response(found.markdown, {
 				headers: {

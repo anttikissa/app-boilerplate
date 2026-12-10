@@ -23,6 +23,7 @@ public struct ChannelTimelineView: View {
     @State private var addDraft: String = ""
     @State private var showingPinsSheet: Bool = false
     @State private var pendingJumpId: String?
+    @State private var activeThread: ThreadDestination?
     @State private var viewing: ViewerStart?
     @State private var viewingProfile: User?
 
@@ -199,15 +200,30 @@ public struct ChannelTimelineView: View {
                 }
             }
         }
+        .navigationDestination(item: $activeThread) { dest in
+            ThreadView(
+                channel: channel,
+                rootId: dest.rootId,
+                initialHighlightId: dest.highlightId,
+                onOpenInChannel: { msgId in
+                    pendingJumpId = msgId
+                    activeThread = nil
+                }
+            )
+        }
         .sheet(item: $viewingProfile) { user in
             ProfileSheet(initialUser: user)
         }
         .sheet(isPresented: $showingPinsSheet) {
             PinnedMessagesSheet(
                 channel: channel,
-                onSelect: { targetId in
+                onSelect: { msg in
                     showingPinsSheet = false
-                    pendingJumpId = targetId
+                    if let tid = msg.threadId {
+                        activeThread = ThreadDestination(rootId: tid, highlightId: msg.id)
+                    } else {
+                        pendingJumpId = msg.id
+                    }
                 }
             )
             .presentationDetents([.medium, .large])
@@ -359,7 +375,13 @@ public struct ChannelTimelineView: View {
                                         viewingProfile = user
                                     },
                                     onReply: {
-                                        store.replyingTo = message
+                                        activeThread = ThreadDestination(rootId: message.threadId ?? message.id)
+                                    },
+                                    onOpenThread: {
+                                        activeThread = ThreadDestination(rootId: message.id)
+                                    },
+                                    onOpenBroadcast: { rootId, replyId in
+                                        activeThread = ThreadDestination(rootId: rootId, highlightId: replyId)
                                     },
                                     onTogglePin: {
                                         Task {
@@ -379,9 +401,6 @@ public struct ChannelTimelineView: View {
                                     },
                                     onDelete: {
                                         deletingMessage = message
-                                    },
-                                    onJumpToReply: { targetId in
-                                        jumpToMessage(targetId, proxy: proxy)
                                     },
                                     onToggleReaction: { emoji in
                                         Task {
@@ -430,17 +449,31 @@ public struct ChannelTimelineView: View {
                     }
                 }
                 .onAppear {
-                    if !messages.isEmpty {
+                    if activeThread == nil, let targetId = pendingJumpId {
+                        pendingJumpId = nil
+                        jumpToMessage(targetId, proxy: proxy)
+                    } else if !messages.isEmpty && highlightedMessageId == nil {
                         proxy.scrollTo("timeline-bottom", anchor: .bottom)
                     }
                 }
                 .onChange(of: pendingJumpId) { _, targetId in
-                    guard let targetId else { return }
+                    guard activeThread == nil, let targetId else { return }
                     pendingJumpId = nil
                     jumpToMessage(targetId, proxy: proxy)
                 }
+                .onChange(of: activeThread) { _, next in
+                    if next == nil, let targetId = pendingJumpId {
+                        pendingJumpId = nil
+                        jumpToMessage(targetId, proxy: proxy)
+                    }
+                }
                 .task(id: store.jumpTarget) {
                     guard let target = store.jumpTarget, target.channelId == channel.id else { return }
+                    if let tid = target.threadId {
+                        if store.jumpTarget == target { store.jumpTarget = nil }
+                        activeThread = ThreadDestination(rootId: tid, highlightId: target.messageId)
+                        return
+                    }
                     _ = await store.loadAround(target.messageId, in: channel.id)
                     if store.jumpTarget == target { store.jumpTarget = nil }
                     jumpToMessage(target.messageId, proxy: proxy)
@@ -491,10 +524,8 @@ public struct ChannelTimelineView: View {
             if channel.joined {
                 ComposerView(
                     channelName: channel.title,
-                    replyingTo: store.replyingTo,
                     isSending: store.isSending,
                     currentUserId: store.currentUser?.id,
-                    onCancelReply: { store.replyingTo = nil },
                     onEditLastOwn: {
                         guard editingMessage == nil,
                               let lastOwn = messages.last(where: { !$0.isDeleted && !$0.isSystem && $0.author.id == store.currentUser?.id })
@@ -513,7 +544,7 @@ public struct ChannelTimelineView: View {
                             return nil
                         }
                     },
-                    onSend: { text, files in
+                    onSend: { text, files, _ in
                         do {
                             try await store.sendMessage(text: text, files: files)
                             return true
@@ -564,7 +595,7 @@ private struct PinnedMessagesSheet: View {
     @Environment(ChatStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let channel: Channel
-    let onSelect: (String) -> Void
+    let onSelect: (Message) -> Void
 
     @State private var pins: [Message] = []
     @State private var isLoading: Bool = true
@@ -582,7 +613,7 @@ private struct PinnedMessagesSheet: View {
                 } else {
                     List(pins) { msg in
                         Button {
-                            onSelect(msg.id)
+                            onSelect(msg)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 6) {

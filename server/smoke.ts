@@ -56,18 +56,27 @@ try {
 	)
 	assert.equal((await request(messages, 'POST', token, { text: 'Early.', nonce: tid('n', 4) })).status, 403)
 	await call(`/api/channels/${id}/members/me`, 'PUT', token)
-	const reply = { text: 'Ready.', replyTo: original, nonce: tid('n', 4) }
-	const receipt = await call<{ id: string }>(messages, 'POST', token, reply)
+	const reply = { text: 'Ready.', threadId: original, nonce: tid('n', 4) }
+	const receipt = await call<import('../shared/chat').Message>(messages, 'POST', token, reply)
 	assert.equal((await call<{ id: string }>(messages, 'POST', token, reply)).id, receipt.id)
+	assert.equal(receipt.threadId, original)
 	await call(`/api/messages/${original}/reactions/${encodeURIComponent('👍')}`, 'PUT', token)
 	const { messages: history } = await call<{ messages: import('../shared/chat').Message[] }>(messages, 'GET', alice)
 	assert.deepEqual(
 		history.map((m) => m.kind ?? m.id),
-		['created', original, 'joined', receipt.id],
+		['created', original, 'joined'],
 	)
-	const [first, second] = history.filter((m) => !m.kind)
-	assert.equal(second.replyTo?.id, original)
+	const [first] = history.filter((m) => !m.kind)
+	assert.equal(first.thread?.count, 1)
 	assert.deepEqual(first.reactions, [{ emoji: '👍', count: 1, mine: false }])
+	const thread = await call<{ parent: import('../shared/chat').Message; messages: import('../shared/chat').Message[] }>(
+		`/api/messages/${original}/replies`,
+		'GET',
+		alice,
+	)
+	assert.equal(thread.parent.id, original)
+	assert.equal(thread.messages.length, 1)
+	assert.equal(thread.messages[0].id, receipt.id)
 	assert.equal((await request('/api/sessions', 'GET', token)).status, 403)
 	assert.equal((await request(`/api/sessions/${session.id}`, 'DELETE', bob)).status, 204)
 	assert.equal((await request(messages, 'GET', token)).status, 401)

@@ -76,7 +76,7 @@ public struct ChannelListView: View {
                 ForEach(search.results) { result in
                     Button {
                         query = ""
-                        store.openMessage(result.message.id, in: result.message.channelId)
+                        store.openMessage(result.message.id, in: result.message.channelId, threadId: result.message.threadId)
                     } label: {
                         resultRow(result)
                     }
@@ -102,6 +102,11 @@ public struct ChannelListView: View {
                         .font(.subheadline.weight(.semibold))
                     if let channel = store.channelsById[m.channelId] {
                         channelTitle(channel)
+                            .font(.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    if m.threadId != nil {
+                        Text("in thread")
                             .font(.caption)
                             .foregroundStyle(Theme.secondaryText)
                     }

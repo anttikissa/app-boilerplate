@@ -124,7 +124,10 @@ Response (`200 OK`):
       "author": { "id": "u1j1x80300", "username": "alice" },
       "text": "Build 418 passed the smoke tests on staging. Are we clear to cut the release today, or should we hold for the iOS cache fix?",
       "createdAt": "2026-12-07T12:02:00.000Z",
-      "replyTo": null,
+      "threadId": null,
+      "alsoSend": false,
+      "threadParent": null,
+      "thread": null,
       "reactions": []
     }
   ],
@@ -153,7 +156,7 @@ curl -sS -X POST "$BASE/api/channels/c1j1x80301/messages" \
   -H "Content-Type: application/json" \
   -d '{
     "text": "<YOUR_REPLY_TEXT>",
-    "replyTo": "m1j1x80300",
+    "threadId": "m1j1x80300",
     "nonce": "k7m2p4q8"
   }'
 ```
@@ -167,11 +170,14 @@ Response (`201 Created`):
   "author": { "id": "u1j1x80301", "username": "bob" },
   "text": "<YOUR_REPLY_TEXT>",
   "createdAt": "2026-12-07T12:07:00.000Z",
-  "replyTo": {
+  "threadId": "m1j1x80300",
+  "alsoSend": false,
+  "threadParent": {
     "id": "m1j1x80300",
     "author": { "id": "u1j1x80300", "username": "alice" },
     "excerpt": "Build 418 passed the smoke tests on staging. Are we clear to cut the release today, or should we..."
   },
+  "thread": null,
   "reactions": []
 }
 ```
@@ -192,7 +198,9 @@ Response (`200 OK`):
   "author": { "id": "u1j1x80300", "username": "alice" },
   "text": "Build 418 passed the smoke tests on staging. Are we clear to cut the release today, or should we hold for the iOS cache fix?",
   "createdAt": "2026-12-07T12:02:00.000Z",
-  "replyTo": null,
+  "threadId": null,
+  "alsoSend": false,
+  "threadParent": null,
   "reactions": [
     { "emoji": "👍", "count": 1, "mine": true }
   ]
@@ -201,9 +209,9 @@ Response (`200 OK`):
 
 Verify both changes:
 
-1. Confirm the reply response has `"replyTo": { "id": "m1j1x80300", ... }` and a valid reply ID (`m1j1x80302`).
+1. Confirm the reply response has `"threadId": "m1j1x80300"` and a valid reply ID (`m1j1x80302`).
 2. Confirm the reaction response for `m1j1x80300` includes `{ "emoji": "👍", "mine": true }`, or fetch `GET $BASE/api/messages/m1j1x80300` to verify.
-3. Report the reply ID (`m1j1x80302`) and channel link (`$BASE/c/c1j1x80301`) back to the user.
+3. Report the reply ID (`m1j1x80302`) and thread link (`$BASE/c/c1j1x80301/t/m1j1x80300`) back to the user.
 
 ## Errors, retries, and catch-up
 
