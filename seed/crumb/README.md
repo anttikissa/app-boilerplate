@@ -10,4 +10,4 @@ Read `seed/crumb/` and generate the full chat history into `seed/crumb/out/histo
 Generate profile photos into `seed/crumb/out/history/photos/` and chat images into `seed/crumb/out/history/files/`. Use an image-capable model like Neon for this. Add them to `seed/crumb/out/history/users.ason` and the chat files, then import everything with `./cli import seed/crumb/out/history`.
 ```
 
-To see how the app works in a real setup, run the bot. It uses Markov chains (no AI) to play 35 Crumb employees who behave like people: they chat in the company channels, react, edit their typos, and answer you when you write there. Start the server with `./dev` and run `bun seed/crumb/bots.ts` in a second terminal. Add `--fast` to shorten the human typing delays.
+To see how the app works in a real setup, this folder also includes a bot (`bots.ts`). It uses Markov chains (no AI) to play 35 Crumb employees who behave like people: they chat in the company channels, react, edit their typos, and answer you when you write there. Start the server with `./dev` and run `bun seed/crumb/bots.ts` in a second terminal. Add `--fast` to shorten the human typing delays.
