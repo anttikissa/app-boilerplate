@@ -110,14 +110,35 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 	const channelNames = new Map<string, string | null>()
 
 	function updateCookies(res: Response) {
+		let updated = false
 		for (const raw of res.headers.getSetCookie?.() ?? []) {
 			const m = /^dbd=([^;]+)/.exec(raw)
-			if (m) dbdCookie = m[1]
+			if (m && m[1] !== dbdCookie) {
+				dbdCookie = m[1]
+				updated = true
+			}
 		}
+		return updated
+	}
+
+	// Refreshes the short-lived dbd cookie by visiting app.slack.com with the long-lived d cookie.
+	async function refreshDbd() {
+		const res = await fetch('https://app.slack.com/', {
+			headers: { cookie: `d=${dCookie}`, 'user-agent': userAgent },
+			redirect: 'manual',
+		})
+		if (updateCookies(res)) return true
+		const loc = res.headers.get('location')
+		if (!loc) return false
+		const next = await fetch(new URL(loc, 'https://app.slack.com/'), {
+			headers: { cookie: cookieHeader(), 'user-agent': userAgent },
+			redirect: 'manual',
+		})
+		return updateCookies(next)
 	}
 
 	async function call<T>(method: string, params: Record<string, string | number> = {}): Promise<T> {
-		let droppedDbd = false
+		let refreshed = false
 		for (;;) {
 			const res = await fetch(`https://slack.com/api/${method}`, {
 				method: 'POST',
@@ -132,10 +153,12 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 				await Bun.sleep(Number(res.headers.get('retry-after') ?? 5) * 1000)
 				continue
 			}
-			if (res.status === 403 && dbdCookie && !droppedDbd) {
-				droppedDbd = true
-				dbdCookie = ''
-				continue
+			if (res.status === 403 && !refreshed) {
+				refreshed = true
+				if (await refreshDbd()) {
+					log('refreshed dbd cookie')
+					continue
+				}
 			}
 			const raw = await res.text()
 			let body: (T & { ok?: boolean; error?: string }) | null = null
