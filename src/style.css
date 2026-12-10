@@ -356,6 +356,23 @@ textarea:focus-visible {
 	border-color: var(--accent);
 	box-shadow: 0 0 0 3.5px var(--focus-halo);
 }
+select:disabled,
+input:not([type='checkbox']):disabled,
+textarea:disabled {
+	background-color: var(--surface);
+	border-color: var(--divider);
+	box-shadow: none;
+	color: var(--muted);
+	cursor: not-allowed;
+}
+:is(select, input:not([type='checkbox']), textarea)[aria-invalid='true'],
+:is(select, input:not([type='checkbox']), textarea)[aria-invalid='true']:hover:not(:disabled) {
+	border-color: var(--danger);
+}
+:is(select, input:not([type='checkbox']), textarea)[aria-invalid='true']:focus-visible {
+	border-color: var(--danger);
+	box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--danger) 24%, transparent);
+}
 input[type='checkbox'] {
 	width: 16px;
 	height: 16px;
