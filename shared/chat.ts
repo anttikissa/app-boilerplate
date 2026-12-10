@@ -27,6 +27,110 @@ export const nameOf = (u: User) => u.displayName ?? u.username
 // An @username in message text: not inside a word or an email address. Group 1 is the username.
 export const mentionPattern = /(?<![\w@])@([A-Za-z0-9_]{2,20})(?!\w)/g
 
+// An http(s) URL in message text, before trimming trailing punctuation and unmatched closing brackets.
+const urlPattern = /(?<![\w])https?:\/\/[^\s<>"`]+/gi
+const trailingUrlPunct = /[.,;:!?'"\u2019\u201d\u00bb\u2026]$/
+const bracketPairs: [string, string][] = [
+	['(', ')'],
+	['[', ']'],
+	['{', '}'],
+]
+
+function trimUrl(raw: string): { text: string; href: string } | null {
+	let s = raw
+	for (;;) {
+		if (trailingUrlPunct.test(s)) {
+			s = s.slice(0, -1)
+			continue
+		}
+		const unmatched = bracketPairs.some(([open, close]) => {
+			if (!s.endsWith(close)) return false
+			let opens = 0
+			let closes = 0
+			for (const ch of s) {
+				if (ch === open) opens++
+				else if (ch === close) closes++
+			}
+			return closes > opens
+		})
+		if (unmatched) {
+			s = s.slice(0, -1)
+			continue
+		}
+		break
+	}
+	try {
+		const u = new URL(s)
+		if (
+			(u.protocol === 'http:' || u.protocol === 'https:') &&
+			/[a-z0-9]/i.test(u.hostname) &&
+			!u.hostname.startsWith('.') &&
+			!u.hostname.endsWith('.')
+		) {
+			return { text: s, href: u.href }
+		}
+	} catch {}
+	return null
+}
+
+function urlSpans(text: string) {
+	const spans: { start: number; end: number; text: string; href: string }[] = []
+	for (const m of text.matchAll(urlPattern)) {
+		const link = trimUrl(m[0])
+		if (link) spans.push({ start: m.index, end: m.index + link.text.length, ...link })
+	}
+	return spans
+}
+
+export type MessagePart =
+	| { type: 'text'; text: string }
+	| { type: 'link'; text: string; href: string }
+	| { type: 'mention'; text: string; user: { id: string; username: string } }
+
+// Usernames mentioned with @username outside HTTP(S) URLs.
+export function mentionNames(text: string) {
+	const urls = urlSpans(text)
+	const names: string[] = []
+	for (const m of text.matchAll(mentionPattern)) {
+		const start = m.index
+		const end = start + m[0].length
+		if (urls.some((u) => start < u.end && end > u.start)) continue
+		names.push(m[1])
+	}
+	return names
+}
+
+// Splits message text into plain text, safe http(s) links, and matched @mentions without letting mentions
+// split URLs (such as https://example.com/@alice).
+export function messageParts(text: string, mentions: { id: string; username: string }[] = []): MessagePart[] {
+	const urls = urlSpans(text)
+	const spans: { start: number; end: number; part: Exclude<MessagePart, { type: 'text' }> }[] = urls.map((u) => ({
+		start: u.start,
+		end: u.end,
+		part: { type: 'link', text: u.text, href: u.href },
+	}))
+	if (mentions.length) {
+		const byLower = new Map(mentions.map((u) => [u.username.toLowerCase(), u]))
+		for (const m of text.matchAll(mentionPattern)) {
+			const start = m.index
+			const end = start + m[0].length
+			if (urls.some((u) => start < u.end && end > u.start)) continue
+			const user = byLower.get(m[1].toLowerCase())
+			if (user) spans.push({ start, end, part: { type: 'mention', text: m[0], user } })
+		}
+		spans.sort((a, b) => a.start - b.start)
+	}
+	const out: MessagePart[] = []
+	let at = 0
+	for (const s of spans) {
+		if (s.start > at) out.push({ type: 'text', text: text.slice(at, s.start) })
+		out.push(s.part)
+		at = s.end
+	}
+	if (at < text.length || !out.length) out.push({ type: 'text', text: text.slice(at) })
+	return out
+}
+
 // A system message tells what the author did; text is empty except for renamed, where it is the new name,
 // and added, where it is the name of the user the author added.
 export type MessageKind = 'created' | 'joined' | 'left' | 'renamed' | 'added' | 'pinned' | 'unpinned'

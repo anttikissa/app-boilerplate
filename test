@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 fast() {
   bun check &
   local check=$! status=0
-  bun test --parallel server src shared || status=$?
+  bun test --parallel server src shared plugins || status=$?
   wait $check && return $status
 }
 if [[ ${1:-} == --smoke ]]; then

@@ -73,6 +73,35 @@ export function mirror(source: string) {
 				.all(source, type)
 				.map((r) => r.external_id),
 
+		// Non-deleted mirrored messages whose text matches a SQLite GLOB pattern.
+		messagesMatching: (glob: string) =>
+			db
+				.query<{ id: string; text: string }, [string, string]>(
+					`SELECT mi.external_id AS id, m.text FROM mirror_ids mi
+					JOIN messages m ON m.id = mi.local_id
+					WHERE mi.source = ? AND substr(mi.local_id, 1, 1) = 'm' AND m.deleted_at IS NULL AND m.text GLOB ?`,
+				)
+				.all(source, glob),
+
+		// Updates a mirrored message's text in place without changing its edited time or read positions.
+		setText(externalId: string, text: string) {
+			const id = row(externalId)?.local_id
+			if (!id) return
+			db.transaction(() => {
+				const m = db
+					.query<{ channel_id: string; thread_id: string | null }, [string]>(
+						'SELECT channel_id, thread_id FROM messages WHERE id = ? AND deleted_at IS NULL',
+					)
+					.get(id)
+				if (!m) return
+				const changed = db.query('UPDATE messages SET text = ?1 WHERE id = ?2 AND text IS NOT ?1').run(text, id).changes
+				if (!changed) return
+				saveMentions(id, text)
+				record('message', id, m.channel_id)
+				if (m.thread_id) record('message', m.thread_id, m.channel_id)
+			})()
+		},
+
 		// Adds or updates a person. A new one gets a free username from the first usable name; it has no password,
 		// so only the CLI command "password" can let it log in. photo replaces the photo when given.
 		user(u: {

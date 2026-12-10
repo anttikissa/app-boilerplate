@@ -15,7 +15,7 @@ import { copy } from './copy'
 import { deep, getOwner, onCleanup, snapshot } from 'solid-js'
 import { append, bind, dialog, h, list, pastedFiles, scope, toast, trackKeyboard, typeToFocus } from './dom'
 import { field, form } from './form'
-import { mentionNodes, mentionSuggest } from './mentions'
+import { messageNodes, mentionSuggest } from './mentions'
 import { pickEmoji } from './emoji-picker'
 import { tooltip } from './tooltip'
 import {
@@ -1771,9 +1771,13 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 			return m.mentions.length ? ([m.text, snapshot(deep(m.mentions)), state.me?.id] as const) : m.text
 		},
 		(v) => {
+			const m = state.messages[id]
+			const plain = !m || !!m.kind || !!m.deletedAt
 			const [text, mentions, me] = typeof v === 'string' ? [v, [], undefined] : v
 			bodyEl.replaceChildren(
-				...text.split(/\n\s*\n/).map((p) => h('span', { class: 'para' }, ...mentionNodes(p, mentions, me))),
+				...text
+					.split(/\n\s*\n/)
+					.map((p) => h('span', { class: 'para' }, ...(plain ? [p] : messageNodes(p, mentions, me)))),
 			)
 		},
 	)

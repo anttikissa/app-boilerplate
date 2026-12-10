@@ -13,9 +13,12 @@ import { tid } from '../shared/tid'
 
 assert(config.prod && config.test)
 await requireBuild()
-const chrome = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', 'google-chrome', 'chromium'].find(
-	(c) => existsSync(c) || Bun.which(c),
-)
+const chrome = [
+	'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+	'google-chrome',
+	'chromium',
+	'chromium-browser',
+].find((c) => existsSync(c) || Bun.which(c))
 if (!chrome) throw new Error('Chrome not found. Install Google Chrome or Chromium.')
 
 const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: handle })
@@ -24,6 +27,7 @@ const profile = mkdtempSync(`${tmpdir()}/browser-check-`)
 const browser = Bun.spawn(
 	[
 		chrome,
+		...(process.getuid?.() === 0 ? ['--no-sandbox'] : []),
 		'--headless=new',
 		'--remote-debugging-port=0',
 		`--user-data-dir=${profile}`,
@@ -737,6 +741,34 @@ try {
 		'unpinned system message appears in timeline',
 	)
 	await bob.until(`document.querySelector('.pins-button').hidden`, 'Bob sees pin count clear live')
+
+	// Inline HTTP(S) URLs render as external links without breaking surrounding punctuation or @mentions inside URLs.
+	await send(alice, 'See (https://example.com/guide/) and https://mastodon.social/@bob/1.')
+	await bob.until(
+		`document.querySelectorAll('.timeline .message .text a.msg-link').length === 2`,
+		'Bob renders both inline links',
+	)
+	const linkAttrs =
+		await bob.evaluate(`([...document.querySelectorAll('.timeline .message .text a.msg-link')].map((a) => ({
+		href: a.getAttribute('href'),
+		text: a.textContent,
+		target: a.getAttribute('target'),
+		rel: a.getAttribute('rel'),
+	})))`)
+	assert.deepEqual(linkAttrs, [
+		{
+			href: 'https://example.com/guide/',
+			text: 'https://example.com/guide/',
+			target: '_blank',
+			rel: 'noopener noreferrer',
+		},
+		{
+			href: 'https://mastodon.social/@bob/1',
+			text: 'https://mastodon.social/@bob/1',
+			target: '_blank',
+			rel: 'noopener noreferrer',
+		},
+	])
 
 	// Update pill stays hidden when up to date, and Settings -> What's new marks the current version.
 	assert.equal(

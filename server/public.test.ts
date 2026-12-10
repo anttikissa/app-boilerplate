@@ -24,7 +24,14 @@ describe('public crawlability and content negotiation', () => {
 		chat.post(thin.id, alice.id, 'Short note.', [], null, tid('n', 4))
 
 		const ch = chat.createChannel(alice.id, `pub-${tid('c').slice(-6)}`)
-		chat.post(ch.id, alice.id, 'Hello <script>alert(1)</script> $& $$100', [], null, tid('n', 4))
+		chat.post(
+			ch.id,
+			alice.id,
+			'Hello <script>alert(1)</script> $& $$100 (https://example.com/docs?a=1&b=2) javascript:alert(1)',
+			[],
+			null,
+			tid('n', 4),
+		)
 		chat.post(
 			ch.id,
 			alice.id,
@@ -93,6 +100,10 @@ describe('public crawlability and content negotiation', () => {
 		expect(chHtml).toContain(`#${ch.name}`)
 		expect(chHtml).not.toContain('<script>alert(1)</script>')
 		expect(chHtml).toContain('&lt;script&gt;alert(1)&lt;/script&gt; $&amp; $$100')
+		expect(chHtml).toContain(
+			'(<a href="https://example.com/docs?a=1&amp;b=2" rel="noopener noreferrer ugc">https://example.com/docs?a=1&amp;b=2</a>)',
+		)
+		expect(chHtml).not.toContain('href="javascript:')
 
 		const chMdRes = await get(`/c/${ch.id}`, { accept: 'text/markdown' })
 		expect(chMdRes.status).toBe(200)

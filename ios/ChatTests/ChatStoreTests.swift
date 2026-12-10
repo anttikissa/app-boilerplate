@@ -544,4 +544,25 @@ final class ChatStoreTests: XCTestCase {
         XCTAssertFalse(MessageRowView.isContinuation(nextSameAuthor, after: rootWithThread))
         XCTAssertTrue(MessageRowView.isContinuation(reply, after: Message(id: "m1b", channelId: "c1", author: bob, text: "First reply", createdAt: "2026-12-07T12:01:30Z", threadId: "m1", reactions: []), inThread: true))
     }
+
+    func testMentionTextLinksSafeURLsWithoutSplittingAtMentions() {
+        let alice = Mention(id: "u1", username: "alice")
+        let attr = MessageRowView.mentionText(
+            "@alice see (https://example.com/guide/) and https://mastodon.social/@alice/1.",
+            mentions: [alice],
+            me: "u1"
+        )
+        let links = attr.runs.compactMap { run -> (String, String)? in
+            guard let url = run.link else { return nil }
+            return (String(attr[run.range].characters), url.absoluteString)
+        }
+        XCTAssertEqual(links.map(\.0), ["https://example.com/guide/", "https://mastodon.social/@alice/1"])
+        XCTAssertEqual(links.map(\.1), ["https://example.com/guide/", "https://mastodon.social/@alice/1"])
+
+        let highlightedMentions = attr.runs.compactMap { run -> String? in
+            guard run.backgroundColor != nil else { return nil }
+            return String(attr[run.range].characters)
+        }
+        XCTAssertEqual(highlightedMentions, ["@alice"])
+    }
 }

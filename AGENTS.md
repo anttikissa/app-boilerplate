@@ -304,6 +304,19 @@ any left-aligned flex `<button>` must explicitly set
 `justify-content: flex-start` (and `align-self: flex-start` inside a
 flex column when it should not stretch full-width).
 
+Parse inline links and `@mentions` together with URL spans taking
+precedence (`messageParts` and `mentionNames` in `shared/chat.ts`, and
+matching URL-first span exclusion in Swift): allow only validated
+`http:` and `https:` URLs, trim trailing sentence punctuation and
+unmatched closing brackets while keeping balanced brackets inside URLs,
+and never let `@username` matches split a URL path.
+
+In mirror plugins, pre-populate known channel names before importing
+history and resolve unmirrored referenced IDs (channels as well as
+users) through the upstream API with caching, treating empty labels
+(such as `<#C123|>`) as missing (`||`, never `??`) so imported messages
+never store raw outside IDs or bare `#`.
+
 ## Tests
 
 `./test` runs `bun check` beside `bun test --parallel`; run it for

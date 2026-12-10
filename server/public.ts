@@ -1,6 +1,6 @@
 // Public crawlable HTML and Markdown views for Hello's homepage, info pages, and public channels.
 // Private apps set config.crawlable = false and replace or remove this module.
-import { type Attachment, nameOf, systemText } from '../shared/chat'
+import { type Attachment, messageParts, nameOf, systemText } from '../shared/chat'
 import { iso } from './auth'
 import * as chat from './chat'
 import { config } from './config'
@@ -16,6 +16,22 @@ const minSitemapChannelChars = 250
 
 const esc = (s: string) =>
 	s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+
+// Message body as paragraphs of escaped text with clickable http(s) links.
+const textHtml = (text: string) =>
+	text
+		.split(/\n\s*\n/)
+		.map(
+			(p) =>
+				`<p>${messageParts(p)
+					.map((part) =>
+						part.type === 'link'
+							? `<a href="${esc(part.href)}" rel="noopener noreferrer ugc">${esc(part.text)}</a>`
+							: esc(part.text),
+					)
+					.join('')}</p>`,
+		)
+		.join('')
 
 // An image inline at its own size, any other file as a link.
 const fileHtml = (f: Attachment) =>
@@ -259,7 +275,7 @@ function channelPage(id: string): PublicPage | null {
 						? `<p><em>${esc(systemText(m.kind, m.text))}</em></p>`
 						: m.deletedAt
 							? '<em>Message deleted</em>'
-							: `${m.text ? `<p>${esc(m.text)}</p>` : ''}${m.files.map(fileHtml).join('')}`
+							: `${m.text ? textHtml(m.text) : ''}${m.files.map(fileHtml).join('')}`
 					const reactions = m.reactions.length
 						? `<p>${m.reactions.map((r) => `${esc(r.emoji)} ${r.count}`).join(' ')}</p>`
 						: ''
@@ -317,7 +333,7 @@ function threadPage(channelId: string, threadId: string): PublicPage | null {
 	const renderHtmlItem = (m: typeof parent) => {
 		const text = m.deletedAt
 			? '<em>Message deleted</em>'
-			: `${m.text ? `<p>${esc(m.text)}</p>` : ''}${m.files.map(fileHtml).join('')}`
+			: `${m.text ? textHtml(m.text) : ''}${m.files.map(fileHtml).join('')}`
 		const reactions = m.reactions.length
 			? `<p>${m.reactions.map((r) => `${esc(r.emoji)} ${r.count}`).join(' ')}</p>`
 			: ''

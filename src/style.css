@@ -1247,6 +1247,15 @@ dialog.crop input[type='range'] {
 .text .para + .para {
 	margin-top: 0.5em;
 }
+.text a.msg-link {
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+	text-underline-offset: 2px;
+}
+.text a.msg-link:hover,
+.text a.msg-link:focus-visible {
+	text-decoration-color: currentColor;
+}
 .reply-to {
 	display: block;
 	align-self: flex-start;

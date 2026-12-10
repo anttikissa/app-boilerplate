@@ -534,7 +534,19 @@ component; later uses reuse it.
   will not install an app for a non-admin. It mirrors only the
   channels that person is in: a week of history at first, then live
   changes over Slack's real-time WebSocket, with catch-up after each
-  reconnect. Custom workspace emoji and files are not mirrored yet.
+  reconnect. Referenced channel ids (`<#C...>`) resolve against known
+  channel names first and `conversations.info` otherwise, redundant
+  Slack auto-labels (`<https://example.com/|example.com>`) emit the
+  bare URL, and `sync()` repairs unresolved channel ids and redundant
+  link labels in already imported messages in place. Custom workspace
+  emoji and files are not mirrored yet.
+- Inline HTTP(S) URLs in Hello messages are tokenized alongside
+  `@mentions` in `shared/chat.ts` (`messageParts` and `mentionNames`,
+  mirrored in `MessageRowView.swift` on iOS) so web timelines, threads,
+  public HTML pages, and iOS all render clickable links, exclude
+  `@user` path segments inside URLs from mention matching, and trim
+  trailing punctuation and unmatched closing brackets without breaking
+  balanced parentheses inside URLs.
 
 ## Logs
 

@@ -38,6 +38,59 @@ const emoji = new Map(
 )
 const ms = (ts: string) => Math.round(Number(ts) * 1000)
 const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+const stripUrl = (s: string) =>
+	s
+		.replace(/^https?:\/\//i, '')
+		.replace(/^www\./i, '')
+		.replace(/\/+$/, '')
+
+function isRedundantLinkLabel(url: string, label: string) {
+	if (!/^https?:\/\//i.test(url)) return false
+	const u = stripUrl(url)
+	const l = stripUrl(label)
+	if (l === u) return true
+	const prefix = label.endsWith('...')
+		? stripUrl(label.slice(0, -3))
+		: label.endsWith('…')
+			? stripUrl(label.slice(0, -1))
+			: null
+	return !!prefix && prefix.length >= 4 && u.startsWith(prefix)
+}
+
+// Slack markup as plain text: <@U1> as @username, <#C1|name> as #name, links without redundant URL labels.
+export function formatSlackText(
+	raw: string,
+	opts: {
+		user: (id: string) => string | null
+		channel: (id: string) => string | null
+		files?: { name?: string; title?: string }[]
+	},
+) {
+	const body = raw
+		.replace(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g, (_, id) => `@${opts.user(id) || id}`)
+		.replace(/<#([A-Z0-9]+)(?:\|([^>]*))?>/g, (_, id, label) => `#${opts.channel(id) || label || id}`)
+		.replace(/<!subteam\^[A-Z0-9]+(?:\|([^>]*))?>/g, (_, name) => name || '@group')
+		.replace(/<!date\^[^|>]*\|([^>]*)>/g, '$1')
+		.replace(/<!([a-z]+)(?:\|[^>]*)?>/g, '@$1')
+		.replace(/<([^|>]+)\|([^>]*)>/g, (_, url, label) => {
+			if (!label) return url
+			const u = unescape(url)
+			const l = unescape(label)
+			if (l === u.replace(/^mailto:/, '')) return label
+			return isRedundantLinkLabel(u, l) ? url : `${label} (${url})`
+		})
+		.replace(/<([^>]+)>/g, '$1')
+		.replace(/:([a-z0-9_+'-]+(?:::skin-tone-\d)?):/g, (all, name) => toEmoji(name) ?? all)
+	const files = (opts.files ?? []).map((f) => `📎 ${f.title || f.name || 'file'}`)
+	return unescape([body, ...files].filter(Boolean).join('\n'))
+}
+
+// Collapses previously mirrored redundant "example.com/a (https://example.com/a/)" links to the bare URL.
+export function collapseRedundantLinks(text: string) {
+	return text.replace(/(?<![\w/.:])([^\s(]+) \((https?:\/\/[^)\s]+)\)/g, (all, label, url) =>
+		isRedundantLinkLabel(url, label) ? url : all,
+	)
+}
 
 // A Slack emoji name, such as +1::skin-tone-2, as Unicode; undefined for custom workspace emoji.
 function toEmoji(name: string) {
@@ -52,6 +105,7 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 	const cookie = `d=${clean(secret('COOKIE'))}; dbd=${clean(secret('DBD'))}`
 	let me = ''
 	const people = new Map<string, SlackUser>()
+	const channelNames = new Map<string, string | null>()
 
 	async function call<T>(method: string, params: Record<string, string | number> = {}): Promise<T> {
 		for (;;) {
@@ -123,23 +177,30 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		})
 	}
 
-	// Slack markup as plain text: <@U1> as @username, <#C1|name> as #name, links as "label (url)".
+	async function channelName(id: string) {
+		const known = mirror.name(id)
+		if (known) return known
+		if (channelNames.has(id)) return channelNames.get(id) ?? null
+		const name = await call<{ channel: { name?: string } }>('conversations.info', { channel: id }).then(
+			(r) => r.channel.name || null,
+			() => null,
+		)
+		channelNames.set(id, name)
+		return name
+	}
+
+	// Slack markup as plain text, resolving referenced people and channels first.
 	async function text(m: SlackMessage) {
-		const ids = [...(m.text ?? '').matchAll(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g)].map((x) => x[1])
-		for (const id of ids) await user(id)
-		const body = (m.text ?? '')
-			.replace(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g, (_, id) => `@${mirror.name(id) ?? id}`)
-			.replace(/<#([A-Z0-9]+)(?:\|([^>]*))?>/g, (_, id, name) => `#${mirror.name(id) ?? name ?? id}`)
-			.replace(/<!subteam\^[A-Z0-9]+(?:\|([^>]*))?>/g, (_, name) => name ?? '@group')
-			.replace(/<!date\^[^|>]*\|([^>]*)>/g, '$1')
-			.replace(/<!([a-z]+)(?:\|[^>]*)?>/g, '@$1')
-			.replace(/<([^|>]+)\|([^>]+)>/g, (_, url, label) =>
-				label === url.replace(/^mailto:/, '') ? label : `${label} (${url})`,
-			)
-			.replace(/<([^>]+)>/g, '$1')
-			.replace(/:([a-z0-9_+'-]+(?:::skin-tone-\d)?):/g, (all, name) => toEmoji(name) ?? all)
-		const files = (m.files ?? []).map((f) => `📎 ${f.title || f.name || 'file'}`)
-		return unescape([body, ...files].filter(Boolean).join('\n'))
+		const raw = m.text ?? ''
+		const userIds = new Set([...raw.matchAll(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g)].map((x) => x[1]))
+		for (const id of userIds) await user(id)
+		const channelIds = new Set([...raw.matchAll(/<#([A-Z0-9]+)(?:\|[^>]*)?>/g)].map((x) => x[1]))
+		for (const id of channelIds) await channelName(id)
+		return formatSlackText(raw, {
+			user: (id) => mirror.name(id),
+			channel: (id) => mirror.name(id) || channelNames.get(id) || null,
+			files: m.files,
+		})
 	}
 
 	const shown = (m: SlackMessage) =>
@@ -201,6 +262,32 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		return count
 	}
 
+	// Resolves raw #C.../#G... channel ids and redundant "label (url)" pairs left by earlier imports.
+	async function repair() {
+		let refs = 0
+		for (const m of mirror.messagesMatching('*#[CG][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z][0-9A-Z]*')) {
+			const ids = new Set([...m.text.matchAll(/(?<![\w/])#([CG][A-Z0-9]{6,})(?![A-Z0-9])/g)].map((x) => x[1]))
+			for (const id of ids) await channelName(id)
+			const next = m.text.replace(/(?<![\w/])#([CG][A-Z0-9]{6,})(?![A-Z0-9])/g, (all, id) => {
+				const name = mirror.name(id) || channelNames.get(id)
+				return name ? `#${name}` : all
+			})
+			if (next !== m.text) {
+				mirror.setText(m.id, next)
+				refs++
+			}
+		}
+		let links = 0
+		for (const m of mirror.messagesMatching('* (http*://*)*')) {
+			const next = collapseRedundantLinks(m.text)
+			if (next !== m.text) {
+				mirror.setText(m.id, next)
+				links++
+			}
+		}
+		if (refs || links) log(`repaired ${refs} channel refs, ${links} redundant links`)
+	}
+
 	// Makes the mirrored channels and memberships match Slack, then catches up on what changed.
 	async function sync() {
 		const channels = (
@@ -210,10 +297,12 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 				user: me,
 			})
 		).filter((c) => !c.is_archived)
+		for (const c of channels) channelNames.set(c.id, c.name)
 		const now = new Set(channels.map((c) => c.id))
 		for (const id of mirror.ids('c')) if (!now.has(id)) mirror.member(id, me, false)
 		let count = 0
 		for (const c of channels) count += await follow(c)
+		await repair()
 		log(`synced ${channels.length} channels, ${count} new messages`)
 	}
 
@@ -240,11 +329,13 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 			mirror.react(`${e.item.channel}/${e.item.ts}`, e.user, emoji, e.type === 'reaction_added')
 		} else if (e.type === 'channel_joined' || e.type === 'group_joined') {
 			log(`joined #${e.channel.name}`)
+			channelNames.set(e.channel.id, e.channel.name)
 			await follow(e.channel)
 		} else if ((e.type === 'channel_left' || e.type === 'group_left') && following(e.channel)) {
 			log(`left ${mirror.name(e.channel)}`)
 			mirror.member(e.channel, me, false)
 		} else if (e.type === 'channel_rename' && following(e.channel.id)) {
+			channelNames.set(e.channel.id, e.channel.name)
 			mirror.channel({ id: e.channel.id, name: e.channel.name, createdAt: e.channel.created * 1000 })
 		} else if (e.type === 'user_change' && mirror.find(e.user.id)) {
 			people.set(e.user.id, e.user)

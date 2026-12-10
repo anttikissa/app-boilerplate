@@ -5,7 +5,7 @@ import {
 	type Message,
 	type MessageKind,
 	type ThreadRead,
-	mentionPattern,
+	mentionNames,
 	summaryOf,
 } from '../shared/chat'
 import { parse, stringify } from '../shared/ason'
@@ -393,7 +393,7 @@ export function saveMentions(messageId: string, text: string) {
 	const add = db.query(
 		'INSERT OR IGNORE INTO mentions (message_id, user_id) SELECT ?, id FROM users WHERE username = ?',
 	)
-	for (const [, name] of text.matchAll(mentionPattern)) add.run(messageId, name)
+	for (const name of mentionNames(text)) add.run(messageId, name)
 }
 
 // The channel's members, for @mention suggestions.

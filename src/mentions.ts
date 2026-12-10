@@ -1,25 +1,22 @@
-// Hello @mentions on the web: suggest channel members while typing @ in a message box, and highlight the
-// mentioned usernames in message text.
-import { mentionPattern, nameOf, type User } from '../shared/chat'
+// Hello @mentions and inline links on the web: suggest channel members while typing @ in a message box, and
+// turn matched @usernames and HTTP(S) URLs in message text into interactive elements.
+import { messageParts, nameOf, type User } from '../shared/chat'
 import { api } from './api'
 import { h } from './dom'
 import { bindProfileTrigger } from './profile'
 
-// Message text as nodes, with each mentioned @username wrapped as an interactive profile trigger; the viewer's own mention stands out.
-export function mentionNodes(text: string, mentions: { id: string; username: string }[], me: string | undefined) {
-	const byLower = new Map(mentions.map((u) => [u.username.toLowerCase(), u]))
-	const out: (Node | string)[] = []
-	let at = 0
-	for (const m of text.matchAll(mentionPattern)) {
-		const target = byLower.get(m[1].toLowerCase())
-		if (!target) continue
-		const btn = h('button', { type: 'button', class: target.id === me ? 'mention me' : 'mention' }, m[0])
-		bindProfileTrigger(btn, () => ({ username: target.username }))
-		out.push(text.slice(at, m.index), btn)
-		at = m.index + m[0].length
-	}
-	out.push(text.slice(at))
-	return out
+// Message text as nodes, with HTTP(S) links as external anchors and each mentioned @username wrapped as an
+// interactive profile trigger; the viewer's own mention stands out.
+export function messageNodes(text: string, mentions: { id: string; username: string }[], me: string | undefined) {
+	return messageParts(text, mentions).map((part) => {
+		if (part.type === 'text') return part.text
+		if (part.type === 'link') {
+			return h('a', { class: 'msg-link', href: part.href, target: '_blank', rel: 'noopener noreferrer' }, part.text)
+		}
+		const btn = h('button', { type: 'button', class: part.user.id === me ? 'mention me' : 'mention' }, part.text)
+		bindProfileTrigger(btn, () => ({ username: part.user.username }))
+		return btn
+	})
 }
 
 // The @word being typed just before the caret, or null.
