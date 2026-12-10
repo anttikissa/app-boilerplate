@@ -1,4 +1,4 @@
-// History importer checks for pinned messages (  📌 user).
+// History importer checks for pinned messages (  📌 user) and multi-paragraph text.
 import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -42,12 +42,21 @@ describe('import pins', () => {
 		}
 	})
 
-	test('imports pinned messages with pin metadata and timeline system messages', () => {
+	test('imports pinned messages with pin metadata and multi-paragraph text', () => {
 		const dir = makeHistory(`# 2026-09-04
 09:00 mikko created
 09:01 sanna joined
 09:02 mikko: Welcome everyone!
   📌 sanna
+
+09:03 sanna: First paragraph line 1
+  First paragraph line 2
+
+  Second paragraph
+
+  - item one
+  - item two
+  + 👍 mikko
 `)
 		try {
 			importHistory(dir)
@@ -63,6 +72,10 @@ describe('import pins', () => {
 			const pinnedSys = messages.filter((m) => m.kind === 'pinned')
 			expect(pinnedSys).toHaveLength(1)
 			expect(pinnedSys[0].author.username).toBe('sanna')
+			const multi = messages.find((m) => m.author.username === 'sanna' && m.kind === null)
+			expect(multi?.text).toBe(
+				'First paragraph line 1\nFirst paragraph line 2\n\nSecond paragraph\n\n- item one\n- item two',
+			)
 		} finally {
 			rmSync(dir, { recursive: true, force: true })
 		}

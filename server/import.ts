@@ -12,7 +12,8 @@
 //   09:05 sanna joined                    also: left, renamed <new-name>; never in a private channel
 //   09:06 sanna added anna                adds anna: the only way into a private channel
 //   09:12 mikko: Huomenta!                a message; HH:MM:SS also works
-//     second line of the same message     indented lines continue the message above
+//     second line of the same message     indented lines continue the message above (a blank line
+//                                         before an indented text line starts a new paragraph)
 //     + 👍 sanna anna 😂 mikko             reactions to the message above: an emoji, then who reacted
 //     📌 sanna                            pins the message above (as sanna)
 //     📎 menu.pdf                         attaches files/menu.pdf from the history directory; a
@@ -21,7 +22,7 @@
 //   09:14 anna (edited 09:20): text       edited at 09:20 the same day
 //   09:15 anna (deleted)                  a deleted message
 //
-// Blank lines are skipped. Messages in the same minute get ascending random seconds.
+// Blank lines between messages are skipped. Messages in the same minute get ascending random seconds.
 //
 // A user's optional status is their status at import: { emoji: '📍', text: 'At booth B12', until: '2026-11-20 18:00' },
 // where emoji and until are optional; a status whose until has passed is gone. A user's optional photo is
@@ -82,10 +83,13 @@ function parseChannel(dir: string, files: string[], problems: string[]) {
 	let date = ''
 	for (const file of files) {
 		const lines = readFileSync(join(dir, file), 'utf8').split('\n')
+		let hadBlank = false
 		lines.forEach((line, i) => {
 			const where = `${join(dir, file)}:${i + 1}`
 			const bad = (why: string) => problems.push(`${where}: ${why}`)
-			if (!line.trim()) return
+			if (!line.trim()) return void (hadBlank = true)
+			const blank = hadBlank
+			hadBlank = false
 			const day = /^# (\d{4}-\d\d-\d\d)\b/.exec(line)
 			if (day) return void (date = day[1])
 			if (/^\s/.test(line)) {
@@ -100,7 +104,10 @@ function parseChannel(dir: string, files: string[], problems: string[]) {
 					last.pinnedBy = who
 					return
 				}
-				if (!body.startsWith('+ ')) return void (last.text += '\n' + line.replace(/^ {1,2}/, ''))
+				if (!body.startsWith('+ ')) {
+					const gap = last.text ? (blank ? '\n\n' : '\n') : ''
+					return void (last.text += gap + line.replace(/^ {1,2}/, ''))
+				}
 				let emoji = ''
 				for (const token of body.slice(2).trim().split(/\s+/)) {
 					if (!emojiProblem(token)) emoji = token
