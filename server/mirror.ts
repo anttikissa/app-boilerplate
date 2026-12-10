@@ -1,0 +1,301 @@
+// Lets a plugin copy another chat service into this app: its people as ghost accounts that cannot log in,
+// its channels as read-only channels, and its messages, threads and reactions with their original times.
+// Each write is idempotent by the outside id and adds to the change log only when something changed, so a
+// plugin can sync the same history again after a reconnect.
+import { tidAt } from '../shared/tid'
+import { saveMentions } from './chat'
+import { db } from './db'
+import { saveFile } from './files'
+import { record } from './sync'
+
+export type Mirror = ReturnType<typeof mirror>
+
+export function mirror(source: string) {
+	const row = (externalId: string) =>
+		db
+			.query<{ local_id: string; meta: string | null }, [string, string]>(
+				'SELECT local_id, meta FROM mirror_ids WHERE source = ? AND external_id = ?',
+			)
+			.get(source, externalId)
+	const map = (externalId: string, localId: string, meta: string | null = null) =>
+		db
+			.query(
+				`INSERT INTO mirror_ids (source, external_id, local_id, meta) VALUES (?, ?, ?, ?)
+				ON CONFLICT (source, external_id) DO UPDATE SET local_id = excluded.local_id, meta = excluded.meta`,
+			)
+			.run(source, externalId, localId, meta)
+	const need = (externalId: string) => {
+		const r = row(externalId)
+		if (!r) throw new Error(`${source}: nothing mirrors ${externalId} yet`)
+		return r.local_id
+	}
+	const free = (table: 'users' | 'channels', column: string, name: string, max: number) => {
+		for (let n = 1; ; n++) {
+			const candidate = n === 1 ? name : name.slice(0, max - String(n).length) + n
+			if (!db.query(`SELECT 1 FROM ${table} WHERE ${column} = ?`).get(candidate)) return candidate
+		}
+	}
+	const latest = (channelId: string) =>
+		db
+			.query<{ id: string }, [string]>(
+				`SELECT coalesce(max(id), '') AS id FROM messages
+				WHERE channel_id = ? AND (thread_id IS NULL OR also_send = 1) AND kind IS NULL AND deleted_at IS NULL`,
+			)
+			.get(channelId)!.id
+
+	return {
+		// The local id that mirrors an outside id, and the meta the plugin saved with it.
+		find: (externalId: string) => row(externalId) ?? null,
+
+		// The username or channel name that mirrors an outside id, or null.
+		name: (externalId: string) => {
+			const id = row(externalId)?.local_id
+			if (!id) return null
+			return (
+				db
+					.query<{ n: string }, [string]>(
+						'SELECT username AS n FROM users WHERE id = ?1 UNION ALL SELECT name FROM channels WHERE id = ?1',
+					)
+					.get(id)?.n ?? null
+			)
+		},
+
+		// Saves what the plugin needs to remember about a mirrored item, such as how far it has synced.
+		note: (externalId: string, meta: string) =>
+			db.query('UPDATE mirror_ids SET meta = ? WHERE source = ? AND external_id = ?').run(meta, source, externalId),
+
+		// The outside ids of every mirrored user (u), channel (c) or message (m).
+		ids: (type: 'u' | 'c' | 'm') =>
+			db
+				.query<{ external_id: string }, [string, string]>(
+					'SELECT external_id FROM mirror_ids WHERE source = ? AND substr(local_id, 1, 1) = ?',
+				)
+				.all(source, type)
+				.map((r) => r.external_id),
+
+		// Adds or updates a person. A new one gets a free username from the first usable name; it has no password,
+		// so only the CLI command "password" can let it log in. photo replaces the photo when given.
+		user(u: {
+			id: string
+			names: string[]
+			displayName: string
+			title?: string | null
+			timezone?: string | null
+			photo?: { name: string; data: Uint8Array } | null
+			meta?: string | null
+		}) {
+			return db.transaction(() => {
+				const existing = row(u.id)
+				let id = existing?.local_id
+				if (!id) {
+					const name =
+						u.names.map((n) => n.normalize('NFD').replace(/[^\w]/g, '').slice(0, 20)).find((n) => n.length >= 2) ??
+						'user'
+					id = tidAt('u', Date.now(), 4)
+					db.query('INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)').run(
+						id,
+						free('users', 'username', name, 20),
+						'',
+						Date.now(),
+					)
+				}
+				const photo = u.photo ? saveFile(u.photo.data, u.photo.name, id).file : undefined
+				const changed = db
+					.query(
+						`UPDATE users SET display_name = ?1, title = ?2, timezone = ?3, photo = coalesce(?4, photo) WHERE id = ?5
+						AND (display_name IS NOT ?1 OR title IS NOT ?2 OR timezone IS NOT ?3 OR ?4 IS NOT NULL)`,
+					)
+					.run(u.displayName.slice(0, 60) || null, u.title || null, u.timezone || null, photo ?? null, id).changes
+				map(u.id, id, u.meta ?? existing?.meta ?? null)
+				if (changed && existing) record('user', id, null)
+				return id
+			})()
+		},
+
+		// Adds or renames a read-only channel. The name keeps letters, digits, dashes and underscores.
+		channel(c: { id: string; name: string; createdAt: number }) {
+			const name =
+				c.name
+					.normalize('NFD')
+					.replace(/[^\w-]/g, '')
+					.slice(0, 40) || 'channel'
+			return db.transaction(() => {
+				const id = row(c.id)?.local_id
+				if (!id) {
+					const created = tidAt('c', c.createdAt, 4)
+					db.query('INSERT INTO channels (id, name, private, read_only, created_at) VALUES (?, ?, 0, 1, ?)').run(
+						created,
+						free('channels', 'name', name, 40),
+						c.createdAt,
+					)
+					map(c.id, created)
+					record('channel', created, created)
+					return created
+				}
+				const current = db.query<{ name: string }, [string]>('SELECT name FROM channels WHERE id = ?').get(id)!.name
+				if (current !== name && !db.query('SELECT 1 FROM channels WHERE name = ? AND id != ?').get(name, id)) {
+					db.query('UPDATE channels SET name = ? WHERE id = ?').run(name, id)
+					record('channel', id, id)
+				}
+				return id
+			})()
+		},
+
+		// Puts a person in a channel or takes them out. A new member starts with everything read.
+		member(channel: string, user: string, on: boolean) {
+			const channelId = need(channel)
+			const userId = need(user)
+			db.transaction(() => {
+				const changed = on
+					? db
+							.query('INSERT OR IGNORE INTO members (channel_id, user_id, joined_at, last_read_id) VALUES (?, ?, ?, ?)')
+							.run(channelId, userId, Date.now(), latest(channelId)).changes
+					: db.query('DELETE FROM members WHERE channel_id = ? AND user_id = ?').run(channelId, userId).changes
+				if (!changed) return
+				if (!on)
+					db.query(
+						'DELETE FROM thread_reads WHERE user_id = ? AND thread_id IN (SELECT id FROM messages WHERE channel_id = ?)',
+					).run(userId, channelId)
+				record('channel', channelId, channelId)
+				record('member', channelId, channelId, userId)
+			})()
+		},
+
+		// Adds or updates a message. thread is the outside id of its root; reactions list who reacted with each
+		// emoji and replace the earlier ones. A message by a member moves their read position past it.
+		message(m: {
+			id: string
+			channel: string
+			user: string
+			text: string
+			createdAt: number
+			thread?: string | null
+			alsoSend?: boolean
+			editedAt?: number | null
+			deleted?: boolean
+			reactions?: { emoji: string; users: string[] }[]
+			meta?: string | null
+		}) {
+			const channelId = need(m.channel)
+			const userId = need(m.user)
+			const threadId = m.thread ? need(m.thread) : null
+			const reactions = (m.reactions ?? []).flatMap((r) =>
+				r.users.flatMap((u) => {
+					const local = row(u)?.local_id
+					return local ? [{ emoji: r.emoji, user: local }] : []
+				}),
+			)
+			return db.transaction(() => {
+				const existing = row(m.id)
+				const text = m.deleted ? '' : m.text
+				const deletedAt = m.deleted ? (m.editedAt ?? m.createdAt) : null
+				let id = existing?.local_id
+				let changed = false
+				if (!id) {
+					id = tidAt('m', m.createdAt, 4)
+					db.query(
+						`INSERT INTO messages (id, channel_id, user_id, text, thread_id, also_send, nonce, created_at, edited_at, deleted_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					).run(
+						id,
+						channelId,
+						userId,
+						text,
+						threadId,
+						threadId && m.alsoSend ? 1 : 0,
+						id,
+						m.createdAt,
+						m.editedAt ?? null,
+						deletedAt,
+					)
+					changed = true
+					if (!threadId || m.alsoSend)
+						if (
+							db
+								.query(
+									'UPDATE members SET last_read_id = ?1 WHERE channel_id = ?2 AND user_id = ?3 AND last_read_id < ?1',
+								)
+								.run(id, channelId, userId).changes
+						)
+							record('member', channelId, channelId, userId)
+				} else {
+					changed = !!db
+						.query(
+							`UPDATE messages SET text = ?1, edited_at = ?2, deleted_at = ?3 WHERE id = ?4
+							AND (text IS NOT ?1 OR edited_at IS NOT ?2 OR deleted_at IS NOT ?3)`,
+						)
+						.run(text, m.editedAt ?? null, deletedAt, id).changes
+				}
+				if (changed) saveMentions(id, text)
+				const before = db
+					.query<{ k: string }, [string]>(
+						"SELECT coalesce(group_concat(emoji || ' ' || user_id, ','), '') AS k FROM (SELECT * FROM reactions WHERE message_id = ? ORDER BY emoji, user_id)",
+					)
+					.get(id)!.k
+				const after = m.deleted
+					? ''
+					: reactions
+							.map((r) => `${r.emoji} ${r.user}`)
+							.sort()
+							.filter((r, i, all) => r !== all[i - 1])
+							.join(',')
+				if (before !== after) {
+					db.query('DELETE FROM reactions WHERE message_id = ?').run(id)
+					const add = db.query(
+						'INSERT OR IGNORE INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)',
+					)
+					if (!m.deleted) for (const r of reactions) add.run(id, r.user, r.emoji, m.createdAt + 1)
+					changed = true
+				}
+				map(m.id, id, m.meta ?? existing?.meta ?? null)
+				if (changed) {
+					record('message', id, channelId)
+					if (threadId) record('message', threadId, channelId)
+				}
+				return id
+			})()
+		},
+
+		// Marks a message deleted, keeping its place in its thread.
+		deleteMessage(externalId: string) {
+			const id = row(externalId)?.local_id
+			if (!id) return
+			db.transaction(() => {
+				const m = db
+					.query<{ channel_id: string; thread_id: string | null }, [string]>(
+						'SELECT channel_id, thread_id FROM messages WHERE id = ? AND deleted_at IS NULL',
+					)
+					.get(id)
+				if (!m) return
+				db.query("UPDATE messages SET text = '', files = NULL, deleted_at = ? WHERE id = ?").run(Date.now(), id)
+				db.query('DELETE FROM reactions WHERE message_id = ?').run(id)
+				db.query('DELETE FROM mentions WHERE message_id = ?').run(id)
+				record('message', id, m.channel_id)
+				if (m.thread_id) record('message', m.thread_id, m.channel_id)
+			})()
+		},
+
+		// Adds or takes away one person's reaction.
+		react(message: string, user: string, emoji: string, on: boolean) {
+			const id = row(message)?.local_id
+			const userId = row(user)?.local_id
+			if (!id || !userId) return
+			const changed = on
+				? db
+						.query(
+							`INSERT OR IGNORE INTO reactions (message_id, user_id, emoji, created_at)
+							SELECT id, ?, ?, ? FROM messages WHERE id = ? AND deleted_at IS NULL`,
+						)
+						.run(userId, emoji, Date.now(), id).changes
+				: db.query('DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?').run(id, userId, emoji)
+						.changes
+			if (changed)
+				record(
+					'message',
+					id,
+					db.query<{ channel_id: string }, [string]>('SELECT channel_id FROM messages WHERE id = ?').get(id)!
+						.channel_id,
+				)
+		},
+	}
+}

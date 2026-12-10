@@ -506,6 +506,35 @@ component; later uses reuse it.
   (leaving it stopped if a `-- breaking` migration had started).
 - The 503 page reloads every 0.5 s. API requests get JSON with status
   503 and `Retry-After`; every client obeys it.
+- Another instance of the same code on one host, such as a private
+  mirror, deploys with `./deploy --name <instance>` to
+  `~/<instance>-prod`. Its unit `<instance>.service` holds its flags
+  (`--name`, `--port`, `--origin`, `--private`, `--plugins`), so host
+  names stay out of the public repository; `./deploy` reads the port
+  from the unit.
+
+## Plugins and mirrors
+
+- A plugin is a folder `plugins/<name>/` in this repository whose
+  `index.ts` exports `start(ctx)`. `--plugins <a,b>` starts them
+  after the server listens. Keeping plugins in the same repository lets
+  projects merge boilerplate changes without a fork.
+- A plugin writes only through `server/mirror.ts`: ghost users (no
+  password; `./cli password` lets one log in), read-only channels,
+  memberships, and messages with their original times. Writes are
+  idempotent by outside id, so a plugin can sync the same history again
+  after a reconnect.
+- Mirrored channels are read-only for people: only the plugin changes
+  them, so they stay as the outside service has them. Members still
+  move their read positions.
+- A plugin reads its secrets from the env file as `<NAME>_<KEY>`.
+- `--private` closes an instance: no guests, crawlers, or sign-up.
+- The Slack plugin signs in with a person's web session (an xoxc-
+  token plus the `d` and `dbd` cookies), because a public workspace
+  will not install an app for a non-admin. It mirrors only the
+  channels that person is in: a week of history at first, then live
+  changes over Slack's real-time WebSocket, with catch-up after each
+  reconnect. Custom workspace emoji and files are not mirrored yet.
 
 ## Logs
 

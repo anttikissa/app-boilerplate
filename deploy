@@ -1,18 +1,25 @@
 #!/usr/bin/env bash
 # Deploy origin/main to ~/<name>-prod (or ~/<name>-dev with --dev), reading <name> from package.json.
+# --name <name> deploys another instance of the same code, such as a private mirror; its systemd unit
+# <name>.service sets its flags, and the script reads the port from the unit's --port.
 # On a dev machine (git config deploy.host <ssh-host>), pushes main and runs over SSH; on the server, runs locally.
 set -euo pipefail
 umask 077
 export PATH="$HOME/.bun/bin:$PATH"
 cd "$(dirname "$0")"
 
-case "${1:-}" in
-  '' | --prod) envname=prod; port=6800 ;;
-  --dev) envname=dev; port=6810 ;;
-  *) echo 'Usage: ./deploy [--prod | --dev]' >&2; exit 2 ;;
-esac
+envname=prod port=6800 name=
+while (($#)); do
+  case "$1" in
+    --prod) envname=prod; port=6800 ;;
+    --dev) envname=dev; port=6810 ;;
+    --name) name=${2:-}; shift ;;
+    *) echo 'Usage: ./deploy [--prod | --dev] [--name <instance>]' >&2; exit 2 ;;
+  esac
+  shift
+done
 
-name=$(bun -e 'console.log((await Bun.file("package.json").json()).name)')
+name=${name:-$(bun -e 'console.log((await Bun.file("package.json").json()).name)')}
 [[ "$name" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "Invalid package.json name: $name" >&2; exit 1; }
 origin=$(git remote get-url origin)
 host=$(git config deploy.host 2>/dev/null || true)
@@ -50,6 +57,7 @@ envfile=".env.$envname"
   exit 1
 }
 systemctl --user cat "$unit.service" >/dev/null
+port=$(systemctl --user cat "$unit.service" | grep -oP -- '--port \K[0-9]+' || echo "$port")
 mkdir -p "$attic"
 
 exec 9>"$attic/.$slug.lock"

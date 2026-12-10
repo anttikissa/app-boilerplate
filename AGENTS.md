@@ -85,6 +85,9 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   `Crockford.swift`, `KeychainStore.swift`, and `TimeFormatting.swift`;
   and `ios/Chat/Views/AuthView.swift`, `AvatarView.swift`,
   `PhotoCropView.swift`, `SettingsView.swift`, and `RootView.swift`.
+- **Plugins:** `server/plugins.ts` (loader), `server/mirror.ts` (what a
+  plugin may write), and `plugins/<name>/`; `plugins/slack/` mirrors
+  Slack channels read-only.
 - **Tooling, ops, and shared specs:** `scripts/`, `build`, `dev`, `run`,
   `test`, `deploy`, `install`, `cli`, `ops/`, `design/auth.md`, and
   `design/settings.md`.

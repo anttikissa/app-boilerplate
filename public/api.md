@@ -135,6 +135,7 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
   "memberCount": 3,
   "joined": true,
   "private": false,
+  "readOnly": false,
   "pinCount": 0,
   "lastReadId": "m1j1x80300",
   "unreadCount": 2,
@@ -143,7 +144,7 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 }
 ```
 
-When `private` is `true`, only channel members can see or read the channel; private channels are chosen at creation time and cannot be converted between open and private afterward. `pinCount` is the number of currently pinned messages in the channel.
+When `private` is `true`, only channel members can see or read the channel; private channels are chosen at creation time and cannot be converted between open and private afterward. When `readOnly` is `true`, the channel mirrors a channel in another service: members can read it and move their read position, but posting, editing, deleting, reacting, pinning, renaming, joining, leaving, and adding members return `403 read_only`. `pinCount` is the number of currently pinned messages in the channel.
 
 `lastReadId` is the viewer's read position: the ID of the newest message they have read, or `null` when the viewer is not a member. `unreadCount` counts newer top-level and broadcast messages, skipping system messages, deleted messages, and the viewer's own messages. `threadUnreadCount` counts unread replies in threads the viewer watches (threads whose root they wrote, where they replied, where a reply `@mentioned` them, or that they marked unread). `markedUnread` is `true` after `Mark as unread` until the viewer marks the channel read or posts in it; clients should not mark such a channel read automatically. Posting a top-level or broadcast message moves the author's read position past it.
 
@@ -294,7 +295,7 @@ Sample response (`201 Created`):
 }
 ```
 
-Errors: `400 invalid_body`, `409 taken`, `422 invalid`, `429 rate_limited`.
+Errors: `400 invalid_body`, `403 signup_closed` (a private server takes no new accounts), `409 taken`, `422 invalid`, `429 rate_limited`.
 
 ---
 
@@ -1281,14 +1282,14 @@ Errors: `404`.
 
 ### `GET /api/version`
 
-Return the current server version (short commit hash), newest change-log sequence number, and whether public crawlable/guest reading is enabled.
+Return the current server version (short commit hash), newest change-log sequence number, whether public crawlable/guest reading is enabled, and whether sign-up is open.
 
 - **Auth:** Public.
 
 Sample response (`200 OK`):
 
 ```json
-{ "version": "36621a6", "seq": 42, "crawlable": true }
+{ "version": "36621a6", "seq": 42, "crawlable": true, "signup": true }
 ```
 
 ---

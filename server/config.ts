@@ -13,6 +13,10 @@ const prod = Bun.argv.includes('--prod')
 const test = Bun.argv.includes('--test-config')
 const envFile = prod ? '.env.prod' : '.env.dev'
 const keys = ['VAPID_JSON', 'APNS_P8'] as const
+// Plugins in plugins/<name>/ to start, such as --plugins slack. Each may read secrets that start with its
+// name in capitals, such as SLACK_TOKEN.
+const plugins = flag('plugins', '').split(',').filter(Boolean)
+const pluginKey = (key: string) => plugins.some((p) => key.startsWith(p.toUpperCase() + '_'))
 const path = (name: string) => new URL(`../${name}`, import.meta.url).pathname
 const secrets: Record<string, string | undefined> = test ? {} : loadSecrets()
 
@@ -24,22 +28,23 @@ function loadSecrets() {
 	const values = parseEnv(readFileSync(path(envFile), 'utf8'))
 	const missing = keys.filter((key) => !values[key]?.trim())
 	if (missing.length) console.warn(`${envFile}: unset keys: ${missing.join(', ')}`)
-	const unknown = Object.keys(values).filter((key) => !keys.some((known) => key === known))
+	const unknown = Object.keys(values).filter((key) => !keys.some((known) => key === known) && !pluginKey(key))
 	if (unknown.length) console.warn(`${envFile}: unknown keys (typo?): ${unknown.join(', ')}`)
 	return values
 }
 
-export function optionalSecret(key: (typeof keys)[number]) {
+export function optionalSecret(key: (typeof keys)[number] | `${Uppercase<string>}_${string}`) {
 	return secrets[key]?.trim() || undefined
 }
 
-export function secret(key: (typeof keys)[number]) {
+export function secret(key: Parameters<typeof optionalSecret>[0]) {
 	const value = optionalSecret(key)
 	if (!value) throw new Error(`${key} is not set in ${envFile}`)
 	return value
 }
 
-const name = (JSON.parse(readFileSync(path('package.json'), 'utf8')) as { name: string }).name
+// The app's name, for its log folder; another instance of the same code on one host sets its own.
+const name = flag('name', (JSON.parse(readFileSync(path('package.json'), 'utf8')) as { name: string }).name)
 // Both dev and prod keep data at ./data (a folder or symlink); deploy moves it across releases.
 const data = flag('data', 'data')
 
@@ -58,8 +63,11 @@ export const config = {
 	logs: test ? '' : prod ? `/var/log/${name}` : `${data}/logs`,
 	// The origin people and agents use; push messages, canonical links, and sitemaps name it.
 	origin: flag('origin', prod ? 'https://app.example.com' : 'http://localhost:4040'),
-	// Public crawlability (robots.txt, sitemap.xml, server-rendered HTML/Markdown). Set false for private apps.
-	crawlable: true,
+	// --private closes the instance: no guests, crawlers or new accounts; accounts come from the CLI or plugins.
+	// Public crawlability (robots.txt, sitemap.xml, server-rendered HTML/Markdown).
+	crawlable: !Bun.argv.includes('--private'),
+	signup: !Bun.argv.includes('--private'),
+	plugins,
 	// Operator details shown on /about, /contact, /privacy, and publisher metadata.
 	operator: {
 		name: flag('operator', 'Hello'),

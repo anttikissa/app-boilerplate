@@ -319,6 +319,13 @@ export function hoverBarView(
 		},
 		(show) => (bar.hidden = !show),
 	)
+	bind(
+		() => !!state.channels[state.messages[messageId]?.channelId ?? '']?.readOnly,
+		(readOnly) => {
+			for (const b of reactButtons) b.hidden = readOnly
+			if (replyBtn?.previousElementSibling) (replyBtn.previousElementSibling as HTMLElement).hidden = readOnly
+		},
+	)
 
 	return bar
 }
@@ -585,9 +592,10 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 			const cid = activeChannelId()
 			const joined = !!(cid && state.channels[cid]?.joined)
 			const signedIn = !!state.me
-			return [tid, cid, joined, signedIn] as const
+			const readOnly = !!(cid && state.channels[cid]?.readOnly)
+			return [tid, cid, joined, signedIn, readOnly] as const
 		},
-		([tid, cid, joined, signedIn]) => {
+		([tid, cid, joined, signedIn, readOnly]) => {
 			const show = !!(tid && cid)
 			pane.hidden = !show
 			resizer.hidden = !show
@@ -622,6 +630,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 							),
 						),
 					)
+				} else if (readOnly) {
 				} else if (!joined) {
 					composerSlot.append(
 						h(
@@ -640,7 +649,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 				}
 			}, owner)
 
-			if (!matchMedia('(pointer: coarse)').matches && signedIn && joined) {
+			if (!matchMedia('(pointer: coarse)').matches && signedIn && joined && !readOnly) {
 				queueMicrotask(() => {
 					if (document.querySelector('dialog[open]') || state.highlight) return
 					pane.querySelector<HTMLTextAreaElement>(`#thread-composer-${tid}`)?.focus({ preventScroll: true })

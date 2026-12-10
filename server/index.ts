@@ -3,6 +3,7 @@
 import { counts, fetch } from './app'
 import { config } from './config'
 import { log, watchStalls } from './log'
+import { startPlugins } from './plugins'
 import { requireBuild } from './static'
 import { closeAll, openStreams } from './sync'
 import { version } from './version'
@@ -11,6 +12,7 @@ await requireBuild()
 
 const server = Bun.serve({ port: config.port, hostname: config.hostname, fetch, maxRequestBodySize: 64 * 1024 })
 log(`${config.prod ? 'prod' : 'dev'} ${version} on http://${server.hostname}:${server.port}`)
+await startPlugins()
 
 // Sizes, after startup: logs, database, server code and client bundle.
 setTimeout(() => {

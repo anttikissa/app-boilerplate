@@ -48,6 +48,7 @@ import {
 	setState,
 	showMessage,
 	state,
+	readOnly,
 	threadOf,
 	toggleReaction,
 	unpinMessage,
@@ -103,6 +104,7 @@ function buildAuthForm(initialSignup: boolean, onToggle: (signup: boolean) => vo
 	)
 	const submit = h('button', { type: 'submit', class: 'primary' }, signup ? copy.signUp : copy.logIn)
 	const toggle = h('button', { type: 'button', class: 'link' }, signup ? copy.haveAccount : copy.needAccount)
+	toggle.hidden = !state.signup
 	toggle.addEventListener('click', () => {
 		signup = !signup
 		submit.textContent = signup ? copy.signUp : copy.logIn
@@ -448,7 +450,7 @@ export function appView() {
 		() => {
 			if (searching()) return searchInput
 			const id = channelId()
-			if (!id || !state.channels[id]?.joined) return null
+			if (!id || !state.channels[id]?.joined || readOnly(id)) return null
 			if (state.editing) return content.querySelector<HTMLTextAreaElement>('.edit-input')
 			const tid = threadOf(state.path)
 			if (tid) return content.querySelector<HTMLTextAreaElement>(`#thread-composer-${tid}`)
@@ -456,7 +458,7 @@ export function appView() {
 		},
 		() => {
 			const id = channelId()
-			if (!id || !state.channels[id]?.joined || state.editing) return false
+			if (!id || !state.channels[id]?.joined || readOnly(id) || state.editing) return false
 			const tid = threadOf(state.path)
 			const inThreadComposer = !!document.activeElement?.closest('.thread-pane')
 			const ids =
@@ -811,7 +813,7 @@ function channelView(id: string) {
 		() => [state.channels[id]?.name ?? '', !!state.channels[id]?.private] as const,
 		([name, isPrivate]) => {
 			title.replaceChildren(...channelTitle(name, isPrivate))
-			addButton.hidden = !isPrivate
+			addButton.hidden = !isPrivate || readOnly(id)
 		},
 	)
 
@@ -983,7 +985,12 @@ function channelView(id: string) {
 					title,
 					pinsButton,
 					members,
-					h('div', { class: 'header-actions' }, h('span', { class: 'meta guest-tag' }, copy.readingAsGuest), searchButton()),
+					h(
+						'div',
+						{ class: 'header-actions' },
+						h('span', { class: 'meta guest-tag' }, copy.readingAsGuest),
+						searchButton(),
+					),
 				),
 				scroller,
 				guestBar,
@@ -1012,9 +1019,10 @@ function channelView(id: string) {
 	bind(
 		() => !!state.channels[id]?.joined,
 		(joined) => {
-			joinBar.hidden = joined
-			composer.hidden = !joined
+			joinBar.hidden = joined || readOnly(id)
+			composer.hidden = !joined || readOnly(id)
 			headerActions.hidden = !joined
+			renameButton.hidden = leaveButton.hidden = readOnly(id)
 		},
 	)
 	return {
@@ -1134,7 +1142,7 @@ function reactionPillView(messageId: string, emoji: string) {
 	bind(
 		() => {
 			const cid = state.messages[messageId]?.channelId
-			return [!!(cid && state.channels[cid]?.joined), !state.me] as const
+			return [!!(cid && state.channels[cid]?.joined && !readOnly(cid)), !state.me] as const
 		},
 		([joined, guest]) => {
 			if (joined || guest) {
@@ -1947,6 +1955,7 @@ function openMessageMenu(
 	opts: { inThread?: boolean } = {},
 ) {
 	const mine = new Set(m.reactions.filter((r) => r.mine).map((r) => r.emoji))
+	const writable = !readOnly(m.channelId)
 	const reactionButtons = emojis.map((e) =>
 		h(
 			'button',
@@ -2013,7 +2022,7 @@ function openMessageMenu(
 				)
 			: null
 	const pinButton =
-		!m.kind && state.me && state.channels[m.channelId]?.joined
+		writable && !m.kind && state.me && state.channels[m.channelId]?.joined
 			? h(
 					'button',
 					{
@@ -2028,7 +2037,7 @@ function openMessageMenu(
 					h('span', {}, m.pinned ? copy.unpin : copy.pin),
 				)
 			: null
-	const isOwn = !m.kind && m.author.id === state.me?.id
+	const isOwn = writable && !m.kind && m.author.id === state.me?.id
 	const editButton = isOwn
 		? h(
 				'button',
@@ -2062,8 +2071,9 @@ function openMessageMenu(
 	const d = h(
 		'dialog',
 		{ class: 'message-menu', tabindex: -1, 'aria-label': `${nameOf(m.author)} message actions` },
-		h('div', { class: 'menu-reactions', role: 'group', 'aria-label': copy.react }, reactionButtons),
-		(replyButton || openChannelButton || unreadButton || pinButton || editButton || deleteButton) &&
+		writable && h('div', { class: 'menu-reactions', role: 'group', 'aria-label': copy.react }, reactionButtons),
+		writable &&
+			(replyButton || openChannelButton || unreadButton || pinButton || editButton || deleteButton) &&
 			h('div', { class: 'menu-divider', role: 'separator' }),
 		replyButton,
 		openChannelButton,

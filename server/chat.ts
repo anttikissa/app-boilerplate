@@ -21,6 +21,7 @@ type ChannelRow = {
 	id: string
 	name: string
 	private: number
+	read_only: number
 	created_at: number
 	member_count: number
 	pin_count: number
@@ -31,7 +32,7 @@ type ChannelRow = {
 	thread_unread_count: number
 }
 
-const channelSql = `SELECT c.id, c.name, c.private, c.created_at,
+const channelSql = `SELECT c.id, c.name, c.private, c.read_only, c.created_at,
 	(SELECT count(*) FROM members WHERE channel_id = c.id) AS member_count,
 	(SELECT count(*) FROM messages WHERE channel_id = c.id AND pinned_at IS NOT NULL AND deleted_at IS NULL) AS pin_count,
 	EXISTS (SELECT 1 FROM members WHERE channel_id = c.id AND user_id = ?1) AS joined,
@@ -62,6 +63,7 @@ const toChannel = (c: ChannelRow): Channel => ({
 	pinCount: c.pin_count,
 	joined: !!c.joined,
 	private: !!c.private,
+	readOnly: !!c.read_only,
 	lastReadId: c.joined ? (c.last_read_id ?? '') : null,
 	unreadCount: c.joined ? c.unread_count : 0,
 	threadUnreadCount: c.joined ? c.thread_unread_count : 0,
@@ -133,7 +135,7 @@ export function createChannel(viewer: string, name: string, isPrivate = false) {
 }
 
 export function join(id: string, viewer: string) {
-	channel(id, viewer)
+	writable(channel(id, viewer))
 	db.transaction(() => {
 		const latest = latestChannelMessageId(id)
 		const added = db
@@ -148,7 +150,7 @@ export function join(id: string, viewer: string) {
 }
 
 export function leave(id: string, viewer: string) {
-	channel(id, viewer)
+	writable(channel(id, viewer))
 	db.transaction(() => {
 		if (!db.query('DELETE FROM members WHERE channel_id = ? AND user_id = ?').run(id, viewer).changes) return
 		db.query(
@@ -163,7 +165,7 @@ export function leave(id: string, viewer: string) {
 
 // A member adds another user; in a private channel, this is the only way in.
 export function addMember(id: string, viewer: string, username: string) {
-	requireMember(id, viewer)
+	writable(requireMember(id, viewer))
 	const user = db
 		.query<{ id: string; username: string; display_name: string | null }, [string]>(
 			'SELECT id, username, display_name FROM users WHERE username = ?',
@@ -184,7 +186,7 @@ export function addMember(id: string, viewer: string, username: string) {
 }
 
 export function renameChannel(id: string, viewer: string, name: string) {
-	const current = requireMember(id, viewer)
+	const current = writable(requireMember(id, viewer))
 	if (current.name === name) return current
 	if (db.query('SELECT 1 FROM channels WHERE name = ? AND id != ?').get(name, id))
 		fail(409, 'taken', 'A channel has this name. Pick another name.', { field: 'name' })
@@ -199,6 +201,12 @@ export function renameChannel(id: string, viewer: string, name: string) {
 export function requireMember(channelId: string, viewer: string) {
 	const c = channel(channelId, viewer)
 	if (!c.joined) fail(403, 'not_member', 'Join this channel first: PUT /api/channels/<id>/members/me.')
+	return c
+}
+
+// Only a plugin writes to a mirrored channel, so it stays as the outside service has it.
+export function writable(c: Channel) {
+	if (c.readOnly) fail(403, 'read_only', 'This channel mirrors another service. It is read-only here.')
 	return c
 }
 
@@ -512,7 +520,7 @@ export function post(
 		.query<{ id: string }, [string, string]>('SELECT id FROM messages WHERE user_id = ? AND nonce = ?')
 		.get(viewer, nonce)
 	if (existing) return { message: message(existing.id, viewer), created: false }
-	requireMember(channelId, viewer)
+	writable(requireMember(channelId, viewer))
 	let rootId: string | null = null
 	let rootAuthorId: string | null = null
 	if (threadId) {
@@ -608,7 +616,7 @@ export function post(
 
 export function editMessage(messageId: string, viewer: string, text?: string, files?: Attachment[]) {
 	const m = message(messageId, viewer)
-	requireMember(m.channelId, viewer)
+	writable(requireMember(m.channelId, viewer))
 	if (m.author.id !== viewer) fail(403, 'forbidden', 'Only the message author can edit it.')
 	if (m.kind) fail(409, 'system_message', 'System messages cannot be edited.')
 	if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be edited.')
@@ -636,7 +644,7 @@ export function editMessage(messageId: string, viewer: string, text?: string, fi
 
 export function deleteMessage(messageId: string, viewer: string) {
 	const m = message(messageId, viewer)
-	requireMember(m.channelId, viewer)
+	writable(requireMember(m.channelId, viewer))
 	if (m.author.id !== viewer) fail(403, 'forbidden', 'Only the message author can delete it.')
 	if (m.kind) fail(409, 'system_message', 'System messages cannot be deleted.')
 	if (m.deletedAt) return m
@@ -658,7 +666,7 @@ export function deleteMessage(messageId: string, viewer: string) {
 
 export function pinMessage(messageId: string, viewer: string, on: boolean) {
 	const m = message(messageId, viewer)
-	requireMember(m.channelId, viewer)
+	writable(requireMember(m.channelId, viewer))
 	if (on) {
 		if (m.kind) fail(409, 'system_message', 'System messages cannot be pinned.')
 		if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be pinned.')
@@ -692,7 +700,7 @@ export function pins(channelId: string, viewer: string) {
 
 export function react(messageId: string, viewer: string, emoji: string, on: boolean) {
 	const m = message(messageId, viewer)
-	requireMember(m.channelId, viewer)
+	writable(requireMember(m.channelId, viewer))
 	if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be reacted to.')
 	db.transaction(() => {
 		const changed = on

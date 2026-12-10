@@ -50,6 +50,8 @@ export const [state, setState] = createStore({
 	profile: profileOf(location),
 	path: location.pathname,
 	serverVersion: BUILD_VERSION,
+	// False on a closed server, which hides sign-up.
+	signup: true,
 	updateHidden: false,
 	connected: true,
 	editing: null as string | null,
@@ -70,6 +72,8 @@ export function searchOf(at: Location) {
 export function profileOf(at: Location) {
 	return new URLSearchParams(at.search).get('profile')?.trim().toLowerCase() || null
 }
+// A mirrored channel: members only read it.
+export const readOnly = (channelId: string) => !!state.channels[channelId]?.readOnly
 export const channelOf = (path: string) => /^\/c\/([0-9a-z]+)(?:\/t\/[0-9a-z]+)?$/.exec(path)?.[1] ?? null
 export const threadOf = (path: string) => /^\/c\/[0-9a-z]+\/t\/([0-9a-z]+)$/.exec(path)?.[1] ?? null
 
@@ -167,9 +171,11 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 			s.session = me.session
 		})
 	} catch {
-		const info = await api<{ seq: number; version: string; crawlable?: boolean }>('GET', '/api/version').catch(
-			() => null,
-		)
+		const info = await api<{ seq: number; version: string; crawlable?: boolean; signup?: boolean }>(
+			'GET',
+			'/api/version',
+		).catch(() => null)
+		setState((s) => void (s.signup = info?.signup !== false))
 		if (!info?.crawlable) return 'auth'
 		const { channels } = await api<{ channels: Channel[] }>('GET', '/api/channels').catch(() => ({
 			channels: [] as Channel[],

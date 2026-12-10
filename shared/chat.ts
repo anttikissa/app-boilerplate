@@ -79,6 +79,8 @@ export type Channel = {
 	joined: boolean
 	// Only members see a private channel; it is private from its creation, and members add others.
 	private: boolean
+	// A mirror of a channel in another service: only its plugin writes here; members only read.
+	readOnly: boolean
 	// Per-viewer read position (null / 0 / false for guests and unjoined channels).
 	lastReadId: string | null
 	unreadCount: number

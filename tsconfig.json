@@ -10,5 +10,5 @@
 		"types": ["bun"],
 		"skipLibCheck": true
 	},
-	"include": ["server", "src", "shared"]
+	"include": ["server", "src", "shared", "plugins"]
 }
