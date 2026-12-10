@@ -63,7 +63,30 @@ document.addEventListener('keydown', (e) => {
 	searchInput.select()
 })
 
-export const searchField = () => h('div', { class: 'sidebar-search' }, searchInput)
+function searchIcon() {
+	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+	svg.setAttribute('viewBox', '0 0 16 16')
+	svg.setAttribute('class', 'search-icon')
+	svg.setAttribute('aria-hidden', 'true')
+	const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+	circle.setAttribute('cx', '7')
+	circle.setAttribute('cy', '7')
+	circle.setAttribute('r', '4.6')
+	circle.setAttribute('fill', 'none')
+	circle.setAttribute('stroke', 'currentColor')
+	circle.setAttribute('stroke-width', '1.5')
+	const stem = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+	stem.setAttribute('d', 'm10.5 10.5 3.25 3.25')
+	stem.setAttribute('fill', 'none')
+	stem.setAttribute('stroke', 'currentColor')
+	stem.setAttribute('stroke-width', '1.5')
+	stem.setAttribute('stroke-linecap', 'round')
+	svg.append(circle, stem)
+	return svg
+}
+
+export const searchField = () =>
+	h('div', { class: 'sidebar-search' }, h('div', { class: 'sidebar-search-box' }, searchIcon(), searchInput))
 
 const when = (iso: string) => {
 	const d = new Date(iso)

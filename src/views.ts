@@ -193,10 +193,55 @@ export function appView() {
 	const guest = !state.me
 	const channelId = () => channelOf(state.path)
 	const sidebar = h('nav', { class: 'sidebar', 'aria-label': copy.channels })
-	const newChannel = h('button', { type: 'button' }, copy.newChannel)
+	const plusIcon = () => {
+		const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+		svg.setAttribute('viewBox', '0 0 16 16')
+		svg.setAttribute('width', '14')
+		svg.setAttribute('height', '14')
+		svg.setAttribute('fill', 'none')
+		svg.setAttribute('stroke', 'currentColor')
+		svg.setAttribute('stroke-width', '1.8')
+		svg.setAttribute('stroke-linecap', 'round')
+		svg.setAttribute('aria-hidden', 'true')
+		const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+		p.setAttribute('d', 'M8 3.25v9.5M3.25 8h9.5')
+		svg.append(p)
+		return svg
+	}
+	const newChannel = h(
+		'button',
+		{
+			type: 'button',
+			class: 'quiet new-channel-btn',
+			title: copy.newChannel,
+			'aria-label': copy.newChannel,
+		},
+		plusIcon(),
+	)
 	newChannel.addEventListener('click', () =>
 		guest ? openAuthModal(true, copy.guestNewChannelReason) : openNewChannel(),
 	)
+	const channelLink = (id: string, showCount: boolean) => {
+		const a = h('a', { href: `/c/${id}` })
+		bind(
+			() =>
+				[
+					state.channels[id]?.name ?? '',
+					!!state.channels[id]?.private,
+					showCount ? (state.channels[id]?.memberCount ?? 0) : null,
+					channelId() === id,
+				] as const,
+			([name, isPrivate, count, current]) => {
+				const prefix = h('span', { class: 'ch-prefix' }, isPrivate ? lockIcon() : '#')
+				const parts: Node[] = [prefix, h('span', { class: 'ch-name' }, name)]
+				if (count !== null) parts.push(h('span', { class: 'channel-count' }, String(count)))
+				a.replaceChildren(...parts)
+				if (current) a.setAttribute('aria-current', 'page')
+				else a.removeAttribute('aria-current')
+			},
+		)
+		return h('li', {}, a)
+	}
 	const sidebarHead = h(
 		'div',
 		{ class: 'sidebar-head' },
@@ -212,18 +257,7 @@ export function appView() {
 				Object.values(state.channels)
 					.sort((a, b) => a.name.localeCompare(b.name))
 					.map((c) => c.id),
-			(id) => {
-				const a = h('a', { href: `/c/${id}` })
-				bind(
-					() => [state.channels[id]?.name ?? '', state.channels[id]?.memberCount ?? 0, channelId() === id] as const,
-					([name, count, current]) => {
-						a.replaceChildren(h('span', {}, `#${name}`), h('span', { class: 'channel-count' }, String(count)))
-						if (current) a.setAttribute('aria-current', 'page')
-						else a.removeAttribute('aria-current')
-					},
-				)
-				return h('li', {}, a)
-			},
+			(id) => channelLink(id, true),
 		)
 		const blurb = h(
 			'div',
@@ -254,7 +288,12 @@ export function appView() {
 				'div',
 				{ class: 'sidebar-body' },
 				blurb,
-				h('div', { class: 'sidebar-section' }, h('h2', {}, copy.publicChannels), pubList, newChannel),
+				h(
+					'div',
+					{ class: 'sidebar-section' },
+					h('div', { class: 'sidebar-section-head' }, h('h2', {}, copy.publicChannels), newChannel),
+					pubList,
+				),
 			),
 			h('div', { class: 'sidebar-foot guest-foot' }, signUpBtn, logInBtn),
 		)
@@ -267,18 +306,7 @@ export function appView() {
 					.filter((c) => c.joined)
 					.sort((a, b) => a.name.localeCompare(b.name))
 					.map((c) => c.id),
-			(id) => {
-				const a = h('a', { href: `/c/${id}` })
-				bind(
-					() => [state.channels[id]?.name ?? '', !!state.channels[id]?.private, channelId() === id] as const,
-					([name, isPrivate, current]) => {
-						a.replaceChildren(...channelTitle(name, isPrivate))
-						if (current) a.setAttribute('aria-current', 'page')
-						else a.removeAttribute('aria-current')
-					},
-				)
-				return h('li', {}, a)
-			},
+			(id) => channelLink(id, false),
 		)
 		const browse = h('ul', { class: 'channel-list other' })
 		list(
@@ -288,24 +316,27 @@ export function appView() {
 					.filter((c) => !c.joined)
 					.sort((a, b) => a.name.localeCompare(b.name))
 					.map((c) => c.id),
-			(id) => {
-				const a = h('a', { href: `/c/${id}` })
-				bind(
-					() => [state.channels[id]?.name, state.channels[id]?.memberCount, channelId() === id] as const,
-					([name, count, current]) => {
-						a.textContent = `#${name} (${count})`
-						if (current) a.setAttribute('aria-current', 'page')
-						else a.removeAttribute('aria-current')
-					},
-				)
-				return h('li', {}, a)
-			},
+			(id) => channelLink(id, true),
 		)
-		const me = h('button', { type: 'button', class: 'me quiet', onclick: openStatus })
+		const otherSection = h('div', { class: 'sidebar-section' }, h('h2', {}, copy.otherChannels), browse)
 		bind(
-			() => [state.me?.username ?? '', shownStatus(state.me?.status)] as const,
-			([n, st]) => {
-				me.textContent = st ? `${n} ${st.emoji ?? '💬'}` : n
+			() => Object.values(state.channels).some((c) => !c.joined),
+			(hasOther) => (otherSection.hidden = !hasOther),
+		)
+		const meAv = avatar('me-av')
+		const meName = h('span', { class: 'me' })
+		const me = h('button', { type: 'button', class: 'me-btn quiet', onclick: openStatus }, meAv, meName)
+		bind(
+			() =>
+				[
+					state.me?.username ?? '',
+					state.me?.displayName ?? null,
+					state.me?.photo ?? null,
+					shownStatus(state.me?.status),
+				] as const,
+			([n, , , st]) => {
+				if (state.me) paintAvatar(meAv, state.me)
+				meName.textContent = st ? `${n} ${st.emoji ?? '💬'}` : n
 				me.setAttribute('aria-label', `${n}, ${st ? copy.statusLabel(st.text) : copy.setStatus}`)
 			},
 		)
@@ -323,8 +354,13 @@ export function appView() {
 			h(
 				'div',
 				{ class: 'sidebar-body' },
-				h('div', { class: 'sidebar-section' }, h('h2', {}, copy.channels), ul, newChannel),
-				h('div', { class: 'sidebar-section' }, h('h2', {}, copy.otherChannels), browse),
+				h(
+					'div',
+					{ class: 'sidebar-section' },
+					h('div', { class: 'sidebar-section-head' }, h('h2', {}, copy.channels), newChannel),
+					ul,
+				),
+				otherSection,
 			),
 			h('div', { class: 'sidebar-foot' }, me, settingsLink),
 		)

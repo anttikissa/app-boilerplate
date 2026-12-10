@@ -1,22 +1,23 @@
-/* Placeholder look until the style sample is chosen: system font, plain controls, a readable layout. */
+/* Hello web client styles: crisp neutral surfaces, blue accents, and responsive multi-pane layout. */
 :root {
 	color-scheme: light dark;
 	--bg: light-dark(#ffffff, #141519);
 	--sidebar-bg: light-dark(#f8f9fb, #18191e);
-	--surface: light-dark(#e6e8ef, #2e313c);
-	--surface-hover: light-dark(#dadde6, #383c48);
-	--surface-active: light-dark(#cdd1de, #424756);
-	--line: light-dark(#b0b4bf, #565a66);
-	--line-strong: light-dark(#8e94a3, #717686);
-	--divider: light-dark(#dfe1e8, #2c2f38);
+	--surface: light-dark(#eceef4, #252832);
+	--surface-hover: light-dark(#e2e5ee, #2f3340);
+	--surface-active: light-dark(#d6dae6, #393e4e);
+	--row-hover: light-dark(#f5f6fa, #1b1d24);
+	--line: light-dark(#c4c8d4, #494d59);
+	--line-strong: light-dark(#8e94a3, #6e7385);
+	--divider: light-dark(#dfe1e8, #282b34);
 	--fg: light-dark(#14161a, #f2f3f7);
-	--muted: light-dark(#595d69, #a4a8b5);
+	--muted: light-dark(#595d69, #9da2b0);
 	--accent: light-dark(#0a5ec2, #63a8ff);
 	--accent-bg: light-dark(#0a5ec2, #1f6feb);
 	--accent-bg-hover: light-dark(#084da3, #2c7bf0);
 	--accent-bg-active: light-dark(#063d82, #185cc4);
-	--accent-tint: light-dark(#dceaff, #1d3557);
-	--accent-tint-hover: light-dark(#c7e0ff, #264570);
+	--accent-tint: light-dark(#e3efff, #1b3150);
+	--accent-tint-hover: light-dark(#cfe4ff, #233f66);
 	--focus-halo: light-dark(rgb(10 94 194 / 0.24), rgb(99 168 255 / 0.32));
 	--danger: light-dark(#b91c1c, #ff7373);
 	--danger-tint: light-dark(#fde8e8, #441c1f);
@@ -563,26 +564,47 @@ h2 {
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
-	padding: var(--space-3) var(--space-2);
+	padding: 10px 10px 14px;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-5);
+	gap: 18px;
 }
 .sidebar-section {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
+	gap: 4px;
 }
-.sidebar-section > button {
-	margin-top: var(--space-1);
+.sidebar-section[hidden] {
+	display: none;
+}
+.sidebar-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+	padding: 2px 2px 2px 10px;
 }
 .sidebar h2 {
-	padding: 0 var(--space-2);
-	font-size: 0.75rem;
+	padding: 2px 10px;
+	font-size: 0.6875rem;
 	font-weight: var(--fw-semibold);
-	letter-spacing: 0.04em;
+	letter-spacing: 0.05em;
 	text-transform: uppercase;
 	color: var(--muted);
+}
+.sidebar-section-head h2 {
+	padding: 0;
+}
+button.quiet.new-channel-btn {
+	width: 24px;
+	height: 24px;
+	min-height: 24px;
+	padding: 0;
+	border-radius: var(--radius-sm);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
 }
 .channel-list {
 	list-style: none;
@@ -596,18 +618,43 @@ h2 {
 .settings-link {
 	display: flex;
 	align-items: center;
-	gap: var(--space-1);
-	padding: 7px var(--space-2);
+	gap: 8px;
+	padding: 6px 10px;
 	border-radius: var(--radius-md);
 	text-decoration: none;
 	color: inherit;
-	line-height: 1.3;
-	transition: background-color 110ms ease;
+	font-size: 0.875rem;
+	line-height: 1.35;
+	transition:
+		background-color 100ms ease,
+		color 100ms ease;
+}
+.ch-prefix {
+	width: 14px;
+	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	opacity: 0.6;
+	font-weight: var(--fw-regular);
+}
+.ch-prefix svg.lock {
+	width: 13px;
+	height: 13px;
+	margin: 0;
+}
+.ch-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .channel-count {
 	margin-left: auto;
 	font-size: 0.75rem;
 	color: var(--muted);
+	font-variant-numeric: tabular-nums;
 	flex-shrink: 0;
 }
 .guest-blurb {
@@ -644,11 +691,24 @@ h2 {
 }
 .channel-list a[aria-current],
 .settings-link[aria-current] {
-	background-color: var(--surface-active);
-	font-weight: var(--fw-medium);
+	background-color: var(--accent-tint);
+	color: var(--accent);
+	font-weight: var(--fw-semibold);
+}
+.channel-list a[aria-current]:hover,
+.settings-link[aria-current]:hover {
+	background-color: var(--accent-tint-hover);
+}
+.channel-list a[aria-current] .ch-prefix,
+.channel-list a[aria-current] .channel-count {
+	color: var(--accent);
+	opacity: 0.85;
 }
 .channel-list.other a {
 	color: var(--muted);
+}
+.channel-list.other a:hover {
+	color: var(--fg);
 }
 /* The lock before a private channel's name, in place of its "#". */
 svg.lock {
@@ -658,11 +718,11 @@ svg.lock {
 	vertical-align: -0.08em;
 }
 .channel-list.other a[aria-current] {
-	color: var(--fg);
+	color: var(--accent);
 }
 .sidebar-foot {
 	height: calc(var(--pane-foot) + env(safe-area-inset-bottom));
-	padding: 0 var(--space-2) env(safe-area-inset-bottom) var(--space-4);
+	padding: 0 10px env(safe-area-inset-bottom) 12px;
 	border-top: 1px solid var(--divider);
 	display: flex;
 	align-items: center;
@@ -670,25 +730,37 @@ svg.lock {
 	gap: var(--space-2);
 	flex-shrink: 0;
 }
-.sidebar-foot .me {
+.sidebar-foot button.me-btn {
+	min-width: 0;
+	min-height: 34px;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 4px 8px 4px 4px;
+	border-radius: var(--radius-md);
+	color: var(--fg);
+	font-size: 0.875rem;
 	font-weight: var(--fw-medium);
+}
+.sidebar-foot .me-av {
+	width: 26px;
+	height: 26px;
+	font-size: 0.6875rem;
+	flex-shrink: 0;
+}
+.sidebar-foot .me {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.sidebar-foot .me {
-	min-width: 0;
-	margin-left: calc(-1 * var(--space-2));
-	padding: 0 var(--space-2);
-	color: var(--fg);
-	display: block;
-}
 .sidebar-foot .settings-link {
+	padding: 5px 8px;
+	font-size: 0.8125rem;
 	color: var(--accent);
 	flex-shrink: 0;
 }
 .sidebar-foot .settings-link[aria-current] {
-	color: var(--fg);
+	color: var(--accent);
 }
 main {
 	display: flex;
@@ -802,7 +874,7 @@ main {
 }
 .message:hover,
 .message.menu-open {
-	background: light-dark(#f4f4f7, #1c1c20);
+	background: var(--row-hover);
 }
 .message.highlight {
 	background: light-dark(#fff3c4, #4a3f10);
@@ -2337,11 +2409,33 @@ dialog.dialog-pins[open] {
 
 /* Search: the sidebar field, the results page, and the way back to the newest messages after a jump. */
 .sidebar-search {
-	padding: var(--space-3) var(--space-3) 0;
+	padding: 10px 10px 4px;
 	flex-shrink: 0;
 }
-.search-field {
+.sidebar-search-box {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+.sidebar-search-box .search-icon {
+	position: absolute;
+	left: 10px;
+	width: 14px;
+	height: 14px;
+	color: var(--muted);
+	pointer-events: none;
+}
+.sidebar-search-box input.search-field {
 	width: 100%;
+	min-height: 34px;
+	padding: 5px 10px 5px 31px;
+	border-color: var(--divider);
+	background-color: var(--bg);
+	font-size: 0.875rem;
+	box-shadow: none;
+}
+.sidebar-search-box input.search-field:hover:not(:focus) {
+	border-color: var(--line);
 }
 .search-view {
 	display: flex;
@@ -2986,42 +3080,63 @@ dialog.dialog-profile[open] {
 	white-space: nowrap;
 	color: var(--fg);
 }
-.also-sent-note {
+button.also-sent-note {
 	display: inline-block;
+	min-height: 0;
 	padding: 0 0 0 44px;
 	border: 0;
-	border-radius: var(--radius-xs);
-	background: none;
+	border-radius: var(--radius-sm);
+	background-color: transparent;
+	background-image: none;
+	box-shadow: none;
 	font: inherit;
 	font-size: 0.75rem;
+	font-weight: var(--fw-regular);
 	color: var(--muted);
 	text-align: left;
 	cursor: pointer;
 }
-.also-sent-note:hover,
-.also-sent-note:focus-visible {
+button.also-sent-note:hover:not(:disabled),
+button.also-sent-note:focus-visible {
+	background-color: transparent;
+	border-color: transparent;
 	color: var(--fg);
 	text-decoration: underline;
 }
-.time-link {
+button.also-sent-note:active:not(:disabled) {
+	background-color: transparent;
+	transform: none;
+}
+button.time-link {
 	display: inline;
+	min-height: 0;
 	padding: 0;
 	border: 0;
-	border-radius: var(--radius-xs);
-	background: none;
+	border-radius: var(--radius-sm);
+	background-color: transparent;
+	background-image: none;
+	box-shadow: none;
 	font: inherit;
+	font-weight: var(--fw-regular);
 	line-height: inherit;
 	color: inherit;
 }
-.time-link.is-link {
+button.time-link:hover:not(:disabled),
+button.time-link:active:not(:disabled) {
+	background-color: transparent;
+	border-color: transparent;
+	box-shadow: none;
+	transform: none;
+}
+button.time-link.is-link {
 	cursor: pointer;
 }
-.time-link.is-link:hover time,
-.time-link.is-link:focus-visible time {
+button.time-link.is-link:hover time,
+button.time-link.is-link:focus-visible time {
 	color: var(--fg);
 	text-decoration: underline;
 }
-.time-link:disabled {
+button.time-link:disabled {
 	cursor: default;
 	opacity: 1;
 }
@@ -3097,10 +3212,12 @@ dialog.dialog-profile[open] {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.thread-close {
+button.quiet.thread-close {
 	margin-left: auto;
-	min-width: 32px;
-	min-height: 32px;
+	width: 30px;
+	height: 30px;
+	min-width: 30px;
+	min-height: 30px;
 	padding: 0;
 	font-size: 1.25rem;
 	line-height: 1;
@@ -3148,9 +3265,7 @@ dialog.dialog-profile[open] {
 	gap: var(--space-1);
 }
 .thread-composer-wrap {
-	position: sticky;
-	bottom: 0;
-	z-index: 3;
+	flex-shrink: 0;
 	background: var(--bg);
 }
 .thread-composer {

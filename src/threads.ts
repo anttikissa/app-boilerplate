@@ -381,8 +381,8 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 		arrowDownIcon(),
 	)
 	inner.append(parentSlot, dividerSlot, olderSlot, repliesEl)
-	scroller.append(inner, composerSlot)
-	pane.append(head, scroller, jumpLatest)
+	scroller.append(inner)
+	pane.append(head, scroller, composerSlot, jumpLatest)
 
 	const activeThreadId = () => threadOf(state.path)
 	const activeChannelId = () => channelOf(state.path)
