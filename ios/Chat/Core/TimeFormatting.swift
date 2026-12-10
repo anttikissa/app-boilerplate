@@ -60,4 +60,18 @@ public enum TimeFormatting {
         formatter.dateFormat = use24Hour ? "MMM d, HH:mm" : "MMM d, h:mm a"
         return formatter.string(from: date)
     }
+
+    /// Format the current wall-clock time in an IANA time zone (e.g. "14:02 local time" or "2:02 PM local time").
+    public static func localTime(
+        in timeZoneIdentifier: String,
+        at date: Date = .now,
+        use24Hour: Bool
+    ) -> String? {
+        guard let tz = TimeZone(identifier: timeZoneIdentifier) else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = tz
+        formatter.dateFormat = use24Hour ? "HH:mm" : "h:mm a"
+        return "\(formatter.string(from: date)) local time"
+    }
 }

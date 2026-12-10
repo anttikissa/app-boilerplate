@@ -45,6 +45,7 @@ import {
 	unpinMessage,
 } from './state'
 import { settingsView } from './settings'
+import { bindProfileTrigger, profilePane } from './profile'
 import { openViewer } from './viewer'
 import { searchField, searching, searchInput, searchView } from './search'
 
@@ -412,7 +413,7 @@ export function appView() {
 		() => state.connected,
 		(c) => (offline.hidden = c),
 	)
-	return h('div', { class: 'app' }, sidebar, h('main', {}, offline, updatePill(), content))
+	return h('div', { class: 'app' }, sidebar, h('main', {}, offline, updatePill(), content), profilePane(openStatus))
 }
 
 // Links inside the app change the view without a page load.
@@ -1309,8 +1310,11 @@ function messageView(id: string) {
 	const pinSlot = h('div', { class: 'pin-slot', hidden: true })
 	const replySlot = h('div', { class: 'reply-slot', hidden: true })
 	const avatarEl = avatar()
+	const avatarBtn = h('button', { type: 'button', class: 'avatar-button' }, avatarEl)
 	const gutterTime = h('time', { class: 'gutter-time' })
-	const nick = h('span', { class: 'nick' })
+	const nick = h('button', { type: 'button', class: 'nick' })
+	bindProfileTrigger(avatarBtn, () => state.messages[id]?.author)
+	bindProfileTrigger(nick, () => state.messages[id]?.author)
 	const statusEl = h('button', { type: 'button', class: 'status-emoji', hidden: true })
 	const timeEl = h('time', {})
 	const editedEl = h('span', { class: 'edited', hidden: true }, copy.edited)
@@ -1325,7 +1329,7 @@ function messageView(id: string) {
 		h(
 			'div',
 			{ class: 'message-row' },
-			h('div', { class: 'gutter' }, avatarEl, gutterTime),
+			h('div', { class: 'gutter' }, avatarBtn, gutterTime),
 			h(
 				'div',
 				{ class: 'message-main' },
@@ -1343,7 +1347,15 @@ function messageView(id: string) {
 			const a = state.messages[id]?.author
 			return a ? ([a.photo, a.username, a.displayName] as const) : null
 		},
-		(v) => v && paintAvatar(avatarEl, state.messages[id]!.author),
+		(v) => {
+			if (!v) return
+			const author = state.messages[id]!.author
+			const deleted = author.username.startsWith('deleted-')
+			paintAvatar(avatarEl, author)
+			avatarBtn.disabled = deleted
+			avatarBtn.setAttribute('aria-label', copy.openProfileOf(nameOf(author)))
+			nick.disabled = deleted
+		},
 	)
 	bind(
 		() => continues(id),

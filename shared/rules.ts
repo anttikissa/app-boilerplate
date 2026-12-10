@@ -25,6 +25,29 @@ export const messageProblem = (s: string) =>
 export const statusTextProblem = (s: string) =>
 	!s.trim() ? 'Write a status.' : s.length > 100 ? 'Keep the status under 100 characters.' : ''
 
+export const displayNameProblem = (s: string) => (s.length > 60 ? 'Keep the display name under 60 characters.' : '')
+
+export const titleProblem = (s: string) => (s.length > 100 ? 'Keep the title under 100 characters.' : '')
+
+export function timezoneProblem(s: string) {
+	if (!s) return ''
+	if (s.length > 64) return 'Choose a valid IANA time zone, such as Europe/Helsinki.'
+	try {
+		new Intl.DateTimeFormat(undefined, { timeZone: s })
+		return ''
+	} catch {
+		return 'Choose a valid IANA time zone, such as Europe/Helsinki.'
+	}
+}
+
+export const maxProfileFields = 20
+
+export const profileFieldLabelProblem = (s: string) =>
+	!s.trim() ? 'Add a field label.' : s.length > 60 ? 'Keep labels under 60 characters.' : ''
+
+export const profileFieldValueProblem = (s: string) =>
+	!s.trim() ? 'Add a field value.' : s.length > 300 ? 'Keep values under 300 characters.' : ''
+
 export const labelProblem = (s: string) =>
 	!s.trim() ? 'Add a label.' : s.length > 100 ? 'Keep the label under 100 characters.' : ''
 

@@ -73,6 +73,10 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 - `files` (message): array of at most 10 uploaded `{ file, name }` entries (each file at most 10 MB).
 - `text` (status): 1 to 100 characters after trimming.
 - `expiresAt` (status): optional ISO 8601 timestamp strictly in the future.
+- `displayName` (profile): optional string up to 80 characters after trimming (empty string clears it).
+- `title` (profile): optional string up to 120 characters after trimming (empty string clears it).
+- `timezone` (profile): optional valid IANA time zone name up to 80 characters (for example, `Europe/Helsinki`; empty string clears it).
+- `fields` (profile): optional array of up to 20 `{ label, value }` objects (`label`: 1 to 60 characters; `value`: 1 to 300 characters).
 - `label` (session/agent): non-empty after trimming, at most 100 characters.
 - `nonce`: 1 to 32 characters matching `^[A-Za-z0-9_-]{1,32}$`.
 - `emoji`: a single emoji pictograph (with optional skin-tone modifiers or ZWJ sequences) or flag, URL-encoded in the path, max 32 code units.
@@ -99,7 +103,27 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 { "id": "u1j1x80300", "username": "alice", "displayName": null, "photo": null }
 ```
 
-`displayName` is an optional display name (`string | null`). Clients show `displayName` when it is non-null and fall back to `username`. `photo` is an optional uploaded image filename (`string | null`, served at `/files/<photo>`), returned in `/api/me`, auth responses, channel members, message authors, and `user` change events. On channel members, message authors, and `user` change events, `User` also includes `status` (`Status | null`, `null` when unset or expired).
+`displayName` is an optional display name (`string | null`). Clients show `displayName` when it is non-null and fall back to `username`. `photo` is an optional uploaded image filename (`string | null`, served at `/files/<photo>`), returned in auth responses, channel members, and message authors. On channel members and message authors, `User` also includes `status` (`Status | null`, `null` when unset or expired).
+
+### Profile
+
+```json
+{
+  "id": "u1j1x80300",
+  "username": "alice",
+  "displayName": "Alice Lind",
+  "photo": "k7m2p4q8r3t5v6w1.webp",
+  "status": { "text": "At booth B12", "emoji": "📍", "expiresAt": null },
+  "title": "Product Designer",
+  "timezone": "Europe/Helsinki",
+  "fields": [
+    { "label": "Start Date", "value": "Oct 12, 2026" },
+    { "label": "Location", "value": "Helsinki, Finland" }
+  ]
+}
+```
+
+`Profile` extends `User` with `title` (`string | null`), `timezone` (`string | null`, IANA identifier), and `fields` (ordered `{ label, value }` text pairs). Returned by `GET /api/me`, `GET /api/me/profile`, `PUT /api/me/profile`, `GET /api/users/:username`, and `user` change events.
 
 ### Channel
 
@@ -453,6 +477,49 @@ Clear the signed-in user's profile photo and broadcast a `user` change event to 
 Sample response: `204 No Content`.
 
 Errors: `401 unauthenticated`, `403 read_only`, `429 rate_limited`.
+
+---
+
+### `GET /api/users/:username`
+
+Return a user's full `Profile` by username (case-insensitive). Deleted accounts return `404 user_not_found`.
+
+- **Auth:** Optional on public servers (`crawlable: true`); required (`User`) on private servers (`crawlable: false`).
+
+Sample response (`200 OK`): `{ "user": Profile }`.
+
+Errors: `401 unauthenticated`, `404 user_not_found`.
+
+---
+
+### `GET /api/me/profile`
+
+Return the signed-in user's full `Profile`.
+
+- **Auth:** User (including read-only agent tokens).
+
+Sample response (`200 OK`): `{ "user": Profile }`.
+
+Errors: `401 unauthenticated`.
+
+---
+
+### `PUT /api/me/profile`
+
+Update the signed-in user's profile fields and broadcast a `user` change event to all signed-in clients. Omitted fields keep their current value; empty strings clear `displayName`, `title`, or `timezone`.
+
+- **Auth:** User.
+- **Content-Type:** `application/json`
+- **Fields:**
+  - `displayName` (string, optional): up to 80 characters after trimming (`""` clears).
+  - `title` (string, optional): up to 120 characters after trimming (`""` clears).
+  - `timezone` (string, optional): valid IANA time zone up to 80 characters (`""` clears).
+  - `fields` (array, optional): up to 20 `{ label, value }` objects.
+- **Retry behavior:** Idempotent.
+
+Sample response (`200 OK`): `{ "user": Profile }`.
+
+Errors: `400 invalid_body`, `401 unauthenticated`, `403 read_only`, `422 invalid`, `429 rate_limited`.
 
 ---
 

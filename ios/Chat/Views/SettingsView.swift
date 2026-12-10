@@ -29,6 +29,8 @@ public struct SettingsView: View {
 
     @State private var pushStatus: String?
     @State private var showingStatus = false
+    @State private var showingEditProfile = false
+    @State private var showingProfile = false
     @State private var serverURLDraft = ""
     @State private var photoItem: PhotosPickerItem?
     @State private var cropImage: UIImage?
@@ -42,7 +44,7 @@ public struct SettingsView: View {
         NavigationStack {
             Form {
                 if let user = store.currentUser {
-                    Section("Profile photo") {
+                    Section("Profile") {
                         HStack(spacing: 14) {
                             AvatarView(user: user, fileBase: store.baseURL, size: 64)
                             VStack(alignment: .leading, spacing: 2) {
@@ -52,9 +54,30 @@ public struct SettingsView: View {
                                 Text("@\(user.username)")
                                     .font(.subheadline)
                                     .foregroundStyle(Theme.secondaryText)
+                                if let title = user.title, !title.isEmpty {
+                                    Text(title)
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.secondaryText)
+                                }
                             }
                         }
                         .padding(.vertical, 4)
+
+                        Button("Edit profile") {
+                            showingEditProfile = true
+                        }
+                        .accessibilityIdentifier("settings.editProfile")
+                        .sheet(isPresented: $showingEditProfile) {
+                            EditProfileSheet()
+                        }
+
+                        Button("View profile") {
+                            showingProfile = true
+                        }
+                        .accessibilityIdentifier("settings.viewProfile")
+                        .sheet(isPresented: $showingProfile) {
+                            ProfileSheet(initialUser: user)
+                        }
 
                         PhotosPicker("Change photo", selection: $photoItem, matching: .images)
                             .disabled(isUpdatingPhoto)

@@ -1,6 +1,6 @@
 // Settings: profile photo, clock, notifications, logged-in devices and agent tokens, agent pairing, password,
 // update and account controls.
-import type { Session } from '../shared/chat'
+import { nameOf, type Session } from '../shared/chat'
 import { passwordProblem } from '../shared/rules'
 import { api } from './api'
 import { copy } from './copy'
@@ -9,7 +9,8 @@ import { field, form } from './form'
 import { upload } from './attach'
 import { avatar, paintAvatar } from './avatar'
 import { cropPhoto } from './crop'
-import { buildVersion, type Clock, removePhoto, setClock, setPhoto, setState, state } from './state'
+import { openEditProfile } from './profile'
+import { buildVersion, type Clock, openProfile, removePhoto, setClock, setPhoto, setState, state } from './state'
 import { showChangelog } from './views'
 
 const when = (iso: string) =>
@@ -119,6 +120,13 @@ export function settingsView() {
 	const picker = h('input', { type: 'file', accept: 'image/*', hidden: true })
 	const changePhoto = h('button', { type: 'button', onclick: () => picker.click() }, copy.changePhoto)
 	const removeButton = h('button', { type: 'button' }, copy.removePhoto)
+	const profileSummary = h('div', { class: 'settings-profile-summary' })
+	const editProfileBtn = h('button', { type: 'button', onclick: openEditProfile }, copy.editProfile)
+	const viewProfileBtn = h(
+		'button',
+		{ type: 'button', onclick: () => state.me && openProfile(state.me.username) },
+		copy.viewProfile,
+	)
 	picker.addEventListener('change', async () => {
 		const file = picker.files?.[0]
 		picker.value = ''
@@ -132,9 +140,18 @@ export function settingsView() {
 	})
 	removeButton.addEventListener('click', () => removePhoto().catch((e) => toast(e.message)))
 	bind(
-		() => [state.me?.photo, state.me?.username, state.me?.displayName] as const,
+		() => [state.me?.photo, state.me?.username, state.me?.displayName, state.me?.title] as const,
 		() => {
-			if (state.me) paintAvatar(photo, state.me)
+			if (state.me) {
+				paintAvatar(photo, state.me)
+				const shown = nameOf(state.me)
+				replace(
+					profileSummary,
+					h('div', { class: 'settings-profile-name' }, shown),
+					shown !== state.me.username && h('div', { class: 'meta' }, `@${state.me.username}`),
+					state.me.title && h('div', { class: 'meta' }, state.me.title),
+				)
+			}
 			removeButton.hidden = !state.me?.photo
 		},
 	)
@@ -156,12 +173,17 @@ export function settingsView() {
 				'div',
 				{ class: 'settings-content' },
 				section(
-					copy.profilePhoto,
+					copy.profile,
 					h(
 						'div',
 						{ class: 'profile-photo' },
 						photo,
-						h('div', { class: 'actions' }, changePhoto, removeButton),
+						h(
+							'div',
+							{ class: 'settings-stack' },
+							profileSummary,
+							h('div', { class: 'actions' }, editProfileBtn, viewProfileBtn, changePhoto, removeButton),
+						),
 						picker,
 					),
 				),

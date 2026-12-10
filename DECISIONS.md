@@ -152,8 +152,25 @@ obvious.
 - Signup is open to anyone by default. Gating only when the user asks.
 - Sign in with a username and password. Users have an optional display
   name; clients show the display name when set and fall back to the
-  username. Signup does not set a display name yet (only the history
-  importer sets it for now).
+  username. Signup does not set a display name, and users can edit their
+  display name and profile details afterward.
+- User profiles (`db/migrations/0011_profiles.sql`,
+  `GET /api/users/:username`, `GET`/`PUT /api/me/profile`,
+  `src/profile.ts`, `ProfileSheet.swift`, `EditProfileSheet.swift`) add
+  an optional `title`, IANA `timezone` (rendered as live local time
+  obeying the viewer's 12/24-hour clock setting), and up to 20 arbitrary
+  `{ label, value }` text fields stored as ASON under `About` so future
+  bridges (such as Slack) can surface any extra workspace attribute
+  without schema bloat. Message payloads keep the compact `User` shape;
+  clients load full `Profile` objects on demand and keep them current
+  via `user` change events. On desktop web, hovering an author avatar,
+  name, or `@mention` shows a quick-card popover and clicking opens a
+  right-hand `Profile` panel saved in `?profile=<username>`; on mobile
+  web, tapping opens a bottom-sheet quick card that expands to a
+  full-screen view; on iOS, tapping opens a medium/large sheet. Other
+  people's profiles are read-only (no `Copy @`, no `Message` button, no
+  presence indicator), while a user's own card offers `Edit profile` and
+  `Set status`.
 - Profile photos (`db/migrations/0008_photos.sql`, `PUT /api/me/photo`,
   `DELETE /api/me/photo`) reverse the earlier decision excluding them.
   Clients crop images to a 256 px square (WebP with JPEG fallback on

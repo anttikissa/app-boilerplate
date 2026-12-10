@@ -1,7 +1,7 @@
 // The web client's state: one Solid store keyed by id, the actions that change it and the live sync that
 // keeps it current. Views only read it and call actions.
 import { createStore, reconcile } from 'solid-js'
-import type { Attachment, Change, Channel, Message, Session, Status, User } from '../shared/chat'
+import type { Attachment, Change, Channel, Message, Profile, ProfileField, Session, Status } from '../shared/chat'
 import { tid } from '../shared/tid'
 import { api } from './api'
 
@@ -14,11 +14,16 @@ type Timeline = { ids: string[]; before: string | null; after: string | null }
 type Page = { messages: Message[]; before: string | null; after: string | null }
 
 export const [state, setState] = createStore({
-	me: null as User | null,
+	me: null as Profile | null,
 	session: null as Session | null,
 	channels: {} as Record<string, Channel>,
 	messages: {} as Record<string, Message>,
 	timelines: {} as Record<string, Timeline>,
+	// Full user profiles keyed by lowercase username; loaded on demand and updated live from user changes.
+	profiles: {} as Record<string, Profile>,
+	profileErrors: {} as Record<string, string>,
+	// Lowercase username of the open profile panel, kept in the URL as ?profile=.
+	profile: profileOf(location),
 	path: location.pathname,
 	serverVersion: BUILD_VERSION,
 	updateHidden: false,
@@ -39,16 +44,28 @@ export const buildVersion = BUILD_VERSION
 export function searchOf(at: Location) {
 	return at.pathname === '/search' ? (new URLSearchParams(at.search).get('q') ?? '') : ''
 }
+export function profileOf(at: Location) {
+	return new URLSearchParams(at.search).get('profile')?.trim().toLowerCase() || null
+}
 export const channelOf = (path: string) => /^\/c\/([0-9a-z]+)$/.exec(path)?.[1] ?? null
+
+function urlWithProfile(username: string | null) {
+	const params = new URLSearchParams(location.search)
+	if (username) params.set('profile', username)
+	else params.delete('profile')
+	const q = params.toString()
+	return q ? `${location.pathname}?${q}` : location.pathname
+}
 
 // --- Navigation ---
 
 export function navigate(path: string, replace = false) {
-	if (path === state.path) return
+	if (path === state.path && !state.profile) return
 	history[replace ? 'replaceState' : 'pushState'](null, '', path)
 	setState((s) => {
 		s.path = path
 		s.search = ''
+		s.profile = null
 		s.replyTo = null
 		s.editing = null
 	})
@@ -56,13 +73,16 @@ export function navigate(path: string, replace = false) {
 	if (id) openChannel(id)
 }
 addEventListener('popstate', () => {
+	const profile = profileOf(location)
 	setState((s) => {
 		s.path = location.pathname
 		s.search = searchOf(location)
+		s.profile = profile
 		s.editing = null
 	})
 	const id = channelOf(location.pathname)
 	if (id) openChannel(id)
+	if (profile) loadProfile(profile)
 })
 
 // --- Startup and sync ---
@@ -72,9 +92,10 @@ addEventListener('popstate', () => {
 // channels for read-only guest browsing instead of blocking behind a login wall.
 export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 	try {
-		const me = await api<{ user: User; session: Session }>('GET', '/api/me')
+		const me = await api<{ user: Profile; session: Session }>('GET', '/api/me')
 		setState((s) => {
-			s.me = me.user
+			s.me = structuredClone(me.user)
+			s.profiles[me.user.username.toLowerCase()] = structuredClone(me.user)
 			s.session = me.session
 		})
 	} catch {
@@ -91,18 +112,20 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 		})
 		if (state.path === '/' && channels.length && !matchMedia('(max-width: 40em)').matches) {
 			const first = `/c/${channels[0].id}`
-			history.replaceState(null, '', first)
+			const url = state.profile ? `${first}?profile=${encodeURIComponent(state.profile)}` : first
+			history.replaceState(null, '', url)
 			setState((s) => void (s.path = first))
 		}
 		const id = channelOf(state.path)
 		if (id) await openChannel(id)
+		if (state.profile) loadProfile(state.profile)
 		return 'guest'
 	}
 	const [{ seq, version }, { status }] = await Promise.all([
 		api<{ seq: number; version: string }>('GET', '/api/version'),
 		api<{ status: Status | null }>('GET', '/api/me/status'),
 	])
-	setState((s) => void (s.me!.status = status))
+	setState((s) => applyStatus(s, s.me!.id, status))
 	const { channels } = await api<{ channels: Channel[] }>('GET', '/api/channels')
 	setState((s) => {
 		s.serverVersion = version
@@ -111,6 +134,7 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 	listen(seq)
 	const id = channelOf(state.path)
 	if (id) await openChannel(id)
+	if (state.profile) loadProfile(state.profile)
 	return 'signedIn'
 }
 
@@ -220,13 +244,39 @@ function applyDraft(s: State, c: Change) {
 		}
 		return
 	}
-	if (c.type === 'user')
-		return (applyStatus(s, c.user.id, c.user.status ?? null), applyPhoto(s, c.user.id, c.user.photo ?? null))
+	if (c.type === 'user') return applyUser(s, c.user)
 	upsertChannel(s, c.channel)
+}
+
+function applyUser(s: State, u: Profile) {
+	const key = u.username.toLowerCase()
+	const copy = structuredClone(u)
+	if (s.profiles[key]) reconcile(copy)(s.profiles[key])
+	else s.profiles[key] = copy
+	delete s.profileErrors[key]
+	if (s.me?.id === u.id) reconcile(structuredClone(u))(s.me)
+	for (const m of Object.values(s.messages)) {
+		if (m.author.id === u.id) {
+			m.author.displayName = u.displayName
+			m.author.photo = u.photo
+			m.author.status = u.status
+		}
+		if (m.replyTo?.author.id === u.id) {
+			m.replyTo.author.displayName = u.displayName
+			m.replyTo.author.photo = u.photo
+			m.replyTo.author.status = u.status
+		}
+		if (m.pinned?.by.id === u.id) {
+			m.pinned.by.displayName = u.displayName
+			m.pinned.by.photo = u.photo
+			m.pinned.by.status = u.status
+		}
+	}
 }
 
 function applyStatus(s: State, userId: string, status: Status | null) {
 	if (s.me?.id === userId) s.me.status = status
+	for (const p of Object.values(s.profiles)) if (p.id === userId) p.status = status
 	for (const m of Object.values(s.messages)) if (m.author.id === userId) m.author.status = status
 }
 
@@ -452,10 +502,11 @@ export async function clearStatus() {
 	setState((s) => applyStatus(s, s.me!.id, null))
 }
 
-// --- Profile photo ---
+// --- Profile photo & profile ---
 
 function applyPhoto(s: State, userId: string, photo: string | null) {
 	if (s.me?.id === userId) s.me.photo = photo
+	for (const p of Object.values(s.profiles)) if (p.id === userId) p.photo = photo
 	for (const m of Object.values(s.messages)) if (m.author.id === userId) m.author.photo = photo
 }
 
@@ -467,6 +518,63 @@ export async function setPhoto(file: string) {
 export async function removePhoto() {
 	await api('DELETE', '/api/me/photo')
 	setState((s) => applyPhoto(s, s.me!.id, null))
+}
+
+const loadingProfiles = new Map<string, Promise<Profile | null>>()
+
+export function loadProfile(username: string, force = false): Promise<Profile | null> {
+	const key = username.trim().toLowerCase()
+	if (!key) return Promise.resolve(null)
+	if (!force && state.profiles[key]) return Promise.resolve(state.profiles[key]!)
+	const existing = loadingProfiles.get(key)
+	if (existing) return existing
+	const p = api<{ user: Profile }>('GET', `/api/users/${encodeURIComponent(key)}`)
+		.then(({ user }) => {
+			setState((s) => applyUser(s, user))
+			return user
+		})
+		.catch((e) => {
+			setState((s) => void (s.profileErrors[key] = (e as Error).message || 'Profile not found.'))
+			return null
+		})
+		.finally(() => loadingProfiles.get(key) === p && loadingProfiles.delete(key))
+	loadingProfiles.set(key, p)
+	return p
+}
+
+export function openProfile(username: string) {
+	const key = username.trim().toLowerCase()
+	if (!key || key.startsWith('deleted-')) return
+	if (state.profile === key) {
+		loadProfile(key)
+		return
+	}
+	const url = urlWithProfile(key)
+	if (state.profile) history.replaceState(history.state, '', url)
+	else history.pushState({ profile: true }, '', url)
+	setState((s) => void (s.profile = key))
+	loadProfile(key)
+}
+
+export function closeProfile() {
+	if (!state.profile) return
+	if (history.state?.profile) {
+		history.back()
+		return
+	}
+	history.replaceState(null, '', urlWithProfile(null))
+	setState((s) => void (s.profile = null))
+}
+
+export async function updateProfile(data: {
+	displayName: string
+	title: string
+	timezone: string
+	fields: ProfileField[]
+}) {
+	const { user } = await api<{ user: Profile }>('PUT', '/api/me/profile', data)
+	setState((s) => applyUser(s, user))
+	return user
 }
 
 export function setClock(clock: Clock) {

@@ -13,6 +13,7 @@ public struct MessageRowView: View {
     /// The server origin that serves /files/<file>.
     var fileBase: URL? = nil
     var onOpenImage: (Attachment) -> Void = { _ in }
+    var onOpenProfile: ((User) -> Void)? = nil
     let onReply: () -> Void
     var onTogglePin: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
@@ -60,6 +61,14 @@ public struct MessageRowView: View {
             HStack(alignment: .top, spacing: 10) {
                 if isContinuation {
                     Color.clear.frame(width: 32, height: 1)
+                } else if let onOpenProfile, !message.author.username.hasPrefix("deleted-") {
+                    Button {
+                        onOpenProfile(message.author)
+                    } label: {
+                        AvatarView(user: message.author, fileBase: fileBase, size: 32)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open profile for \(message.author.name)")
                 } else {
                     AvatarView(user: message.author, fileBase: fileBase, size: 32)
                 }
@@ -67,9 +76,20 @@ public struct MessageRowView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if !isContinuation {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(message.author.name)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.primaryText)
+                            if let onOpenProfile, !message.author.username.hasPrefix("deleted-") {
+                                Button {
+                                    onOpenProfile(message.author)
+                                } label: {
+                                    Text(message.author.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(Theme.primaryText)
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Text(message.author.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.primaryText)
+                            }
 
                             if let status = message.author.status {
                                 StatusBadge(status: status, use24HourClock: use24HourClock)

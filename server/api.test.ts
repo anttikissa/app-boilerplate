@@ -939,3 +939,67 @@ describe('search', () => {
 		expect((await page('')).body.after).toBe(null)
 	})
 })
+
+describe('profiles', () => {
+	test('users can update their profile, others and guests read it by username, and updates broadcast as user changes', async () => {
+		const alice = await account()
+		const bob = await account()
+		const before = (await call('GET', '/api/version')).body.seq
+
+		const saved = await call('PUT', '/api/me/profile', alice.token, {
+			displayName: 'Alice Lind',
+			title: 'Enterprise Sales Lead',
+			timezone: 'Europe/Helsinki',
+			fields: [
+				{ label: 'Start Date', value: 'Oct 12, 2026' },
+				{ label: 'Location', value: 'Helsinki' },
+			],
+		})
+		expect(saved.status).toBe(200)
+		expect(saved.body.user.displayName).toBe('Alice Lind')
+		expect(saved.body.user.title).toBe('Enterprise Sales Lead')
+		expect(saved.body.user.timezone).toBe('Europe/Helsinki')
+		expect(saved.body.user.fields).toEqual([
+			{ label: 'Start Date', value: 'Oct 12, 2026' },
+			{ label: 'Location', value: 'Helsinki' },
+		])
+
+		// Readable by username (case-insensitive) for signed-in users and guests on a crawlable server.
+		const asBob = await call('GET', `/api/users/${alice.username.toUpperCase()}`, bob.token)
+		expect(asBob.status).toBe(200)
+		expect(asBob.body.user.title).toBe('Enterprise Sales Lead')
+		expect(asBob.body.user.fields).toHaveLength(2)
+		const asGuest = await call('GET', `/api/users/${alice.username}`)
+		expect(asGuest.status).toBe(200)
+		expect(asGuest.body.user.displayName).toBe('Alice Lind')
+		expect((await call('GET', '/api/users/nobody_here', bob.token)).status).toBe(404)
+
+		// Live change reaches other signed-in users.
+		const feed = (await call('GET', `/api/changes?since=${before}`, bob.token)).body.changes as Change[]
+		const userChange = feed.find(
+			(c): c is Extract<Change, { type: 'user' }> => c.type === 'user' && c.user.id === alice.id,
+		)
+		expect(userChange?.user.title).toBe('Enterprise Sales Lead')
+		expect(userChange?.user.timezone).toBe('Europe/Helsinki')
+		expect(userChange?.user.fields).toHaveLength(2)
+
+		// Validation rejects an invalid time zone and empty field labels.
+		expect((await call('PUT', '/api/me/profile', alice.token, { timezone: 'Mars/Olympus' })).status).toBe(422)
+		expect((await call('PUT', '/api/me/profile', alice.token, { fields: [{ label: '', value: 'x' }] })).status).toBe(
+			422,
+		)
+
+		// Empty strings clear fields cleanly.
+		const cleared = await call('PUT', '/api/me/profile', alice.token, {
+			displayName: '',
+			title: '',
+			timezone: '',
+			fields: [],
+		})
+		expect(cleared.status).toBe(200)
+		expect(cleared.body.user.displayName).toBeNull()
+		expect(cleared.body.user.title).toBeNull()
+		expect(cleared.body.user.timezone).toBeNull()
+		expect(cleared.body.user.fields).toEqual([])
+	})
+})

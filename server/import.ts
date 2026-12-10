@@ -28,7 +28,15 @@
 // the path of an image in the history directory, such as photo: 'photos/anna.png'; it is saved as is.
 import { parse, stringify } from '../shared/ason'
 import { tidAt } from '../shared/tid'
-import { emojiProblem, statusTextProblem } from '../shared/rules'
+import {
+	emojiProblem,
+	maxProfileFields,
+	profileFieldLabelProblem,
+	profileFieldValueProblem,
+	statusTextProblem,
+	timezoneProblem,
+	titleProblem,
+} from '../shared/rules'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { saveMentions } from './chat'
@@ -153,14 +161,37 @@ export function importHistory(dir: string) {
 		username: string
 		name: string
 		photo?: string
+		title?: string
+		timezone?: string
+		fields?: { label: string; value: string }[]
 		status?: { text: string; emoji?: string; until?: string }
 	}[]
 	const known = new Set(users.map((u) => u.username))
 	const statusUntil = new Map<string, number>()
-	for (const { username, status, photo } of users) {
+	for (const { username, status, photo, title, timezone, fields } of users) {
 		const bad = (why: string) => problems.push(`users.ason: ${username}: ${why}`)
 		if (photo !== undefined && !(existsSync(join(dir, photo)) && imageInfo(readFileSync(join(dir, photo)))))
 			bad(`${photo} is not a PNG, GIF, JPEG or WebP image`)
+		if (title !== undefined) {
+			const p = titleProblem(title)
+			if (p) bad(p)
+		}
+		if (timezone !== undefined) {
+			const p = timezoneProblem(timezone)
+			if (p) bad(p)
+		}
+		if (fields !== undefined) {
+			if (!Array.isArray(fields)) bad('fields must be an array of { label, value }')
+			else {
+				if (fields.length > maxProfileFields) bad(`keep at most ${maxProfileFields} profile fields`)
+				for (const f of fields) {
+					const lp = profileFieldLabelProblem(f?.label ?? '')
+					if (lp) bad(lp)
+					const vp = profileFieldValueProblem(f?.value ?? '')
+					if (vp) bad(vp)
+				}
+			}
+		}
 		if (!status) continue
 		const problem = statusTextProblem(status.text ?? '')
 		if (problem) bad(problem)
@@ -260,8 +291,8 @@ export function importHistory(dir: string) {
 		if (db.query('SELECT 1 FROM users LIMIT 1').get())
 			throw new Error('This database already has users. Choose an empty directory with --data.')
 		const user = db.query(
-			`INSERT INTO users (id, username, display_name, password_hash, created_at, status_text, status_emoji, status_expires_at, photo)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO users (id, username, display_name, password_hash, created_at, status_text, status_emoji, status_expires_at, photo, title, timezone, profile_fields)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		)
 		for (const u of users) {
 			const at = firstSeen.get(u.username)
@@ -269,6 +300,7 @@ export function importHistory(dir: string) {
 			const id = tidAt('u', at - 60_000)
 			userIds.set(u.username, id)
 			const s = u.status
+			const cleanedFields = (u.fields ?? []).map((f) => ({ label: f.label.trim(), value: f.value.trim() }))
 			user.run(
 				id,
 				u.username,
@@ -279,6 +311,9 @@ export function importHistory(dir: string) {
 				s?.emoji ?? null,
 				statusUntil.get(u.username) ?? null,
 				u.photo === undefined ? null : saveFile(readFileSync(join(dir, u.photo)), basename(u.photo), id).file,
+				u.title?.trim() || null,
+				u.timezone?.trim() || null,
+				stringify(cleanedFields, 'short'),
 			)
 		}
 		const channel = db.query('INSERT INTO channels (id, name, private, created_at) VALUES (?, ?, ?, ?)')

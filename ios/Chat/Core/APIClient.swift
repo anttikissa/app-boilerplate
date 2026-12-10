@@ -137,6 +137,8 @@ public protocol ChatAPI: Sendable {
     func clearStatus(baseURL: URL, token: String) async throws
     func setPhoto(baseURL: URL, token: String, file: String) async throws -> User
     func removePhoto(baseURL: URL, token: String) async throws
+    func getUser(baseURL: URL, token: String, username: String) async throws -> User
+    func updateProfile(baseURL: URL, token: String, request: UpdateProfileRequest) async throws -> User
     func unregisterPush(baseURL: URL, token: String) async throws
     func sendTestPush(baseURL: URL, token: String, sessionId: String) async throws -> TestPushResponse
     func streamEvents(baseURL: URL, token: String, since: Int) -> AsyncThrowingStream<SSEEvent, Error>
@@ -263,6 +265,30 @@ public final class LiveChatAPI: ChatAPI {
 
     public func removePhoto(baseURL: URL, token: String) async throws {
         try await requestNoContent(baseURL: baseURL, method: "DELETE", path: "/api/me/photo", token: token, retrySafe: true)
+    }
+
+    public func getUser(baseURL: URL, token: String, username: String) async throws -> User {
+        let encoded = encodePathSegment(username)
+        let resp: UserResponse = try await request(
+            baseURL: baseURL,
+            method: "GET",
+            path: "/api/users/\(encoded)",
+            token: token,
+            retrySafe: true
+        )
+        return resp.user
+    }
+
+    public func updateProfile(baseURL: URL, token: String, request body: UpdateProfileRequest) async throws -> User {
+        let resp: UserResponse = try await request(
+            baseURL: baseURL,
+            method: "PUT",
+            path: "/api/me/profile",
+            token: token,
+            body: body,
+            retrySafe: true
+        )
+        return resp.user
     }
 
     public func getChannels(baseURL: URL, token: String, query: String?) async throws -> [Channel] {

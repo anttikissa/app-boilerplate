@@ -24,6 +24,7 @@ public struct ChannelTimelineView: View {
     @State private var showingPinsSheet: Bool = false
     @State private var pendingJumpId: String?
     @State private var viewing: ViewerStart?
+    @State private var viewingProfile: User?
 
     public init(channel: Channel) {
         self.channel = channel
@@ -198,6 +199,9 @@ public struct ChannelTimelineView: View {
                 }
             }
         }
+        .sheet(item: $viewingProfile) { user in
+            ProfileSheet(initialUser: user)
+        }
         .sheet(isPresented: $showingPinsSheet) {
             PinnedMessagesSheet(
                 channel: channel,
@@ -350,6 +354,9 @@ public struct ChannelTimelineView: View {
                                     fileBase: store.baseURL,
                                     onOpenImage: { file in
                                         viewing = ViewerStart(id: "\(message.id)/\(file.file)")
+                                    },
+                                    onOpenProfile: { user in
+                                        viewingProfile = user
                                     },
                                     onReply: {
                                         store.replyingTo = message

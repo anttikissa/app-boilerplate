@@ -27,6 +27,7 @@ searchInput.addEventListener('input', () => {
 	setState((s) => {
 		s.path = '/search'
 		s.search = q
+		s.profile = null
 	})
 })
 searchInput.addEventListener('keydown', (e) => {

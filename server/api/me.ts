@@ -4,11 +4,13 @@ import * as chat from '../chat'
 import { db } from '../db'
 import { body, fail, secret } from '../http'
 import { log } from '../log'
-import { setStatus } from '../status'
+import { setStatus, user } from '../status'
 import { given, logoutHeaders, ok, route } from '../route'
 import { closeSessions } from '../sync'
 
-export const GET = route('user', (c) => ok({ user: c.auth.user, session: sessionOf(c.auth, c.auth.session.id) }))
+export const GET = route('user', (c) =>
+	ok({ user: user(c.auth.user.id), session: sessionOf(c.auth, c.auth.session.id) }),
+)
 
 // Deleting an account keeps its messages, so others' timelines and replies stay whole, under a name that
 // cannot log in; it leaves every channel and ends every session.
@@ -21,7 +23,9 @@ export const DELETE = route('owner', body({ password: secret(given('password')) 
 	setStatus(id, null)
 	const ended = revokeOthers(id, '')
 	db.query('DELETE FROM pairing_codes WHERE user_id = ?').run(id)
-	db.query("UPDATE users SET username = 'deleted-' || id, password_hash = '', photo = NULL WHERE id = ?").run(id)
+	db.query(
+		"UPDATE users SET username = 'deleted-' || id, display_name = NULL, password_hash = '', photo = NULL, title = NULL, timezone = NULL, profile_fields = '[]' WHERE id = ?",
+	).run(id)
 	closeSessions(ended)
 	log(`deleted account ${id}`)
 	return { status: 204, headers: logoutHeaders(c) }

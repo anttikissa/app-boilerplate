@@ -8,6 +8,16 @@ export type User = {
 	status?: Status | null
 }
 
+// One arbitrary text row on a profile ("Start Date", "Location", or any bridged Slack field).
+export type ProfileField = { label: string; value: string }
+
+// Full user profile: returned by GET /api/users/:username, GET /api/me, PUT /api/me/profile, and user changes.
+export type Profile = User & {
+	title: string | null
+	timezone: string | null
+	fields: ProfileField[]
+}
+
 // A short note beside a user's name, such as "📍 At booth B12". Clients hide it after expiresAt.
 export type Status = { text: string; emoji: string | null; expiresAt: string | null }
 
@@ -89,5 +99,5 @@ export type Change = { seq: number } & (
 	| { type: 'channel'; channel: Channel }
 	| { type: 'member'; channel: Channel; userId: string }
 	| { type: 'message'; message: Message }
-	| { type: 'user'; user: User }
+	| { type: 'user'; user: Profile }
 )

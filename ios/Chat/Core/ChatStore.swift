@@ -25,6 +25,7 @@ public final class ChatStore {
     // MARK: - Normalized Entity State
     public private(set) var channelsById: [String: Channel] = [:]
     public private(set) var messagesByChannel: [String: [Message]] = [:]
+    public private(set) var profilesByUsername: [String: User] = [:]
     public private(set) var beforeCursorByChannel: [String: String] = [:]
     /// Set while a channel shows an older window (after a jump), so live messages wait until it reaches the newest.
     public private(set) var afterCursorByChannel: [String: String] = [:]
@@ -182,6 +183,7 @@ public final class ChatStore {
         currentUser = response.user
         channelsById = [:]
         messagesByChannel = [:]
+        profilesByUsername = [response.user.username.lowercased(): response.user]
         beforeCursorByChannel = [:]
         afterCursorByChannel = [:]
         sessions = []
@@ -208,6 +210,7 @@ public final class ChatStore {
         currentSession = nil
         channelsById = [:]
         messagesByChannel = [:]
+        profilesByUsername = [:]
         beforeCursorByChannel = [:]
         afterCursorByChannel = [:]
         sessions = []
@@ -234,6 +237,9 @@ public final class ChatStore {
             currentUser = me.user
             currentSession = me.session
             currentUser?.status = try await api.getStatus(baseURL: baseURL, token: token)
+            if let user = currentUser {
+                profilesByUsername[user.username.lowercased()] = user
+            }
 
             if lastSeq == 0 {
                 let versionInfo = try await api.getVersion(baseURL: baseURL)
@@ -397,16 +403,36 @@ public final class ChatStore {
                 unreadNewCountByChannel[message.channelId, default: 0] += 1
             }
         case .user(let user):
-            applyStatus(user.status, of: user.id)
-            applyPhoto(user.photo, of: user.id)
+            applyUser(user)
         case .unknown:
             break
         }
     }
 
-    /// Puts a user's new status on the current user and on every loaded message they wrote.
+    /// Updates the cached profile, current user, and loaded message authors from a user change or profile fetch.
+    private func applyUser(_ user: User) {
+        profilesByUsername[user.username.lowercased()] = user
+        if currentUser?.id == user.id { currentUser = user }
+        for (channelId, list) in messagesByChannel {
+            messagesByChannel[channelId] = list.map { m in
+                var m = m
+                if m.author.id == user.id {
+                    m.author.displayName = user.displayName
+                    m.author.photo = user.photo
+                    m.author.status = user.status
+                }
+                return m
+            }
+        }
+    }
+
+    /// Puts a user's new status on the current user, cached profile, and on every loaded message they wrote.
     private func applyStatus(_ status: Status?, of userId: String) {
         if currentUser?.id == userId { currentUser?.status = status }
+        for (key, var profile) in profilesByUsername where profile.id == userId {
+            profile.status = status
+            profilesByUsername[key] = profile
+        }
         for (channelId, list) in messagesByChannel where list.contains(where: { $0.author.id == userId }) {
             messagesByChannel[channelId] = list.map { m in
                 var m = m
@@ -416,9 +442,13 @@ public final class ChatStore {
         }
     }
 
-    /// Puts a user's new profile photo on the current user and on every loaded message they wrote.
+    /// Puts a user's new profile photo on the current user, cached profile, and on every loaded message they wrote.
     private func applyPhoto(_ photo: String?, of userId: String) {
         if currentUser?.id == userId { currentUser?.photo = photo }
+        for (key, var profile) in profilesByUsername where profile.id == userId {
+            profile.photo = photo
+            profilesByUsername[key] = profile
+        }
         for (channelId, list) in messagesByChannel where list.contains(where: { $0.author.id == userId }) {
             messagesByChannel[channelId] = list.map { m in
                 var m = m
@@ -426,6 +456,32 @@ public final class ChatStore {
                 return m
             }
         }
+    }
+
+    // MARK: - Profiles
+
+    public func loadProfile(username: String) async throws -> User {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let user = try await api.getUser(baseURL: baseURL, token: token, username: username)
+        applyUser(user)
+        return user
+    }
+
+    public func updateProfile(
+        displayName: String,
+        title: String,
+        timezone: String,
+        fields: [ProfileField]
+    ) async throws -> User {
+        guard let baseURL, let token else { throw APIError.network("Not signed in.") }
+        let user = try await api.updateProfile(
+            baseURL: baseURL,
+            token: token,
+            request: UpdateProfileRequest(displayName: displayName, title: title, timezone: timezone, fields: fields)
+        )
+        applyUser(user)
+        persistCache()
+        return user
     }
 
     // MARK: - Profile photo

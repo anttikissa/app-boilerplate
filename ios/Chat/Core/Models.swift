@@ -2,23 +2,48 @@
 
 import Foundation
 
+public struct ProfileField: Codable, Equatable, Hashable, Sendable {
+    public var label: String
+    public var value: String
+
+    public init(label: String, value: String) {
+        self.label = label
+        self.value = value
+    }
+}
+
 public struct User: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let username: String
-    public let displayName: String?
+    public var displayName: String?
     public var status: Status?
     /// The profile photo's file name, served at /files/<photo>.
     public var photo: String?
+    public var title: String?
+    public var timezone: String?
+    public var fields: [ProfileField]?
 
     /// The name shown for a user: the display name, else the username.
     public var name: String { displayName ?? username }
 
-    public init(id: String, username: String, displayName: String? = nil, status: Status? = nil, photo: String? = nil) {
+    public init(
+        id: String,
+        username: String,
+        displayName: String? = nil,
+        status: Status? = nil,
+        photo: String? = nil,
+        title: String? = nil,
+        timezone: String? = nil,
+        fields: [ProfileField]? = nil
+    ) {
         self.id = id
         self.username = username
         self.displayName = displayName
         self.status = status
         self.photo = photo
+        self.title = title
+        self.timezone = timezone
+        self.fields = fields
     }
 }
 
@@ -398,6 +423,20 @@ public struct UserResponse: Codable, Equatable, Sendable {
 
 public struct SetPhotoRequest: Codable, Sendable {
     public let file: String
+}
+
+public struct UpdateProfileRequest: Codable, Sendable {
+    public let displayName: String
+    public let title: String
+    public let timezone: String
+    public let fields: [ProfileField]
+
+    public init(displayName: String, title: String, timezone: String, fields: [ProfileField]) {
+        self.displayName = displayName
+        self.title = title
+        self.timezone = timezone
+        self.fields = fields
+    }
 }
 
 public struct StatusResponse: Codable, Equatable, Sendable {

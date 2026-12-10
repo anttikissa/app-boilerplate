@@ -66,6 +66,19 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
         User(id: me.user.id, username: me.user.username, photo: file)
     }
     func removePhoto(baseURL: URL, token: String) async throws {}
+    func getUser(baseURL: URL, token: String, username: String) async throws -> User {
+        User(id: me.user.id, username: username, displayName: "Bob Builder", title: "Engineer", timezone: "Europe/Helsinki", fields: [ProfileField(label: "Location", value: "Helsinki")])
+    }
+    func updateProfile(baseURL: URL, token: String, request: UpdateProfileRequest) async throws -> User {
+        User(
+            id: me.user.id,
+            username: me.user.username,
+            displayName: request.displayName.isEmpty ? nil : request.displayName,
+            title: request.title.isEmpty ? nil : request.title,
+            timezone: request.timezone.isEmpty ? nil : request.timezone,
+            fields: request.fields
+        )
+    }
     func getChannels(baseURL: URL, token: String, query: String?) async throws -> [Channel] { channels }
     func createChannel(baseURL: URL, token: String, name: String, isPrivate: Bool) async throws -> Channel {
         Channel(id: "c_new", name: name, createdAt: "2026-12-07T12:10:00Z", memberCount: 1, joined: true, isPrivate: isPrivate)

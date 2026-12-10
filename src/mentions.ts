@@ -3,16 +3,19 @@
 import { mentionPattern, nameOf, type User } from '../shared/chat'
 import { api } from './api'
 import { h } from './dom'
+import { bindProfileTrigger } from './profile'
 
-// Message text as nodes, with each mentioned @username wrapped; the viewer's own mention stands out.
+// Message text as nodes, with each mentioned @username wrapped as an interactive profile trigger; the viewer's own mention stands out.
 export function mentionNodes(text: string, mentions: { id: string; username: string }[], me: string | undefined) {
-	const ids = new Map(mentions.map((u) => [u.username.toLowerCase(), u.id]))
+	const byLower = new Map(mentions.map((u) => [u.username.toLowerCase(), u]))
 	const out: (Node | string)[] = []
 	let at = 0
 	for (const m of text.matchAll(mentionPattern)) {
-		const id = ids.get(m[1].toLowerCase())
-		if (!id) continue
-		out.push(text.slice(at, m.index), h('span', { class: id === me ? 'mention me' : 'mention' }, m[0]))
+		const target = byLower.get(m[1].toLowerCase())
+		if (!target) continue
+		const btn = h('button', { type: 'button', class: target.id === me ? 'mention me' : 'mention' }, m[0])
+		bindProfileTrigger(btn, () => ({ username: target.username }))
+		out.push(text.slice(at, m.index), btn)
 		at = m.index + m[0].length
 	}
 	out.push(text.slice(at))
