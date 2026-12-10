@@ -659,13 +659,6 @@ button.quiet.new-channel-btn {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.channel-count {
-	margin-left: auto;
-	font-size: 0.75rem;
-	color: var(--muted);
-	font-variant-numeric: tabular-nums;
-	flex-shrink: 0;
-}
 .channel-list a.has-unread {
 	color: var(--fg);
 	font-weight: var(--fw-semibold);
@@ -737,8 +730,7 @@ button.quiet.new-channel-btn {
 .settings-link[aria-current]:hover {
 	background-color: var(--accent-tint-hover);
 }
-.channel-list a[aria-current] .ch-prefix,
-.channel-list a[aria-current] .channel-count {
+.channel-list a[aria-current] .ch-prefix {
 	color: var(--accent);
 	opacity: 0.85;
 }

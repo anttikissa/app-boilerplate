@@ -225,7 +225,7 @@ export function appView() {
 	newChannel.addEventListener('click', () =>
 		guest ? openAuthModal(true, copy.guestNewChannelReason) : openNewChannel(),
 	)
-	const channelLink = (id: string, showCount: boolean) => {
+	const channelLink = (id: string) => {
 		const a = h('a', { href: `/c/${id}` })
 		bind(
 			() => {
@@ -233,18 +233,15 @@ export function appView() {
 				return [
 					ch?.name ?? '',
 					!!ch?.private,
-					showCount ? (ch?.memberCount ?? 0) : null,
-					!showCount && ch?.joined ? ch.unreadCount : 0,
-					!showCount && ch?.joined ? ch.threadUnreadCount : 0,
+					ch?.joined ? ch.unreadCount : 0,
+					ch?.joined ? ch.threadUnreadCount : 0,
 					channelId() === id,
 				] as const
 			},
-			([name, isPrivate, count, unread, threadUnread, current]) => {
+			([name, isPrivate, unread, threadUnread, current]) => {
 				const prefix = h('span', { class: 'ch-prefix' }, isPrivate ? lockIcon() : '#')
 				const parts: Node[] = [prefix, h('span', { class: 'ch-name' }, name)]
-				if (count !== null) {
-					parts.push(h('span', { class: 'channel-count' }, String(count)))
-				} else if (unread > 0) {
+				if (unread > 0) {
 					parts.push(h('span', { class: 'unread-badge', title: copy.unreadMessages(unread) }, String(unread)))
 				} else if (threadUnread > 0) {
 					parts.push(
@@ -279,7 +276,7 @@ export function appView() {
 				Object.values(state.channels)
 					.sort((a, b) => a.name.localeCompare(b.name))
 					.map((c) => c.id),
-			(id) => channelLink(id, true),
+			channelLink,
 		)
 		const blurb = h(
 			'div',
@@ -327,7 +324,7 @@ export function appView() {
 					.filter((c) => c.joined)
 					.sort((a, b) => a.name.localeCompare(b.name))
 					.map((c) => c.id),
-			(id) => channelLink(id, false),
+			channelLink,
 		)
 		const browse = h('ul', { class: 'channel-list other' })
 		list(
@@ -337,7 +334,7 @@ export function appView() {
 					.filter((c) => !c.joined)
 					.sort((a, b) => a.name.localeCompare(b.name))
 					.map((c) => c.id),
-			(id) => channelLink(id, true),
+			channelLink,
 		)
 		const otherSection = h('div', { class: 'sidebar-section' }, h('h2', {}, copy.otherChannels), browse)
 		bind(

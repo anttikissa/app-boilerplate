@@ -83,6 +83,10 @@ placeholder and tell the user.
   Keep a solid `background-color` at rest, keep any subtle top sheen as
   a constant translucent `background-image`, and transition only
   `background-color`.
+- One meaning per spot: a place in a row (such as the number at a
+  sidebar row's right edge) shows one kind of value on every row and
+  every client. A new value gets its own labeled place or replaces the
+  old one; it never shares a spot with a different kind of value.
 - One highlight: a list or menu fills one item at a time (pointer
   first, else keyboard). Fills that must touch merge into one shape,
   never two rounded boxes side by side.

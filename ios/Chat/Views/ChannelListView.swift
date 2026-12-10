@@ -176,14 +176,9 @@ public struct ChannelListView: View {
                 ForEach(store.discoverableChannels) { channel in
                     HStack {
                         NavigationLink(value: channel.id) {
-                            HStack(spacing: 6) {
-                                Text("#\(channel.name)")
-                                    .font(.body)
-                                    .foregroundStyle(Theme.primaryText)
-                                Text("\(channel.memberCount)")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.secondaryText)
-                            }
+                            Text("#\(channel.name)")
+                                .font(.body)
+                                .foregroundStyle(Theme.primaryText)
                         }
                         .accessibilityIdentifier("channel.row.\(channel.name)")
 
@@ -231,10 +226,6 @@ public struct ChannelListView: View {
                     .background(Theme.accent.opacity(0.14))
                     .clipShape(Capsule())
                     .accessibilityLabel("\(threadUnread) unread thread \(threadUnread == 1 ? "reply" : "replies")")
-            } else {
-                Text("\(channel.memberCount)")
-                    .font(.caption)
-                    .foregroundStyle(Theme.secondaryText)
             }
         }
     }
