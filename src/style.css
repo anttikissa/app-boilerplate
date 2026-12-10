@@ -630,6 +630,14 @@ button.quiet.new-channel-btn {
 		background-color 100ms ease,
 		color 100ms ease;
 }
+@media (pointer: fine) {
+	.channel-list {
+		gap: 1px;
+	}
+	.channel-list a {
+		padding-block: 4px;
+	}
+}
 .ch-prefix {
 	width: 14px;
 	flex-shrink: 0;
@@ -2447,35 +2455,25 @@ dialog.dialog-pins[open] {
 	}
 }
 
-/* Search: the sidebar field, the results page, and the way back to the newest messages after a jump. */
-.sidebar-search {
-	padding: 10px 10px 4px;
-	flex-shrink: 0;
+.search-button svg {
+	width: 17px;
+	height: 17px;
 }
-.sidebar-search-box {
-	position: relative;
+.sidebar-head .search-button {
+	margin-left: auto;
+}
+.header-actions .search-button {
+	display: none;
+}
+.search-view input {
+	width: min(100%, 28rem);
+	min-width: 0;
+}
+.search-summary {
 	display: flex;
-	align-items: center;
-}
-.sidebar-search-box .search-icon {
-	position: absolute;
-	left: 10px;
-	width: 14px;
-	height: 14px;
-	color: var(--muted);
-	pointer-events: none;
-}
-.sidebar-search-box input.search-field {
-	width: 100%;
-	min-height: 34px;
-	padding: 5px 10px 5px 31px;
-	border-color: var(--divider);
-	background-color: var(--bg);
-	font-size: 0.875rem;
-	box-shadow: none;
-}
-.sidebar-search-box input.search-field:hover:not(:focus) {
-	border-color: var(--line);
+	align-items: baseline;
+	gap: var(--space-3);
+	padding-inline: var(--space-5);
 }
 .search-view {
 	display: flex;
@@ -2492,8 +2490,7 @@ dialog.dialog-pins[open] {
 	padding: env(safe-area-inset-top) var(--space-5) 0;
 	border-bottom: 1px solid var(--divider);
 	flex-shrink: 0;
-	align-content: center;
-	flex-wrap: wrap;
+	align-items: center;
 }
 .search-view h1 {
 	font-size: 1rem;
@@ -2581,22 +2578,8 @@ dialog.dialog-pins[open] {
 	display: none;
 }
 @media (max-width: 40em) {
-	.app:has(.content > .search-view) {
-		grid-template-rows: auto 1fr;
-	}
-	.app:has(.content > .search-view) .sidebar {
-		display: flex;
-	}
-	.app:has(.content > .search-view) .sidebar :is(.sidebar-body, .sidebar-foot) {
-		display: none;
-	}
-	.app:has(.content > .search-view) .sidebar-search {
-		padding-bottom: var(--space-3);
-	}
-	.search-view > header {
-		height: var(--pane-head);
-		min-height: var(--pane-head);
-		padding: 0 var(--space-4);
+	.header-actions .search-button {
+		display: inline-flex;
 	}
 	.search-scroll {
 		padding-inline: var(--space-4);
