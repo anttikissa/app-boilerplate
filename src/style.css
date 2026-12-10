@@ -1029,11 +1029,15 @@ button.nick:disabled {
 	flex-basis: auto;
 	order: 1;
 }
+.message.continued .message-row {
+	align-items: baseline;
+}
+.message.continued .gutter {
+	justify-content: flex-end;
+}
 .message.continued .gutter-time {
 	display: block;
 	visibility: hidden;
-	font-size: 0.6875rem;
-	line-height: 1.45rem;
 	white-space: nowrap;
 }
 .message.continued:hover .gutter-time,
