@@ -119,6 +119,13 @@ fix is not straightforward. Then add a rule to this file (or the spec)
 that prevents the whole class of bugs. State to the user which rule
 you added. If no rule can prevent it, say why.
 
+Existing code is not an approved design. Agents built most of this
+code without asking the user, so only choices the user made (in
+`DECISIONS.md`, in specs the user approved, or in chat) count as
+decisions. Never excuse a bug or bad design with its history ("it was
+already there", "it came first", "another change added it"): own the
+flaw, question the design, and propose a fix.
+
 Start each source file with a comment that says why the module exists.
 
 Ids come from `tid()`, secrets (sessions, tokens) from `secretId()`.
