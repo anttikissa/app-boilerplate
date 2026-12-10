@@ -1,5 +1,4 @@
-// Hello's message search: the field at the top of the sidebar and the results page that replaces the channel
-// view while it has text. Selecting a result opens its message in the channel, however far back it is.
+// Hello's message search: the top-bar control and the results page. Selecting a result opens its message in the channel, however far back it is.
 import { nameOf, type SearchResult } from '../shared/chat'
 import { api } from './api'
 import { avatar, paintAvatar } from './avatar'
@@ -7,7 +6,7 @@ import { copy } from './copy'
 import { bind, h } from './dom'
 import { navigate, setState, showMessage, state } from './state'
 
-export const searching = () => !!state.search.trim()
+export const searching = () => state.path === '/search'
 
 export const searchInput = h('input', {
 	type: 'search',
@@ -21,9 +20,7 @@ searchInput.addEventListener('input', () => {
 	const q = searchInput.value
 	if (!q.trim()) return leave()
 	const url = `/search?q=${encodeURIComponent(q)}`
-	// The first word adds one Back step; later keystrokes only update it.
-	if (state.path === '/search') history.replaceState(history.state, '', url)
-	else history.pushState({ search: true }, '', url)
+	history.replaceState(history.state, '', url)
 	setState((s) => {
 		s.path = '/search'
 		s.search = q
@@ -31,7 +28,7 @@ searchInput.addEventListener('input', () => {
 	})
 })
 searchInput.addEventListener('keydown', (e) => {
-	if (e.key !== 'Escape' || !searchInput.value) return
+	if (e.key !== 'Escape') return
 	e.preventDefault()
 	leave()
 })
@@ -47,7 +44,7 @@ function leave() {
 	else navigate('/', true)
 }
 
-// Cmd+F on macOS and Ctrl+F elsewhere finds in messages instead of the page, while the field is on screen.
+// Cmd+F on macOS and Ctrl+F elsewhere finds in messages instead of the page, when no dialog is open.
 const mac = /Mac OS X|iPhone|iPad/.test(navigator.userAgent)
 document.addEventListener('keydown', (e) => {
 	if (
@@ -57,11 +54,28 @@ document.addEventListener('keydown', (e) => {
 		(mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey)
 	)
 		return
-	if (!searchInput.checkVisibility() || document.querySelector('dialog[open]')) return
+	if (!document.querySelector('.app') || document.querySelector('dialog[open]')) return
 	e.preventDefault()
-	searchInput.focus()
-	searchInput.select()
+	openSearch()
 })
+
+let focusOnOpen = false
+function openSearch() {
+	if (searching()) {
+		searchInput.focus()
+		searchInput.select()
+	} else {
+		focusOnOpen = true
+		navigate('/search')
+		history.replaceState({ search: true }, '', '/search')
+	}
+}
+
+export function mountSearch(content: HTMLElement, results: HTMLElement) {
+	content.append(results)
+	if (focusOnOpen) searchInput.focus()
+	focusOnOpen = false
+}
 
 function searchIcon() {
 	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -85,8 +99,18 @@ function searchIcon() {
 	return svg
 }
 
-export const searchField = () =>
-	h('div', { class: 'sidebar-search' }, h('div', { class: 'sidebar-search-box' }, searchIcon(), searchInput))
+export const searchButton = () =>
+	h(
+		'button',
+		{
+			type: 'button',
+			class: 'quiet search-button',
+			'aria-label': copy.searchPlaceholder,
+			title: copy.searchPlaceholder,
+			onclick: openSearch,
+		},
+		searchIcon(),
+	)
 
 const when = (iso: string) => {
 	const d = new Date(iso)
@@ -172,8 +196,15 @@ export function searchView() {
 		() => state.search.trim(),
 		(q) => {
 			title.replaceChildren(copy.resultsFor, h('b', {}, q))
+			title.hidden = !q
 			clearTimeout(timer)
-			if (!q) return
+			if (!q) {
+				asked = ''
+				next = null
+				results.replaceChildren()
+				count.textContent = status.textContent = ''
+				return
+			}
 			timer = setTimeout(() => {
 				asked = q
 				next = null
@@ -185,5 +216,11 @@ export function searchView() {
 		if (next !== null && !loading && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 400)
 			load(asked, next)
 	})
-	return h('section', { class: 'search-view' }, h('header', {}, title, count), scroller)
+	return h(
+		'section',
+		{ class: 'search-view' },
+		h('header', {}, h('button', { type: 'button', class: 'quiet', onclick: leave }, copy.back), searchInput),
+		h('div', { class: 'search-summary' }, title, count),
+		scroller,
+	)
 }

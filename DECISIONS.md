@@ -146,8 +146,8 @@ obvious.
   `/search?q=<text>` (the server serves the app shell at `/search` with
   `noindex`, pushing one history entry on entering search and replacing
   it on later keystrokes so Back and reload work), and `Cmd+F` on macOS
-  (`Ctrl+F` elsewhere) focuses and selects the search field while it is
-  visible and no dialog is open.
+  (`Ctrl+F` elsewhere) opens search and selects the query when no dialog is open.
+  Guests and members can also open search from the top-bar magnifying glass.
 - Private channels (`db/migrations/0007_private.sql`): a channel is
   private only from its creation (`POST /api/channels` with `private:
   true`), with no conversion between open and private afterward. Making

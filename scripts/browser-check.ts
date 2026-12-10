@@ -91,6 +91,7 @@ async function page(name: string) {
 	}
 	return {
 		evaluate,
+		command: (method: string, params: object) => cdp(method, params, sessionId),
 		// Waits until the expression is truthy and returns its value.
 		async until(expression: string, what: string, ms = 5000) {
 			for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) {
@@ -247,6 +248,31 @@ try {
 	const guest = await page('guest')
 	await guest.go(`/c/${channel}`)
 	await shows(guest, ['alice: Live', 'alice: Missed [👍 1]'], 'guest reading public channel')
+	await guest.command('Emulation.setDeviceMetricsOverride', {
+		width: 390,
+		height: 844,
+		mobile: true,
+		deviceScaleFactor: 1,
+	})
+	await guest.command('Emulation.setTouchEmulationEnabled', { enabled: true })
+	const point = await guest.evaluate(
+		"(() => { const r = document.querySelector('.header-actions .search-button').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()",
+	)
+	await guest.command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+	await guest.command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+	await guest.until("document.activeElement?.type === 'search'", 'guest search focus')
+	await guest.press('m', 'm')
+	await guest.until(
+		"location.search === '?q=m' && document.querySelector('.search-results')?.textContent.includes('Missed')",
+		'shareable guest search results',
+	)
+	await guest.press('Escape')
+	await shows(guest, ['alice: Live', 'alice: Missed [👍 1]'], 'return from search')
+	const modifiers = await alice.evaluate('/Mac OS X|iPhone|iPad/.test(navigator.userAgent) ? 4 : 2')
+	await alice.command('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'f', code: 'KeyF', modifiers })
+	await alice.until("document.activeElement?.type === 'search'", 'member search shortcut')
+	await alice.press('Escape')
+	await shows(alice, ['alice: Live', 'alice: Missed [👍 1]'], 'member returns from search')
 	await clickReaction(guest, 'Missed')
 	await guest.until(
 		`document.querySelector('dialog.auth-dialog[open] h2')?.textContent === 'Create account'`,

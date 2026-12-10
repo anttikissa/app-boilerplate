@@ -56,7 +56,7 @@ import { settingsView } from './settings'
 import { bindProfileTrigger, profilePane } from './profile'
 import { broadcastBannerView, hoverBarView, threadPaneView, threadStripView } from './threads'
 import { openViewer } from './viewer'
-import { searchField, searching, searchInput, searchView } from './search'
+import { mountSearch, searchButton, searching, searchInput, searchView } from './search'
 
 declare const BUILD_DEV: boolean
 
@@ -269,6 +269,7 @@ export function appView() {
 		brandMark(),
 		h('span', { class: 'brand' }, copy.appName),
 		BUILD_DEV && h('span', { class: 'dev-pill' }, copy.dev),
+		searchButton(),
 	)
 	if (guest) {
 		const pubList = h('ul', { class: 'channel-list' })
@@ -304,7 +305,6 @@ export function appView() {
 		)
 		sidebar.append(
 			sidebarHead,
-			searchField(),
 			h(
 				'div',
 				{ class: 'sidebar-body' },
@@ -371,7 +371,6 @@ export function appView() {
 		)
 		sidebar.append(
 			sidebarHead,
-			searchField(),
 			h(
 				'div',
 				{ class: 'sidebar-body' },
@@ -404,7 +403,7 @@ export function appView() {
 		() => (searching() ? 'search' : state.path === '/settings' ? 'settings' : (channelId() ?? 'empty')),
 		(mode) => {
 			content.replaceChildren()
-			if (mode === 'search') return content.append(results)
+			if (mode === 'search') return mountSearch(content, results)
 			if (mode === 'settings') {
 				if (settings) return content.append(settings)
 				queueMicrotask(() => openAuthModal(false, copy.guestSettingsReason))
@@ -810,7 +809,7 @@ function channelView(id: string) {
 	const leaveButton = h('button', { type: 'button', class: 'quiet' }, copy.leave)
 	leaveButton.addEventListener('click', () => leave(id).catch((e) => toast(e.message)))
 	const addButton = h('button', { type: 'button', class: 'quiet', onclick: () => openAddMember(id) }, copy.addPeople)
-	const headerActions = h('div', { class: 'header-actions' }, renameButton, addButton, leaveButton)
+	const headerActions = h('div', { class: 'header-actions' }, renameButton, addButton, leaveButton, searchButton())
 	bind(
 		() => [state.channels[id]?.name ?? '', !!state.channels[id]?.private] as const,
 		([name, isPrivate]) => {
@@ -987,7 +986,7 @@ function channelView(id: string) {
 					title,
 					pinsButton,
 					members,
-					h('div', { class: 'header-actions' }, h('span', { class: 'meta guest-tag' }, copy.readingAsGuest)),
+					h('div', { class: 'header-actions' }, h('span', { class: 'meta guest-tag' }, copy.readingAsGuest), searchButton()),
 				),
 				scroller,
 				guestBar,
