@@ -5,6 +5,7 @@ const tip = h('div', { class: 'tooltip', role: 'tooltip', popover: 'manual' })
 let owner: HTMLElement | null = null
 
 function show(anchor: HTMLElement, text: string) {
+	if (!text.trim()) return hide()
 	owner = anchor
 	tip.textContent = text
 	if (!tip.isConnected) document.body.append(tip)

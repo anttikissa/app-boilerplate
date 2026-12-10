@@ -285,10 +285,16 @@ leaves terminal echo disabled on interrupt.
 
 In web UI hover popovers (cards, tooltips), never suppress a hover
 trigger just because a side panel already displays the same item (the
-control looks broken when hovered), and anchor message-scoped hover
-popovers clear of the hovered message's text (above the message, below
-the message, or beside it) rather than below the header over the message
+control looks broken when hovered), never open a tooltip when its text
+is empty or whitespace-only, and anchor message-scoped hover popovers
+clear of the hovered message's text (above the message, below the
+message, or beside it) rather than below the header over the message
 body.
+
+In web CSS where the base `button` rule sets `justify-content: center`,
+any left-aligned flex `<button>` must explicitly set
+`justify-content: flex-start` (and `align-self: flex-start` inside a
+flex column when it should not stretch full-width).
 
 ## Tests
 
