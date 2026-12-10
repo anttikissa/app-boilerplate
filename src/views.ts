@@ -1598,8 +1598,12 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 			if (m.deletedAt) return copy.messageDeleted
 			return m.mentions.length ? ([m.text, snapshot(deep(m.mentions)), state.me?.id] as const) : m.text
 		},
-		(v) =>
-			typeof v === 'string' ? (bodyEl.textContent = v) : bodyEl.replaceChildren(...mentionNodes(v[0], v[1], v[2])),
+		(v) => {
+			const [text, mentions, me] = typeof v === 'string' ? [v, [], undefined] : v
+			bodyEl.replaceChildren(
+				...text.split(/\n\s*\n/).map((p) => h('span', { class: 'para' }, ...mentionNodes(p, mentions, me))),
+			)
+		},
 	)
 	let disposeEdit: (() => void) | null = null
 	onCleanup(() => disposeEdit?.())

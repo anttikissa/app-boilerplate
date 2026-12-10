@@ -1207,6 +1207,12 @@ dialog.crop input[type='range'] {
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
+.text .para {
+	display: block;
+}
+.text .para + .para {
+	margin-top: 0.5em;
+}
 .reply-to {
 	display: block;
 	align-self: flex-start;
