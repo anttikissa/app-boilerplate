@@ -526,9 +526,13 @@ component; later uses reuse it.
   memberships, and messages with their original times. Writes are
   idempotent by outside id, so a plugin can sync the same history again
   after a reconnect.
-- Mirrored channels are read-only for people: only the plugin changes
-  them, so they stay as the outside service has them. Members still
-  move their read positions.
+- Only the plugin changes mirrored channels, so they stay as the outside
+  service has them. A plugin may register a relay for the person whose
+  outside account it uses (`mirror.relay`); for that person, posts,
+  thread replies, edits, deletes, and reactions go to the outside
+  service first, and KK shows them once the mirror has the result.
+  Rename, leave, add member, and pin stay outside. Everyone else reads
+  only. Members still move their read positions.
 - A plugin reads its secrets from the env file as `<NAME>_<KEY>`.
 - `--private` closes an instance: no guests, crawlers, or sign-up.
 - The Slack plugin signs in with a person's web session (an xoxc-
@@ -567,7 +571,8 @@ component; later uses reuse it.
   yet.
 - Never call a mirror "at parity" without listing the outside features
   it does not mirror yet (now: thread read sync, outbound custom emoji,
-  and link preview cards on iOS).
+  files sent from KK, outbound @mentions, and on iOS link preview cards
+  and hiding rename and leave on mirrors).
 - Restore confirmed memberships in known channels and apply live join
   events before fetching message history. A history failure must not
   leave the membership stale. On initial import, add membership after
