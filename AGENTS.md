@@ -317,7 +317,10 @@ as reading everything, never rely only on per-message visibility
 (fractional pixels can leave the last message "unseen" forever). A
 cached timeline view must decide its scroll position each time it is
 shown again (restored place, unread line, or bottom), because
-reattaching a DOM node resets its scroll.
+reattaching a DOM node resets its scroll. A scroller that holds a
+reading position (bottom or anchor) re-applies it whenever its content
+or the scroller itself changes size, because mobile browser toolbars,
+the composer and the keyboard resize it without any DOM change.
 
 In web and iOS client actions that update derived counts after an HTTP
 write, never compute a delta (`++`/`--`) from state captured before

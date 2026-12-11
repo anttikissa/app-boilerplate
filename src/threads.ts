@@ -535,8 +535,11 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 		updateJumpButton()
 		scheduleAutoRead()
 	}
-	// Images, link cards and videos change height when they load, without any DOM mutation.
-	new ResizeObserver(keepPlace).observe(repliesEl)
+	// Images, link cards and videos change height when they load, without any DOM mutation; the scroller itself
+	// resizes when the browser's toolbars, the composer or the keyboard change the space around it.
+	const resized = new ResizeObserver(keepPlace)
+	resized.observe(repliesEl)
+	resized.observe(scroller)
 	new MutationObserver(keepPlace).observe(repliesEl, {
 		childList: true,
 		subtree: true,
