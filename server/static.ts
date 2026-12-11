@@ -107,7 +107,7 @@ function viewerOf(req: Request) {
 }
 
 export async function serveStatic(req: Request, path: string) {
-	if (path.startsWith('/files/')) return serveFile(path, (name) => mayOpen(name, viewerOf(req)))
+	if (path.startsWith('/files/')) return serveFile(req, path, (name) => mayOpen(name, viewerOf(req)))
 	if (path === '/robots.txt') return robotsTxt()
 	if (path === '/sitemap.xml') return config.crawlable ? sitemapXml() : notFound(req, path)
 	if (path === '/') {

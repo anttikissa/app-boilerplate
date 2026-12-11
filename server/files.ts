@@ -7,7 +7,7 @@ import { config } from './config'
 import { db } from './db'
 import { fail } from './http'
 
-export const maxFileBytes = 10_000_000
+export const maxFileBytes = 100_000_000
 export const maxEmojiBytes = 2_000_000
 export const maxEmojiDim = 2048
 const fileName = /^[0-9a-z]{16}\.[0-9a-z]{1,8}$/
@@ -50,7 +50,7 @@ function describe(file: string, name: string, data: Uint8Array): Attachment {
 // channelId is set for a file sent at once, as the importer does; else the first message that sends it sets it.
 export function saveFile(data: Uint8Array, name: string, userId: string, channelId: string | null = null): Attachment {
 	if (!data.length) fail(422, 'invalid', 'The file is empty.')
-	if (data.length > maxFileBytes) fail(413, 'too_large', 'Files are at most 10 MB.')
+	if (data.length > maxFileBytes) fail(413, 'too_large', 'Files are at most 100 MB.')
 	const ext = imageInfo(data)?.ext ?? /\.([0-9a-z]{1,8})$/i.exec(name)?.[1]!.toLowerCase() ?? 'bin'
 	const file = `${secretId(16)}.${ext}`
 	mkdirSync(config.files, { recursive: true })
@@ -94,10 +94,15 @@ const inline: Record<string, string> = {
 	jpg: 'image/jpeg',
 	webp: 'image/webp',
 	pdf: 'application/pdf',
+	mp4: 'video/mp4',
+	m4v: 'video/mp4',
+	mov: 'video/quicktime',
+	webm: 'video/webm',
 }
 
-// A file the viewer may open; any other answers 404, so nobody learns that it exists.
-export async function serveFile(path: string, mayOpen: (name: string) => boolean) {
+// A file the viewer may open; any other answers 404, so nobody learns that it exists. Byte ranges let
+// videos seek (Safari plays no video without them).
+export async function serveFile(req: Request, path: string, mayOpen: (name: string) => boolean) {
 	const name = path.slice('/files/'.length)
 	const file = Bun.file(`${config.files}/${name}`)
 	if (!fileName.test(name) || !(await file.exists()) || !mayOpen(name))
@@ -106,8 +111,18 @@ export async function serveFile(path: string, mayOpen: (name: string) => boolean
 	const headers: Record<string, string> = {
 		'content-type': type ?? 'application/octet-stream',
 		'cache-control': 'private, max-age=31536000, immutable',
+		'accept-ranges': 'bytes',
 		'x-content-type-options': 'nosniff',
 	}
 	if (!type) Object.assign(headers, { 'content-disposition': 'attachment', 'content-security-policy': 'sandbox' })
-	return new Response(file, { headers })
+	const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') ?? '')
+	if (!range || (!range[1] && !range[2])) return new Response(file, { headers })
+	const size = file.size
+	const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
+	const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+	if (start > end) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } })
+	return new Response(file.slice(start, end + 1), {
+		status: 206,
+		headers: { ...headers, 'content-range': `bytes ${start}-${end}/${size}` },
+	})
 }

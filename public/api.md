@@ -50,7 +50,7 @@ Common status codes:
 - `409 taken` — username or channel name is already in use.
 - `409 deleted` — message was deleted and cannot be edited, replied to, pinned, or reacted to.
 - `409 system_message` — system messages cannot be replied to, edited, deleted, or pinned.
-- `413 too_large` — uploaded file exceeds the 10 MB limit.
+- `413 too_large` — uploaded file exceeds the 100 MB limit.
 - `422 invalid` — field validation failed (includes `field`).
 - `429 rate_limited` — rate limit exceeded; includes `Retry-After` header (seconds).
 - `503` — server is restarting during a deploy; includes `Retry-After` header (seconds).
@@ -70,7 +70,7 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 - `password`: 8 to 200 characters.
 - `name` (channel): 1 to 40 characters matching `^[a-zA-Z0-9_-]{1,40}$`.
 - `text` (message): at most 4000 characters; must be non-empty after trimming unless `files` is non-empty.
-- `files` (message): array of at most 10 uploaded `{ file, name }` entries (each file at most 10 MB).
+- `files` (message): array of at most 10 uploaded `{ file, name }` entries (each file at most 100 MB).
 - `text` (status): 1 to 100 characters after trimming.
 - `expiresAt` (status): optional ISO 8601 timestamp strictly in the future.
 - `displayName` (profile): optional string up to 80 characters after trimming (empty string clears it).
@@ -1252,7 +1252,7 @@ Errors: `401 unauthenticated`, `422 invalid`.
 
 ### `POST /api/files`
 
-Upload one file as the raw request body (any `Content-Type`, max 10 MB) before attaching it to a message.
+Upload one file as the raw request body (any `Content-Type`, max 100 MB) before attaching it to a message.
 
 - **Auth:** User.
 - **Query parameters:**
@@ -1290,7 +1290,7 @@ Errors: `401 unauthenticated`, `403 read_only`, `413 too_large`, `422 invalid` (
 Fetch an uploaded file.
 
 - **Auth:** Optional (session cookie or bearer token). Profile photos, files sent in open channels, and legacy files uploaded before upload tracking open for anyone; files sent in a private channel open only for signed-in members of that channel (others receive `404` even with the URL); unsent uploads open only for their uploader. A file belongs to the first channel it is sent in.
-- **Headers:** Served with `Cache-Control: private, max-age=31536000, immutable` and `X-Content-Type-Options: nosniff`. PNG, GIF, JPEG, WebP, and PDF render inline; every other type downloads with `Content-Disposition: attachment` and `Content-Security-Policy: sandbox` so uploaded HTML or SVG never runs on the site.
+- **Headers:** Served with `Cache-Control: private, max-age=31536000, immutable` and `X-Content-Type-Options: nosniff`. PNG, GIF, JPEG, WebP, PDF, MP4, MOV, and WebM render inline, and `Range` requests answer `206` so videos can seek; every other type downloads with `Content-Disposition: attachment` and `Content-Security-Policy: sandbox` so uploaded HTML or SVG never runs on the site.
 
 Errors: `404`.
 

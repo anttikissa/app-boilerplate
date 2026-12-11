@@ -2,6 +2,7 @@
 // lets open ones finish and exits.
 import { counts, fetch } from './app'
 import { config } from './config'
+import { maxFileBytes } from './files'
 import { log, watchStalls } from './log'
 import { startPlugins } from './plugins'
 import { requireBuild } from './static'
@@ -10,7 +11,8 @@ import { version } from './version'
 
 await requireBuild()
 
-const server = Bun.serve({ port: config.port, hostname: config.hostname, fetch, maxRequestBodySize: 64 * 1024 })
+// The largest body is one uploaded file.
+const server = Bun.serve({ port: config.port, hostname: config.hostname, fetch, maxRequestBodySize: maxFileBytes })
 log(`${config.prod ? 'prod' : 'dev'} ${version} on http://${server.hostname}:${server.port}`)
 await startPlugins()
 

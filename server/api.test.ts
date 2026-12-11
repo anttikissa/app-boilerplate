@@ -686,6 +686,12 @@ describe('attachments', () => {
 		const html = await fetch(new Request(`http://localhost/files/${page.body.file}`))
 		expect(html.headers.get('content-disposition')).toBe('attachment')
 		expect(html.headers.get('content-type')).toBe('application/octet-stream')
+		const part = await fetch(
+			new Request(`http://localhost/files/${image.body.file}`, { headers: { range: 'bytes=1-3' } }),
+		)
+		expect(part.status).toBe(206)
+		expect(part.headers.get('content-range')).toBe('bytes 1-3/40')
+		expect(await part.text()).toBe('PNG')
 
 		const deleted = await call('DELETE', `/api/messages/${sent.body.id}`, alice.token)
 		expect(deleted.body.files).toEqual([])

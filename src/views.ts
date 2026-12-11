@@ -1898,9 +1898,12 @@ function continues(id: string, listIds?: () => string[], inThread = false) {
 
 const sizeText = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} kB` : `${(n / 1e6).toFixed(1)} MB`)
 
-// An image at its own aspect ratio, so the timeline never shifts while it loads; any other file as a download link.
+// An image at its own aspect ratio, so the timeline never shifts while it loads; a video in a fixed box, for the
+// same reason; any other file as a download link.
 function fileView(id: string, f: Attachment) {
 	const href = `/files/${f.file}`
+	if (/\.(mp4|m4v|mov|webm)$/.test(f.file))
+		return h('video', { class: 'file-video', src: href, controls: true, playsInline: true, preload: 'metadata' })
 	if (f.w && f.h)
 		return h(
 			'a',

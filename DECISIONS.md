@@ -183,7 +183,7 @@ obvious.
 - The web app, native iOS app and documented API support the same
   chat actions. STYLE.md defines one distinctive look for both apps;
   use native navigation and text sizing on iOS.
-- Messages can carry up to 10 image or file attachments (at most 10 MB
+- Messages can carry up to 10 image or file attachments (at most 100 MB
   each), stored as `Message.files` (`db/migrations/0004_files.sql`),
   with no new dependency. Clients shrink photos before upload (at most
   2048 px at quality 0.85, WebP with JPEG fallback on web and JPEG on
@@ -412,7 +412,7 @@ component; later uses reuse it.
   returning `200`).
 - Reusable file uploads (`server/files.ts`, `server/api/files.ts`, the
   `uploads` table, `config.files`, `/files/`, and `src/attach.ts`)
-  accept a raw request body at `POST /api/files?name=<name>` (max 10
+  accept a raw request body at `POST /api/files?name=<name>` (max 100
   MB), save it under `<data>/files/<16-char secret id>.<ext>`, and serve
   it at `/files/<file>` through the app's access check (`mayOpen` in
   `server/chat.ts`, using the cookie or bearer token when present).
@@ -421,9 +421,10 @@ component; later uses reuse it.
   iOS `AsyncImage` work directly; files sent in a private channel open
   only for signed-in members (others get `404` even with the link);
   unsent uploads open only for their uploader. A file belongs to the
-  first channel it is sent in. PNG, GIF, JPEG, WebP, and PDF serve
-  inline; every other type downloads with `Content-Disposition:
-  attachment`, `Content-Security-Policy: sandbox`, and
+  first channel it is sent in. PNG, GIF, JPEG, WebP, PDF, MP4, MOV,
+  and WebM serve inline, with byte ranges so videos can seek; every
+  other type downloads with `Content-Disposition: attachment`,
+  `Content-Security-Policy: sandbox`, and
   `X-Content-Type-Options: nosniff` so uploaded HTML or SVG never runs
   on the site. Responses are cached with `Cache-Control: private,
   max-age=31536000, immutable`.
@@ -557,7 +558,7 @@ component; later uses reuse it.
   checking `uploads`. Outbound custom emoji uploads are not mirrored
   yet.
 - Slack files are real uploads here: each Slack file id is downloaded
-  once (only from files.slack.com, at most 10 MB) and tied to its
+  once (only from files.slack.com, at most 100 MB) and tied to its
   channel, so whoever can see the channel can open it. A file that
   cannot be saved shows as a 📎 name in the text, and each sync tries
   those messages again.
