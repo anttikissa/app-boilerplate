@@ -18,7 +18,6 @@
 	--accent-bg-active: light-dark(#063d82, #185cc4);
 	--accent-tint: light-dark(#e3efff, #1b3150);
 	--accent-tint-hover: light-dark(#cfe4ff, #233f66);
-	--focus-halo: light-dark(rgb(10 94 194 / 0.24), rgb(99 168 255 / 0.32));
 	--danger: light-dark(#b91c1c, #ff7373);
 	--unread: light-dark(#d92d4b, #ff5c7c);
 	--danger-tint: light-dark(#fde8e8, #441c1f);
@@ -111,9 +110,12 @@ p {
 :focus {
 	outline: none;
 }
-:focus-visible {
-	outline: none;
-	box-shadow: 0 0 0 3.5px var(--focus-halo);
+/* Focus is a crisp 1px accent line, never a blur. Only text fields show it on touch devices, which have no
+   keyboard focus; elsewhere it marks keyboard use on devices that can hover. */
+@media (hover: hover) {
+	:focus-visible {
+		box-shadow: 0 0 0 1px var(--accent);
+	}
 }
 @media (forced-colors: active) {
 	:focus-visible {
@@ -130,6 +132,10 @@ select,
 textarea {
 	font: inherit;
 	color: inherit;
+}
+button,
+a {
+	-webkit-tap-highlight-color: transparent;
 }
 /* Keep touch inputs at least 16px so iOS Safari never auto-zooms the page on focus. */
 @media (pointer: coarse) {
@@ -172,11 +178,15 @@ button {
 button:active:not(:disabled) {
 	background-color: var(--btn-bg-active);
 	box-shadow: none;
-	transform: translateY(0.5px);
 }
-button:focus-visible {
-	border-color: var(--accent);
-	box-shadow: 0 0 0 3.5px var(--focus-halo);
+@media (hover: hover) {
+	button:active:not(:disabled) {
+		transform: translateY(0.5px);
+	}
+	button:focus-visible {
+		border-color: var(--accent);
+		box-shadow: none;
+	}
 }
 button:disabled {
 	opacity: 0.55;
@@ -200,9 +210,11 @@ button.primary:active:not(:disabled) {
 	border-color: color-mix(in srgb, var(--accent-bg-active) 82%, black);
 	box-shadow: none;
 }
-button.primary:focus-visible {
-	border-color: color-mix(in srgb, var(--accent-bg) 82%, black);
-	box-shadow: 0 0 0 3.5px var(--focus-halo);
+@media (hover: hover) {
+	button.primary:focus-visible {
+		border-color: var(--fg);
+		box-shadow: none;
+	}
 }
 button.danger {
 	color: var(--danger);
@@ -285,7 +297,6 @@ select:open::picker-icon {
 }
 select:open {
 	border-color: var(--accent);
-	box-shadow: 0 0 0 3.5px var(--focus-halo);
 }
 /* Chrome opens the list on the roomier side by default; open below and flip only when it does not fit. */
 ::picker(select) {
@@ -372,7 +383,7 @@ select:focus-visible,
 input:not([type='checkbox']):focus-visible,
 textarea:focus-visible {
 	border-color: var(--accent);
-	box-shadow: 0 0 0 3.5px var(--focus-halo);
+	box-shadow: var(--input-shadow);
 }
 select:disabled,
 input:not([type='checkbox']):disabled,
@@ -393,7 +404,6 @@ textarea:disabled {
 }
 :is(select, input:not([type='checkbox']), textarea)[aria-invalid='true']:focus-visible {
 	border-color: var(--danger);
-	box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--danger) 24%, transparent);
 }
 input[type='checkbox'] {
 	width: 16px;
@@ -1163,7 +1173,7 @@ button.nick:disabled {
 }
 .crop-area:focus-visible,
 dialog.crop input[type='range']:focus-visible {
-	box-shadow: 0 0 0 3.5px var(--focus-halo);
+	box-shadow: 0 0 0 1px var(--accent);
 }
 dialog.crop input[type='range'] {
 	width: 100%;

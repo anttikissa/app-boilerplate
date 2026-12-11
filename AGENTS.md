@@ -224,13 +224,20 @@ In web CSS, never transition the `background` shorthand between a
 `transparent`, flashing the background underneath; keep a solid
 `background-color` at rest, keep any subtle sheen as a constant
 translucent `background-image`, and transition only `background-color`.
-For `:focus-visible`, use a single-layer wide soft translucent accent
-`box-shadow` halo directly on the control's accent border (with a
-`forced-colors: active` outline fallback) rather than an offset
-`outline` outside an existing border. Give any focusable link or button
+For `:focus-visible`, turn the control's 1 px border bright (accent on
+fields and plain buttons, `--fg` on filled primary buttons), with a
+`forced-colors: active` outline fallback; never a blurred, translucent
+or wide `box-shadow` halo (it looks out of focus on phones) and never
+an offset `outline` outside an existing border. Touch devices have no
+keyboard focus: put every button and link `:focus-visible` style inside
+`@media (hover: hover)`, because a dialog that focuses a button on open
+shows its focus style after a tap; only text fields show focus on touch.
+Set `-webkit-tap-highlight-color: transparent` on buttons and links.
+Keep `:active` fills on touch for press feedback, but put `transform`
+nudges inside `@media (hover: hover)`. Give any focusable link or button
 that wraps a rounded image or media element `display: block` (or
 `inline-block`) and the same `border-radius` as the media inside it so
-its `:focus-visible` halo matches the rounded corners. Never use an
+its focus edge matches the rounded corners. Never use an
 offset `box-shadow` as a drag insertion indicator on rounded elements
 (it curves around their corners); draw a straight `::before` or
 `::after` bar centered in the gap instead. Give any `position: fixed`
