@@ -589,11 +589,13 @@ public final class ChatStore {
         }
     }
 
-    /// Puts a user's new profile photo on the current user, cached profile, and on every loaded message they wrote.
-    private func applyPhoto(_ photo: String?, of userId: String) {
-        if currentUser?.id == userId { currentUser?.photo = photo }
+    /// Removes a user's profile photo from the current user, cached profile, and every loaded message they wrote.
+    private func removePhoto(of userId: String) {
+        let photo: String? = nil
+        if currentUser?.id == userId { currentUser?.photo = photo; currentUser?.photoLarge = photo }
         for (key, var profile) in profilesByUsername where profile.id == userId {
             profile.photo = photo
+            profile.photoLarge = photo
             profilesByUsername[key] = profile
         }
         for (channelId, list) in messagesByChannel {
@@ -655,14 +657,14 @@ public final class ChatStore {
         guard let baseURL, let token, let me = currentUser else { return }
         let file = try await api.uploadFile(baseURL: baseURL, token: token, data: jpeg, name: "photo.jpg")
         let user = try await api.setPhoto(baseURL: baseURL, token: token, file: file.file)
-        applyPhoto(user.photo, of: me.id)
+        applyUser(user)
         persistCache()
     }
 
     public func removePhoto() async throws {
         guard let baseURL, let token, let me = currentUser else { return }
         try await api.removePhoto(baseURL: baseURL, token: token)
-        applyPhoto(nil, of: me.id)
+        removePhoto(of: me.id)
         persistCache()
     }
 

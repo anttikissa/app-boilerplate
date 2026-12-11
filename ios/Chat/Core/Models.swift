@@ -17,8 +17,10 @@ public struct User: Codable, Equatable, Identifiable, Sendable {
     public let username: String
     public var displayName: String?
     public var status: Status?
-    /// The profile photo's file name, served at /files/<photo>.
+    /// The small profile photo for avatars, served at /files/<photo>.
     public var photo: String?
+    /// The large profile photo for the profile page and zoom; only full profiles carry it.
+    public var photoLarge: String?
     public var title: String?
     public var timezone: String?
     public var fields: [ProfileField]?
@@ -32,6 +34,7 @@ public struct User: Codable, Equatable, Identifiable, Sendable {
         displayName: String? = nil,
         status: Status? = nil,
         photo: String? = nil,
+        photoLarge: String? = nil,
         title: String? = nil,
         timezone: String? = nil,
         fields: [ProfileField]? = nil
@@ -41,6 +44,7 @@ public struct User: Codable, Equatable, Identifiable, Sendable {
         self.displayName = displayName
         self.status = status
         self.photo = photo
+        self.photoLarge = photoLarge
         self.title = title
         self.timezone = timezone
         self.fields = fields

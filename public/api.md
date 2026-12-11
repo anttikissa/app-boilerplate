@@ -103,7 +103,7 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 { "id": "u1j1x80300", "username": "alice", "displayName": null, "photo": null }
 ```
 
-`displayName` is an optional display name (`string | null`). Clients show `displayName` when it is non-null and fall back to `username`. `photo` is an optional uploaded image filename (`string | null`, served at `/files/<photo>`), returned in auth responses, channel members, and message authors. On channel members and message authors, `User` also includes `status` (`Status | null`, `null` when unset or expired).
+`displayName` is an optional display name (`string | null`). Clients show `displayName` when it is non-null and fall back to `username`. `photo` is an optional image filename (`string | null`, served at `/files/<photo>`): the small profile photo, at most 192 px, for avatars. A `Profile` also has `photoLarge`, the same photo at most 1024 px for the profile page and zoom. `photo` is returned in auth responses, channel members, and message authors. On channel members and message authors, `User` also includes `status` (`Status | null`, `null` when unset or expired).
 
 ### Profile
 
@@ -113,6 +113,7 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
   "username": "alice",
   "displayName": "Alice Lind",
   "photo": "k7m2p4q8r3t5v6w1.webp",
+  "photoLarge": "m3n8q2r5s7t9v4w6.webp",
   "status": { "text": "At booth B12", "emoji": "📍", "expiresAt": null },
   "title": "Product Designer",
   "timezone": "Europe/Helsinki",
@@ -445,7 +446,7 @@ Errors: `401 unauthenticated`, `403 read_only`, `429 rate_limited`.
 
 ### `PUT /api/me/photo`
 
-Set or replace the signed-in user's profile photo from an image uploaded via `POST /api/files`, and broadcast a `user` change event to all signed-in clients.
+Set or replace the signed-in user's profile photo from an image uploaded via `POST /api/files`, and broadcast a `user` change event to all signed-in clients. The server saves the image as two new WebP files, `photo` (at most 192 px) and `photoLarge` (at most 1024 px), never larger than the upload; upload a square crop of up to 1024 px.
 
 - **Auth:** User.
 - **Content-Type:** `application/json`

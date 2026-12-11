@@ -2,7 +2,7 @@
 // over Slack's real-time WebSocket. It signs in as that person with their web session (SLACK_TOKEN, an
 // xoxc- token, and the d and dbd cookies SLACK_COOKIE and SLACK_DBD), as their own browser does.
 import { existsSync, readFileSync } from 'node:fs'
-import { imageInfo, maxEmojiBytes, maxFileBytes } from '../../server/files'
+import { imageInfo, maxEmojiBytes, maxFileBytes, photoSizes } from '../../server/files'
 import { fail } from '../../server/http'
 import { mentionPattern, urlSpans, type Attachment, type Preview } from '../../shared/chat'
 import type { Plugin } from '../../server/plugins'
@@ -24,7 +24,15 @@ type SlackUser = {
 	name: string
 	deleted?: boolean
 	tz?: string
-	profile: { display_name?: string; real_name?: string; title?: string; image_72?: string; avatar_hash?: string }
+	profile: {
+		display_name?: string
+		real_name?: string
+		title?: string
+		image_72?: string
+		image_512?: string
+		image_1024?: string
+		avatar_hash?: string
+	}
 }
 type SlackMessage = {
 	type?: string
@@ -369,11 +377,13 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 	// Mirrors a person when new or when their name or photo changed.
 	async function user(id: string, botName?: string) {
 		const u = await person(id)
-		const hash = u.profile.avatar_hash ?? ''
+		// The "2:" prefix marks photos mirrored in two sizes, so people mirrored with only a small photo get both.
+		const hash = `2:${u.profile.avatar_hash ?? ''}`
 		const known = mirror.find(id)
 		const displayName = botName ?? (u.profile.display_name || u.profile.real_name || u.name)
 		if (known && known.meta === hash && !botName) return
-		const url = known?.meta === hash ? null : u.profile.image_72
+		const p = u.profile
+		const url = known?.meta === hash ? null : p.image_1024 || p.image_512 || p.image_72
 		const data = url ? new Uint8Array(await (await fetch(url)).arrayBuffer()) : null
 		mirror.user({
 			id,
@@ -381,7 +391,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			displayName,
 			title: u.profile.title,
 			timezone: u.tz,
-			photo: data?.length ? { name: 'photo.png', data } : null,
+			photo: data?.length ? await photoSizes(data).catch(() => null) : null,
 			meta: hash,
 		})
 	}

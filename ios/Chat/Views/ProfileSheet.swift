@@ -11,6 +11,7 @@ public struct ProfileSheet: View {
     @State private var loadError: String?
     @State private var showingEdit = false
     @State private var showingStatus = false
+    @State private var viewingPhoto = false
 
     public init(initialUser: User) {
         self.initialUser = initialUser
@@ -30,8 +31,15 @@ public struct ProfileSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 6) {
-                        AvatarView(user: profile, fileBase: store.baseURL, size: 96)
-                            .padding(.bottom, 6)
+                        Button {
+                            viewingPhoto = true
+                        } label: {
+                            AvatarView(user: profile, fileBase: store.baseURL, size: 96, large: true)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(profile.photo == nil)
+                        .accessibilityLabel("Profile photo")
+                        .padding(.bottom, 6)
 
                         Text(profile.name)
                             .font(.title2.weight(.semibold))
@@ -164,7 +172,21 @@ public struct ProfileSheet: View {
                 StatusSheet()
             }
         }
-        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .fullScreenCover(isPresented: $viewingPhoto) {
+            if let file = profile.photoLarge ?? profile.photo, let base = store.baseURL {
+                ImageViewer(
+                    items: [ViewerImage(
+                        id: file, url: base.appendingPathComponent("files/\(file)"), w: 1024, h: 1024,
+                        name: "Profile photo", author: profile.name, time: ""
+                    )],
+                    start: file
+                ) {
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { viewingPhoto = false }
+                }
+            }
+        }
     }
 }

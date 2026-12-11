@@ -3,7 +3,10 @@
 import { parse, stringify } from '../shared/ason'
 import type { Profile, ProfileField, Status } from '../shared/chat'
 import { iso } from './auth'
+import { config } from './config'
 import { db } from './db'
+import { photoSizes, savePhoto } from './files'
+import { log } from './log'
 import { record } from './sync'
 
 export type StatusRow = { status_text: string | null; status_emoji: string | null; status_expires_at: number | null }
@@ -13,12 +16,13 @@ type ProfileRow = StatusRow & {
 	username: string
 	display_name: string | null
 	photo: string | null
+	photo_large: string | null
 	title: string | null
 	timezone: string | null
 	profile_fields: string | null
 }
 
-const profileSql = `SELECT id, username, display_name, photo, status_text, status_emoji, status_expires_at,
+const profileSql = `SELECT id, username, display_name, photo, photo_large, status_text, status_emoji, status_expires_at,
 	title, timezone, profile_fields FROM users`
 
 // The status as clients see it; an expired one is gone.
@@ -50,6 +54,7 @@ const toProfile = (u: ProfileRow): Profile => ({
 	username: u.username,
 	displayName: u.display_name,
 	photo: u.photo,
+	photoLarge: u.photo_large,
 	status: statusOf(u),
 	title: u.title,
 	timezone: u.timezone,
@@ -65,6 +70,31 @@ export function profileByUsername(username: string): Profile | null {
 		.query<ProfileRow, [string]>(`${profileSql} WHERE username = ? AND username NOT LIKE 'deleted-%'`)
 		.get(username)
 	return row ? toProfile(row) : null
+}
+
+// Gives every photo saved before photos had two sizes its large file, and a small one made from the same source.
+export async function sizeOldPhotos() {
+	const old = db
+		.query<{ id: string; photo: string }, []>(
+			'SELECT id, photo FROM users WHERE photo IS NOT NULL AND photo_large IS NULL',
+		)
+		.all()
+	for (const u of old) {
+		const sizes = await Bun.file(`${config.files}/${u.photo}`)
+			.bytes()
+			.then(photoSizes)
+			.catch(() => null)
+		if (!sizes) continue
+		const p = savePhoto(sizes, u.id)
+		db.query('UPDATE users SET photo = ?, photo_large = ? WHERE id = ? AND photo = ?').run(
+			p.photo,
+			p.photoLarge,
+			u.id,
+			u.photo,
+		)
+		record('user', u.id, null)
+	}
+	if (old.length) log(`photos: sized ${old.length} older profile photos`)
 }
 
 // Sets the status, or clears it with null.

@@ -24,7 +24,7 @@ export const DELETE = route('owner', body({ password: secret(given('password')) 
 	const ended = revokeOthers(id, '')
 	db.query('DELETE FROM pairing_codes WHERE user_id = ?').run(id)
 	db.query(
-		"UPDATE users SET username = 'deleted-' || id, display_name = NULL, password_hash = '', photo = NULL, title = NULL, timezone = NULL, profile_fields = '[]' WHERE id = ?",
+		"UPDATE users SET username = 'deleted-' || id, display_name = NULL, password_hash = '', photo = NULL, photo_large = NULL, title = NULL, timezone = NULL, profile_fields = '[]' WHERE id = ?",
 	).run(id)
 	closeSessions(ended)
 	log(`deleted account ${id}`)

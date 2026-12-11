@@ -91,9 +91,9 @@ public struct PhotoCropView: View {
         }
     }
 
-    /// Draws the area inside the circle into a 256 px square.
+    /// Draws the area inside the circle into a square of up to 1024 px; the server makes both photo sizes from it.
     private func render(zoom z: CGFloat, offset o: CGSize) -> Data? {
-        let out: CGFloat = 256
+        let out: CGFloat = 1024
         let k = out / view
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

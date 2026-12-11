@@ -84,7 +84,7 @@ async function run(command: string, args: string[] = []) {
 	if (command === 'import') {
 		if (!args[0]) throw new Error('Usage: import <history directory>, such as seed/crumb')
 		const { importHistory } = await import('./import')
-		return console.log(importHistory(args[0]))
+		return console.log(await importHistory(args[0]))
 	}
 	if (command === 'password') {
 		if (!args[0]) throw new Error('Usage: password <username>')

@@ -206,8 +206,7 @@ export function broadcastBannerView(messageId: string) {
 			onclick: () => {
 				const m = state.messages[messageId]
 				if (!m?.threadId) return
-				openThreadRoute(m.channelId, m.threadId)
-				showMessage(m.channelId, m.id, m.threadId)
+				openThreadRoute(m.channelId, m.threadId).then(() => showMessage(m.channelId, m.id, m.threadId))
 			},
 		},
 		broadcastIcon(),

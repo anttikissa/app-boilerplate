@@ -9,7 +9,7 @@ import { tidAt } from '../shared/tid'
 import { readListeners, relays, saveMentions } from './chat'
 import { config } from './config'
 import { db } from './db'
-import { saveEmojiImage, saveFile } from './files'
+import { saveEmojiImage, saveFile, savePhoto } from './files'
 import { fail, HttpError } from './http'
 import { record } from './sync'
 
@@ -218,14 +218,14 @@ export function mirror(source: string) {
 		},
 
 		// Adds or updates a person. A new one gets a free username from the first usable name; it has no password,
-		// so only the CLI command "password" can let it log in. photo replaces the photo when given.
+		// so only the CLI command "password" can let it log in. photo, from photoSizes(), replaces the photo when given.
 		user(u: {
 			id: string
 			names: string[]
 			displayName: string
 			title?: string | null
 			timezone?: string | null
-			photo?: { name: string; data: Uint8Array } | null
+			photo?: { small: Uint8Array; large: Uint8Array } | null
 			meta?: string | null
 		}) {
 			return db.transaction(() => {
@@ -243,13 +243,21 @@ export function mirror(source: string) {
 						Date.now(),
 					)
 				}
-				const photo = u.photo ? saveFile(u.photo.data, u.photo.name, id).file : undefined
+				const photo = u.photo ? savePhoto(u.photo, id) : null
 				const changed = db
 					.query(
-						`UPDATE users SET display_name = ?1, title = ?2, timezone = ?3, photo = coalesce(?4, photo) WHERE id = ?5
+						`UPDATE users SET display_name = ?1, title = ?2, timezone = ?3, photo = coalesce(?4, photo),
+						photo_large = coalesce(?5, photo_large) WHERE id = ?6
 						AND (display_name IS NOT ?1 OR title IS NOT ?2 OR timezone IS NOT ?3 OR ?4 IS NOT NULL)`,
 					)
-					.run(u.displayName.slice(0, 60) || null, u.title || null, u.timezone || null, photo ?? null, id).changes
+					.run(
+						u.displayName.slice(0, 60) || null,
+						u.title || null,
+						u.timezone || null,
+						photo?.photo ?? null,
+						photo?.photoLarge ?? null,
+						id,
+					).changes
 				map(u.id, id, u.meta ?? existing?.meta ?? null)
 				if (changed && existing) record('user', id, null)
 				return id

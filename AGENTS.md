@@ -258,6 +258,21 @@ float over the pane header (such as `.pill`) to
 than a hardcoded `top` offset, so they stay clear of the iOS status bar
 and align with the header text beneath them.
 
+On phones, view changes slide like a native app: a deeper view comes in
+from the right and Back moves it out to the right. Route every web view
+change (push, replace, Back) through `slide()` in `src/state.ts`,
+which wraps it in `document.startViewTransition` and picks the direction
+from view depth; keep the motion itself in CSS. Skip the slide when the
+`popstate` event has `hasUAVisualTransition`, because the browser's
+own swipe Back already animated. Code that acts on the new view awaits
+the navigation, because the view changes one frame later.
+
+Serve every user photo in the size its display needs: `photo` (192 px)
+for avatars beside names, `photoLarge` (1024 px) only in full profiles
+for the profile page and zoom. Every photo source (uploads, mirrors,
+imports) goes through `photoSizes()` and `savePhoto()` in
+`server/files.ts`; never put a large file in lists of people.
+
 In the web client, format every shown time inside a `bind` that reads
 `state.clock` (keeping the data it formats), so changing the Clock
 setting updates times already on screen, never only newly drawn ones.

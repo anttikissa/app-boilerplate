@@ -19,7 +19,7 @@ function makeHistory(lines: string) {
 }
 
 describe('import pins', () => {
-	test('rejects invalid pin lines before touching the database', () => {
+	test('rejects invalid pin lines before touching the database', async () => {
 		const dir = makeHistory(`# 2026-09-04
 09:00 mikko created
   📌 mikko
@@ -33,16 +33,16 @@ describe('import pins', () => {
   📌 sanna
 `)
 		try {
-			expect(() => importHistory(dir)).toThrow(/an indented line must follow a message/)
-			expect(() => importHistory(dir)).toThrow(/a message can only be pinned once/)
-			expect(() => importHistory(dir)).toThrow(/anna must join before pinning/)
-			expect(() => importHistory(dir)).toThrow(/a deleted message cannot be pinned/)
+			await expect(importHistory(dir)).rejects.toThrow(/an indented line must follow a message/)
+			await expect(importHistory(dir)).rejects.toThrow(/a message can only be pinned once/)
+			await expect(importHistory(dir)).rejects.toThrow(/anna must join before pinning/)
+			await expect(importHistory(dir)).rejects.toThrow(/a deleted message cannot be pinned/)
 		} finally {
 			rmSync(dir, { recursive: true, force: true })
 		}
 	})
 
-	test('imports pinned messages with pin metadata and multi-paragraph text', () => {
+	test('imports pinned messages with pin metadata and multi-paragraph text', async () => {
 		const dir = makeHistory(`# 2026-09-04
 09:00 mikko created
 09:01 sanna joined
@@ -59,7 +59,7 @@ describe('import pins', () => {
   + 👍 mikko
 `)
 		try {
-			importHistory(dir)
+			await importHistory(dir)
 			const ch = db.query<{ id: string }, []>('SELECT id FROM channels LIMIT 1').get()!
 			const sanna = db.query<{ id: string }, []>("SELECT id FROM users WHERE username = 'sanna'").get()!
 			const c = chat.channel(ch.id, sanna.id)

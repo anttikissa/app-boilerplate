@@ -6,7 +6,7 @@ import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { bind, h } from './dom'
 import { chevronLeftIcon } from './threads'
-import { channelOf, navigate, openProfile, setState, showMessage, state } from './state'
+import { channelOf, navigate, openProfile, setState, showMessage, slide, state } from './state'
 
 export const searching = () => state.path === '/search'
 
@@ -68,21 +68,21 @@ export const mountSearch = (content: HTMLElement, results: HTMLElement) => conte
 
 // Opens the full results page for the text, adding one Back step from where the search started.
 function showResults(q: string) {
-	history.pushState({ search: true }, '', `/search?q=${encodeURIComponent(q)}`)
-	setState((s) => {
-		s.path = '/search'
-		s.search = q
-		s.profile = null
+	slide(() => {
+		history.pushState({ search: true }, '', `/search?q=${encodeURIComponent(q)}`)
+		setState((s) => {
+			s.path = '/search'
+			s.search = q
+			s.profile = null
+		})
 	})
 }
 
 function openHit(m: Message) {
 	if (m.threadId) {
-		navigate(`/c/${m.channelId}/t/${m.threadId}`)
-		showMessage(m.channelId, m.id, m.threadId)
+		navigate(`/c/${m.channelId}/t/${m.threadId}`).then(() => showMessage(m.channelId, m.id, m.threadId))
 	} else {
-		navigate(`/c/${m.channelId}`)
-		showMessage(m.channelId, m.id)
+		navigate(`/c/${m.channelId}`).then(() => showMessage(m.channelId, m.id))
 	}
 }
 

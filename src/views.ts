@@ -759,8 +759,7 @@ function openPins(channelId: string) {
 							onclick: () => {
 								d.close()
 								if (m.threadId) {
-									openThreadRoute(channelId, m.threadId)
-									showMessage(channelId, m.id, m.threadId)
+									openThreadRoute(channelId, m.threadId).then(() => showMessage(channelId, m.id, m.threadId))
 								} else {
 									showMessage(channelId, m.id)
 								}

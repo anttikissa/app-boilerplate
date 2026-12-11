@@ -1,6 +1,6 @@
 // The web client's state: one Solid store keyed by id, the actions that change it and the live sync that
 // keeps it current. Views only read it and call actions.
-import { createStore, reconcile } from 'solid-js'
+import { createStore, flush, reconcile, snapshot } from 'solid-js'
 import type {
 	Attachment,
 	Change,
@@ -136,7 +136,23 @@ function syncDividersOnNav(s: State, prevPath: string, nextPath: string) {
 	}
 }
 
-export function navigate(path: string, replace = false) {
+// On phones, a view change slides like a native app: a deeper view comes in from the right, and going back
+// moves the view out to the right. The browser's own swipe Back already animates, so it gets no second slide.
+const depth = () => (state.profile ? 3 : threadOf(state.path) ? 2 : state.path === '/' ? 0 : 1)
+// The view changes one frame later inside a slide, so code that acts on the new view awaits the result.
+export async function slide(change: () => void, native = false) {
+	if (native || !document.startViewTransition || !matchMedia('(max-width: 40em)').matches) return change()
+	const from = depth()
+	await document.startViewTransition(() => {
+		change()
+		flush()
+		const to = depth()
+		document.documentElement.dataset.slide = to > from ? 'in' : to < from ? 'out' : ''
+	}).updateCallbackDone
+}
+
+export const navigate = (path: string, replace = false) => slide(() => go(path, replace))
+function go(path: string, replace: boolean) {
 	if (path === state.path && !state.profile) return
 	const prevPath = state.path
 	history[replace ? 'replaceState' : 'pushState'](null, '', path)
@@ -153,13 +169,14 @@ export function navigate(path: string, replace = false) {
 	if (tid) openThread(tid)
 }
 export function openThreadRoute(channelId: string, threadId: string) {
-	navigate(`/c/${channelId}/t/${threadId}`)
+	return navigate(`/c/${channelId}/t/${threadId}`)
 }
 export function closeThread() {
 	const cid = channelOf(state.path)
 	if (cid && threadOf(state.path)) navigate(`/c/${cid}`)
 }
-addEventListener('popstate', () => {
+addEventListener('popstate', (e) => slide(() => popped(), 'hasUAVisualTransition' in e && !!e.hasUAVisualTransition))
+function popped() {
 	const prevPath = state.path
 	const profile = profileOf(location)
 	setState((s) => {
@@ -174,7 +191,7 @@ addEventListener('popstate', () => {
 	const tid = threadOf(location.pathname)
 	if (tid) openThread(tid)
 	if (profile) loadProfile(profile)
-})
+}
 
 // --- Startup and sync ---
 
@@ -974,23 +991,14 @@ export async function clearStatus() {
 
 // --- Profile photo & profile ---
 
-function applyPhoto(s: State, userId: string, photo: string | null) {
-	if (s.me?.id === userId) s.me.photo = photo
-	for (const p of Object.values(s.profiles)) if (p.id === userId) p.photo = photo
-	for (const m of Object.values(s.messages)) {
-		if (m.author.id === userId) m.author.photo = photo
-		if (m.thread) for (const p of m.thread.participants) if (p.id === userId) p.photo = photo
-	}
-}
-
 export async function setPhoto(file: string) {
-	await api('PUT', '/api/me/photo', { file })
-	setState((s) => applyPhoto(s, s.me!.id, file))
+	const { user } = await api<{ user: Profile }>('PUT', '/api/me/photo', { file })
+	setState((s) => applyUser(s, user))
 }
 
 export async function removePhoto() {
 	await api('DELETE', '/api/me/photo')
-	setState((s) => applyPhoto(s, s.me!.id, null))
+	setState((s) => applyUser(s, { ...structuredClone(snapshot(s.me!)), photo: null, photoLarge: null }))
 }
 
 const loadingProfiles = new Map<string, Promise<Profile | null>>()
@@ -1023,9 +1031,11 @@ export function openProfile(username: string) {
 		return
 	}
 	const url = urlWithProfile(key)
-	if (state.profile) history.replaceState(history.state, '', url)
-	else history.pushState({ profile: true }, '', url)
-	setState((s) => void (s.profile = key))
+	slide(() => {
+		if (state.profile) history.replaceState(history.state, '', url)
+		else history.pushState({ profile: true }, '', url)
+		setState((s) => void (s.profile = key))
+	})
 	loadProfile(key)
 }
 
@@ -1035,8 +1045,10 @@ export function closeProfile() {
 		history.back()
 		return
 	}
-	history.replaceState(null, '', urlWithProfile(null))
-	setState((s) => void (s.profile = null))
+	slide(() => {
+		history.replaceState(null, '', urlWithProfile(null))
+		setState((s) => void (s.profile = null))
+	})
 }
 
 export async function updateProfile(data: {

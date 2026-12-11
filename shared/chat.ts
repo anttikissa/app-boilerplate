@@ -12,7 +12,9 @@ export type User = {
 export type ProfileField = { label: string; value: string }
 
 // Full user profile: returned by GET /api/users/:username, GET /api/me, PUT /api/me/profile, and user changes.
+// photoLarge is the profile photo for the profile page and zoom; photo stays small for avatars beside names.
 export type Profile = User & {
+	photoLarge?: string | null
 	title: string | null
 	timezone: string | null
 	fields: ProfileField[]

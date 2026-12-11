@@ -1,5 +1,5 @@
-// User profiles on the web: desktop hover quick card, mobile bottom-sheet quick card, right-hand full
-// profile panel (full-screen on mobile), and the modal Edit Profile form.
+// User profiles on the web: desktop hover quick card, right-hand full profile panel (full screen on mobile, where
+// one tap opens it), and the modal Edit Profile form.
 import { type Profile, type ProfileField, type User, nameOf } from '../shared/chat'
 import {
 	displayNameProblem,
@@ -14,6 +14,7 @@ import { copy } from './copy'
 import { bind, dialog, h, scope, toast } from './dom'
 import { field, form } from './form'
 import { chevronLeftIcon } from './threads'
+import { openViewer } from './viewer'
 import { type Clock, closeProfile, loadProfile, openProfile, shownStatus, state, updateProfile } from './state'
 
 type BasicUser = {
@@ -325,114 +326,6 @@ window.addEventListener(
 	true,
 )
 
-// --- Mobile bottom-sheet quick card ---
-
-function openMobileSheet(fallback: BasicUser) {
-	const key = fallback.username.toLowerCase()
-	if (key.startsWith('deleted-')) return
-	loadProfile(key)
-
-	const face = avatar('profile-card-avatar')
-	const nameEl = h('div', { class: 'profile-card-name' })
-	const handleEl = h('div', { class: 'profile-card-handle' })
-	const titleEl = h('div', { class: 'profile-card-title' })
-	const statusRow = h('div', { class: 'profile-meta-row', hidden: true })
-	const timeRow = h('div', { class: 'profile-meta-row', hidden: true })
-
-	const fullBtn = h(
-		'button',
-		{
-			type: 'button',
-			class: isOwn(key) ? '' : 'primary',
-			onclick: () => {
-				d.close()
-				openProfile(key)
-			},
-		},
-		copy.viewFullProfile,
-	)
-	const actions = h('div', { class: 'profile-sheet-actions' })
-	if (isOwn(key)) {
-		actions.append(
-			h(
-				'button',
-				{
-					type: 'button',
-					class: 'primary',
-					onclick: () => {
-						d.close()
-						openEditProfile()
-					},
-				},
-				copy.editProfile,
-			),
-			h(
-				'button',
-				{
-					type: 'button',
-					onclick: () => {
-						d.close()
-						openStatusModal?.()
-					},
-				},
-				copy.setStatus,
-			),
-		)
-	}
-	actions.append(fullBtn)
-
-	const d = h(
-		'dialog',
-		{ class: 'profile-sheet', 'aria-label': copy.profile },
-		h('div', { class: 'sheet-handle', 'aria-hidden': 'true' }),
-		h('div', { class: 'profile-sheet-head' }, face, h('div', { class: 'profile-card-id' }, nameEl, handleEl, titleEl)),
-		h('div', { class: 'profile-card-meta' }, statusRow, timeRow),
-		actions,
-	)
-
-	const dispose = scope(() => {
-		bind(
-			() => {
-				const u = knownUser(key, fallback)
-				return [
-					u?.displayName ?? null,
-					u?.photo ?? null,
-					u?.username ?? fallback.username,
-					shownStatus(u?.status),
-					isFullProfile(u) ? u.title : null,
-					isFullProfile(u) ? u.timezone : null,
-					state.now,
-					state.clock,
-				] as const
-			},
-			() => {
-				const u = knownUser(key, fallback)
-				if (!u) return
-				paintAvatar(face, u)
-				const shown = nameOf(u)
-				nameEl.textContent = shown
-				handleEl.textContent = `@${u.username}`
-				handleEl.hidden = shown === u.username
-				const t = isFullProfile(u) ? u.title : null
-				titleEl.textContent = t ?? ''
-				titleEl.hidden = !t
-				paintMetaRows(statusRow, timeRow, u, state.now, state.clock, false)
-			},
-		)
-	})
-
-	d.addEventListener('click', (e) => {
-		if (e.target === d) d.close()
-	})
-	d.addEventListener('close', () => {
-		dispose()
-		d.remove()
-	})
-	document.body.append(d)
-	d.showModal()
-	fullBtn.focus()
-}
-
 // Wires hover quick card (desktop) and click/tap trigger on any author avatar, name, or @mention button.
 export function bindProfileTrigger(
 	el: HTMLElement,
@@ -444,8 +337,7 @@ export function bindProfileTrigger(
 		if (!u || u.username.startsWith('deleted-')) return
 		e.stopPropagation()
 		hideQuickCard()
-		if (isMobile()) openMobileSheet(u)
-		else openProfile(u.username)
+		openProfile(u.username)
 	})
 	if (opts?.hover === false) return
 	el.addEventListener('pointerenter', (e) => {
@@ -495,6 +387,32 @@ export function profilePane(onSetStatus: () => void) {
 	)
 
 	const face = avatar('profile-hero-avatar')
+	// A tap on the photo opens it full screen, where it zooms.
+	const faceButton = h(
+		'button',
+		{ type: 'button', class: 'avatar-button profile-hero-photo', 'aria-label': copy.profilePhoto },
+		face,
+	)
+	faceButton.addEventListener('click', () => {
+		const u = state.profile ? knownUser(state.profile) : null
+		const file = u && ((u as Profile).photoLarge ?? u.photo)
+		if (!file) return
+		const px = face.querySelector('img')
+		openViewer(
+			[
+				{
+					src: `/files/${file}`,
+					w: px?.naturalWidth || 1024,
+					h: px?.naturalHeight || 1024,
+					alt: copy.profilePhoto,
+					title: nameOf(u),
+					subtitle: '',
+				},
+			],
+			0,
+			copy,
+		)
+	})
 	const nameEl = h('h3', { class: 'profile-name' })
 	const handleEl = h('p', { class: 'profile-handle' })
 	const titleEl = h('p', { class: 'profile-title' })
@@ -512,7 +430,7 @@ export function profilePane(onSetStatus: () => void) {
 	const card = h(
 		'div',
 		{ class: 'profile-content' },
-		h('div', { class: 'profile-hero' }, face, nameEl, handleEl, titleEl),
+		h('div', { class: 'profile-hero' }, faceButton, nameEl, handleEl, titleEl),
 		h('div', { class: 'profile-meta' }, statusRow, timeRow),
 		ownActions,
 		aboutSection,
@@ -530,6 +448,7 @@ export function profilePane(onSetStatus: () => void) {
 				u?.username ?? '',
 				u?.displayName ?? null,
 				u?.photo ?? null,
+				full?.photoLarge ?? null,
 				shownStatus(u?.status),
 				full?.title ?? null,
 				full?.timezone ?? null,
@@ -543,7 +462,7 @@ export function profilePane(onSetStatus: () => void) {
 		(v) => {
 			pane.hidden = !v
 			if (!v) return
-			const [key, , , , , , , , err] = v
+			const [key, , , , , , , , , err] = v
 			const u = knownUser(key)
 			if (!u) {
 				card.hidden = true
@@ -553,7 +472,8 @@ export function profilePane(onSetStatus: () => void) {
 			}
 			card.hidden = false
 			messageEl.hidden = true
-			paintAvatar(face, u)
+			paintAvatar(face, u, true)
+			faceButton.disabled = !u.photo
 			const shown = nameOf(u)
 			nameEl.textContent = shown
 			handleEl.textContent = `@${u.username}`

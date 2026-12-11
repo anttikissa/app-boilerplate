@@ -236,16 +236,29 @@ obvious.
   via `user` change events. On desktop web, hovering an author avatar,
   name, or `@mention` shows a quick-card popover and clicking opens a
   right-hand `Profile` panel saved in `?profile=<username>`; on mobile
-  web, tapping opens a bottom-sheet quick card that expands to a
-  full-screen view; on iOS, tapping opens a medium/large sheet. Other
+  web, one tap opens the full-screen profile, as in Slack (the bottom-sheet
+  quick card is gone because it cost a second tap); on iOS, tapping
+  opens a full-height sheet. Other
   people's profiles are read-only (no `Copy @`, no `Message` button, no
   presence indicator), while a user's own card offers `Edit profile` and
   `Set status`.
+- On phones, web view changes slide like iPhone and Android apps, with
+  `document.startViewTransition` and CSS (about 15 lines of JS). Browsers
+  without it (Safari before 18, Chrome before 111, Firefox before 144)
+  change views without the slide. The browser's own swipe Back keeps its
+  own animation.
 - Profile photos (`db/migrations/0008_photos.sql`, `PUT /api/me/photo`,
   `DELETE /api/me/photo`) reverse the earlier decision excluding them.
-  Clients crop images to a 256 px square (WebP with JPEG fallback on
-  web, JPEG on iOS) and reuse `POST /api/files` with no new
-  dependencies; users without a photo show deterministic initials on one
+  Clients crop images to a square of up to 1024 px (WebP with JPEG
+  fallback on web, JPEG on iOS) and reuse `POST /api/files`. The server
+  saves each photo in two WebP sizes with the built-in `Bun.Image` (no
+  new dependency, migration `0017_photo_sizes.sql`): `photo`, at most
+  192 px, for avatars (64 points at 3x), and `photoLarge`, at most
+  1024 px, only in full profiles for the profile page and zoom. Lists of
+  people carry only the small file, so a channel with 500 people never
+  downloads large photos. Uploads, the Slack mirror (`image_1024`) and
+  history imports share one code path, and the server sizes older photos
+  once at startup. Users without a photo show deterministic initials on one
   of 8 per-username colors. Profile photos remain readable by anyone at
   `/files/<photo>`, and updating or removing one broadcasts a `user`
   change event so every client refreshes immediately.

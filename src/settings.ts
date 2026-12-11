@@ -146,10 +146,10 @@ export function settingsView() {
 	})
 	removeButton.addEventListener('click', () => removePhoto().catch((e) => toast(e.message)))
 	bind(
-		() => [state.me?.photo, state.me?.username, state.me?.displayName, state.me?.title] as const,
+		() => [state.me?.photo, state.me?.photoLarge, state.me?.username, state.me?.displayName, state.me?.title] as const,
 		() => {
 			if (state.me) {
-				paintAvatar(photo, state.me)
+				paintAvatar(photo, state.me, true)
 				const shown = nameOf(state.me)
 				replace(
 					profileSummary,

@@ -8,6 +8,8 @@ public struct AvatarView: View {
     /// The server origin that serves /files/<file>.
     let fileBase: URL?
     var size: CGFloat = 32
+    /// Shows the large photo, for avatars bigger than the small photo covers.
+    var large = false
 
     private static let colors: [Color] = [
         0xc2410c, 0x0f766e, 0x7c3aed, 0xbe123c, 0x1d4ed8, 0x15803d, 0xa21caf, 0x0e7490,
@@ -27,7 +29,7 @@ public struct AvatarView: View {
 
     public var body: some View {
         Group {
-            if let photo = user.photo, let fileBase {
+            if let photo = large ? (user.photoLarge ?? user.photo) : user.photo, let fileBase {
                 AsyncImage(url: fileBase.appendingPathComponent("files/\(photo)")) { image in
                     image.resizable().scaledToFill()
                 } placeholder: {

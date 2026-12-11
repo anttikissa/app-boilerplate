@@ -1,10 +1,10 @@
 // A crop step for a profile photo: the user drags and zooms the picked image inside a circle, and gets a
-// 256 px square image of the area inside it.
+// square image of the area inside it, up to 1024 px; the server makes the avatar and profile sizes from it.
 import { copy } from './copy'
 import { dialog, h } from './dom'
 
 const VIEW = 280
-const OUT = 256
+const OUT = 1024
 
 export async function cropPhoto(file: File): Promise<File | null> {
 	const bitmap = await createImageBitmap(file)
@@ -70,8 +70,9 @@ export async function cropPhoto(file: File): Promise<File | null> {
 		d.addEventListener('close', () => (bitmap.close(), done(result)))
 		save.addEventListener('click', async () => {
 			const s = base * zoom
-			const out = h('canvas', { width: OUT, height: OUT })
-			out.getContext('2d')!.drawImage(bitmap, -x / s, -y / s, VIEW / s, VIEW / s, 0, 0, OUT, OUT)
+			const px = Math.min(OUT, Math.round(VIEW / s))
+			const out = h('canvas', { width: px, height: px })
+			out.getContext('2d')!.drawImage(bitmap, -x / s, -y / s, VIEW / s, VIEW / s, 0, 0, px, px)
 			const encode = (type: string) => new Promise<Blob | null>((ok) => out.toBlob(ok, type, 0.85))
 			let blob = await encode('image/webp')
 			if (blob?.type !== 'image/webp') blob = await encode('image/jpeg')

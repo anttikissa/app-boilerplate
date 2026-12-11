@@ -26,7 +26,7 @@
 //
 // A user's optional status is their status at import: { emoji: '📍', text: 'At booth B12', until: '2026-11-20 18:00' },
 // where emoji and until are optional; a status whose until has passed is gone. A user's optional photo is
-// the path of an image in the history directory, such as photo: 'photos/anna.png'; it is saved as is.
+// the path of an image in the history directory, such as photo: 'photos/anna.png'; it is saved in both photo sizes.
 import { parse, stringify } from '../shared/ason'
 import { tidAt } from '../shared/tid'
 import {
@@ -42,7 +42,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { saveMentions } from './chat'
 import { db } from './db'
-import { imageInfo, saveFile } from './files'
+import { imageInfo, photoSizes, saveFile, savePhoto } from './files'
 
 type Event = {
 	where: string
@@ -162,7 +162,7 @@ function parseChannel(dir: string, files: string[], problems: string[]) {
 	return events
 }
 
-export function importHistory(dir: string) {
+export async function importHistory(dir: string) {
 	const problems: string[] = []
 	const users = parse(readFileSync(join(dir, 'users.ason'), 'utf8')) as {
 		username: string
@@ -291,12 +291,15 @@ export function importHistory(dir: string) {
 	}
 	if (problems.length) throw new Error(`${problems.length} problems:\n${problems.slice(0, 100).join('\n')}`)
 
+	const photos = new Map<string, Awaited<ReturnType<typeof photoSizes>>>()
+	for (const u of users)
+		if (u.photo !== undefined) photos.set(u.username, await photoSizes(readFileSync(join(dir, u.photo))))
 	db.transaction(() => {
 		if (db.query('SELECT 1 FROM users LIMIT 1').get())
 			throw new Error('This database already has users. Choose an empty directory with --data.')
 		const user = db.query(
-			`INSERT INTO users (id, username, display_name, password_hash, created_at, status_text, status_emoji, status_expires_at, photo, title, timezone, profile_fields)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO users (id, username, display_name, password_hash, created_at, status_text, status_emoji, status_expires_at, photo, photo_large, title, timezone, profile_fields)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		)
 		for (const u of users) {
 			const at = firstSeen.get(u.username)
@@ -304,6 +307,8 @@ export function importHistory(dir: string) {
 			const id = tidAt('u', at - 60_000)
 			userIds.set(u.username, id)
 			const s = u.status
+			const sizes = photos.get(u.username)
+			const photo = sizes ? savePhoto(sizes, id) : null
 			const cleanedFields = (u.fields ?? []).map((f) => ({ label: f.label.trim(), value: f.value.trim() }))
 			user.run(
 				id,
@@ -314,7 +319,8 @@ export function importHistory(dir: string) {
 				s?.text.trim() ?? null,
 				s?.emoji ?? null,
 				statusUntil.get(u.username) ?? null,
-				u.photo === undefined ? null : saveFile(readFileSync(join(dir, u.photo)), basename(u.photo), id).file,
+				photo?.photo ?? null,
+				photo?.photoLarge ?? null,
 				u.title?.trim() || null,
 				u.timezone?.trim() || null,
 				stringify(cleanedFields, 'short'),

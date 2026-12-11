@@ -423,7 +423,7 @@ export function mayOpen(file: string, viewer: string | null) {
 		.get(file)
 	if (
 		!u ||
-		db.query('SELECT 1 FROM users WHERE photo = ?').get(file) ||
+		db.query('SELECT 1 FROM users WHERE ?1 IN (photo, photo_large)').get(file) ||
 		db.query('SELECT 1 FROM custom_emoji WHERE file = ?').get(file)
 	)
 		return true

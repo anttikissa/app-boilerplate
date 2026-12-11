@@ -23,7 +23,9 @@ export const initials = (name: string) =>
 
 export const avatar = (className = '') => h('span', { class: `avatar ${className}`.trim(), 'aria-hidden': 'true' })
 
-export function paintAvatar(el: HTMLElement, u: User) {
-	el.style.backgroundColor = u.photo ? '' : colorOf(u.username)
-	el.replaceChildren(u.photo ? h('img', { src: `/files/${u.photo}`, alt: '' }) : initials(nameOf(u)))
+// large shows the profile-size photo, for avatars bigger than the small photo covers.
+export function paintAvatar(el: HTMLElement, u: User & { photoLarge?: string | null }, large = false) {
+	const file = large ? (u.photoLarge ?? u.photo) : u.photo
+	el.style.backgroundColor = file ? '' : colorOf(u.username)
+	el.replaceChildren(file ? h('img', { src: `/files/${file}`, alt: '' }) : initials(nameOf(u)))
 }

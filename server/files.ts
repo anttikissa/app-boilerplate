@@ -95,6 +95,28 @@ export function saveFile(data: Uint8Array, name: string, userId: string, channel
 	return describe(file, name.trim().slice(0, 200) || file, data)
 }
 
+// A profile photo in two sizes, as WebP: small for avatars beside names (64 points at 3x) and large for the
+// profile page and zoom. Neither is larger than its source. Rejects bytes that are not an image.
+export async function photoSizes(data: Uint8Array) {
+	const { width, height } = await new Bun.Image(data).metadata()
+	const size = (px: number) => {
+		const k = Math.min(1, px / Math.max(width, height))
+		const w = Math.round(width * k)
+		const h = Math.round(height * k)
+		return new Bun.Image(data).resize(w, h).webp({ quality: 82 }).bytes()
+	}
+	const [small, large] = await Promise.all([size(192), size(1024)])
+	return { small, large }
+}
+
+// Saves both sizes of a profile photo as the user's uploads, named as the users table stores them.
+export function savePhoto(sizes: { small: Uint8Array; large: Uint8Array }, userId: string) {
+	return {
+		photo: saveFile(sizes.small, 'photo.webp', userId).file,
+		photoLarge: saveFile(sizes.large, 'photo.webp', userId).file,
+	}
+}
+
 // Saves a validated custom emoji image (PNG, GIF, JPEG or WebP, bounded in size and dimensions).
 // Returns the stored file name, or null when the bytes are not an acceptable image.
 export function saveEmojiImage(data: Uint8Array): string | null {

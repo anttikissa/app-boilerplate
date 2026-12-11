@@ -737,18 +737,21 @@ describe('attachments', () => {
 					body: data,
 				}),
 			).then(async (r) => JSON.parse(await r.text()) as { file: string })
-		const png = new Uint8Array(40)
-		png.set([
-			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 2, 0, 0, 0, 2,
-		])
-		const photo = (await upload(png)).file
+		const picked = (await upload(await Bun.file('public/icon-512.png').bytes())).file
 		const text = (await upload(new TextEncoder().encode('not an image, just some text here'))).file
 		expect((await call('PUT', '/api/me/photo', alice.token, { file: text })).status).toBe(422)
 		expect((await call('PUT', '/api/me/photo', alice.token, { file: 'aaaaaaaaaaaaaaaa.png' })).status).toBe(422)
 
 		const since = (await call('GET', '/api/version')).body.seq
-		const set = await call('PUT', '/api/me/photo', alice.token, { file: photo })
-		expect(set.body.user).toMatchObject({ id: alice.id, photo })
+		const set = await call('PUT', '/api/me/photo', alice.token, { file: picked })
+		const { photo, photoLarge } = set.body.user
+		expect(photo).toMatch(/\.webp$/)
+		expect(photoLarge).toMatch(/\.webp$/)
+		// The small photo is for avatars, the large one for the profile page; neither grows past the 512 px source.
+		const size = async (f: string) =>
+			(await new Bun.Image(await Bun.file(`${config.files}/${f}`).bytes()).metadata()).width
+		expect(await size(photo)).toBe(192)
+		expect(await size(photoLarge)).toBe(512)
 		const forBob = (await call('GET', `/api/changes?since=${since}`, bob.token)).body.changes as Change[]
 		expect(forBob.find((x) => x.type === 'user')).toMatchObject({ user: { id: alice.id, photo } })
 		const author = async () =>

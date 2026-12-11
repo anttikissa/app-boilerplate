@@ -5,6 +5,7 @@ import { config } from './config'
 import { maxFileBytes } from './files'
 import { log, watchStalls } from './log'
 import { startPlugins } from './plugins'
+import { sizeOldPhotos } from './status'
 import { requireBuild } from './static'
 import { closeAll, openStreams } from './sync'
 import { version } from './version'
@@ -15,6 +16,7 @@ await requireBuild()
 const server = Bun.serve({ port: config.port, hostname: config.hostname, fetch, maxRequestBodySize: maxFileBytes })
 log(`${config.prod ? 'prod' : 'dev'} ${version} on http://${server.hostname}:${server.port}`)
 await startPlugins()
+await sizeOldPhotos()
 
 // Sizes, after startup: logs, database, server code and client bundle.
 setTimeout(() => {
