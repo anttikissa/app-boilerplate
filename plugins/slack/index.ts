@@ -3,7 +3,7 @@
 // xoxc- token, and the d and dbd cookies SLACK_COOKIE and SLACK_DBD), as their own browser does.
 import { existsSync, readFileSync } from 'node:fs'
 import { imageInfo, maxEmojiBytes, maxFileBytes } from '../../server/files'
-import type { Attachment, Preview } from '../../shared/chat'
+import { mentionPattern, urlSpans, type Attachment, type Preview } from '../../shared/chat'
 import type { Plugin } from '../../server/plugins'
 import { customEmojiNamePattern } from '../../shared/rules'
 import { refreshSessionInBrowser } from './browser'
@@ -743,13 +743,18 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		if (emojiOk) scheduleEmojiSync()
 	}
 
-	// One job at a time, so live events and catch-up never interleave.
+	// One job at a time, so live events, catch-up and relayed writes never interleave.
 	let queue = Promise.resolve()
-	const run = (what: string, job: () => Promise<unknown>) =>
-		void (queue = queue.then(job).then(
+	const serial = <T>(job: () => Promise<T>) => {
+		const p = queue.then(job)
+		queue = p.then(
 			() => {},
-			(e) => log(`${what} failed: ${e instanceof Error ? e.message : e}`),
-		))
+			() => {},
+		)
+		return p
+	}
+	const run = (what: string, job: () => Promise<unknown>) =>
+		void serial(job).catch((e) => log(`${what} failed: ${e instanceof Error ? e.message : e}`))
 
 	async function event(e: Record<string, any>) {
 		const following = (channel: string) => !!mirror.find(channel)
@@ -840,46 +845,119 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			)
 	})
 	// Antti's own writes in a mirrored channel go to Slack as him; the mirror shows them once Slack has them.
+	// Each write runs in the event queue, so an older result never overwrites a newer Slack event.
 	const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+	// Escapes text for Slack and turns @username of a mirrored person into a Slack mention; URLs stay as they are.
+	const outgoing = (text: string) => {
+		const urls = urlSpans(text)
+		let out = ''
+		let at = 0
+		for (const m of text.matchAll(mentionPattern)) {
+			const end = m.index + m[0].length
+			const id = !urls.some((u) => m.index < u.end && end > u.start) && mirror.outsideUser(m[1])
+			if (!id) continue
+			out += escape(text.slice(at, m.index)) + `<@${id}>`
+			at = end
+		}
+		return out + escape(text.slice(at))
+	}
 	const fetchOne = async (channel: string, ts: string) => {
 		const one = (method: string) =>
-			call<{ messages: SlackMessage[] }>(method, { channel, ts, latest: ts, oldest: ts, inclusive: 'true', limit: 1 })
-				.then((r) => r.messages.find((x) => x.ts === ts))
-				.catch(() => undefined)
+			call<{ messages: SlackMessage[] }>(method, {
+				channel,
+				ts,
+				latest: ts,
+				oldest: ts,
+				inclusive: 'true',
+				limit: 1,
+			}).then((r) => r.messages.find((x) => x.ts === ts))
 		const m = (await one('conversations.history')) ?? (await one('conversations.replies'))
-		if (m) await message(channel, m)
+		if (!m) throw new Error(`Slack has no message ${channel}/${ts}`)
+		await message(channel, m)
+	}
+	// The ts of the message that shares an uploaded file; Slack fills it in shortly after the upload.
+	const sharedTs = async (file: string, channel: string) => {
+		for (let i = 0; i < 20; i++) {
+			const { file: f } = await call<{ file: { shares?: Record<string, Record<string, { ts: string }[]>> } }>(
+				'files.info',
+				{ file },
+			)
+			const ts = f.shares?.public?.[channel]?.[0]?.ts ?? f.shares?.private?.[channel]?.[0]?.ts
+			if (ts) return ts
+			await Bun.sleep(500)
+		}
+		throw new Error(`Slack did not share file ${file}`)
+	}
+	// Slack names an emoji with a skin tone as name::skin-tone-N.
+	const nameOf = (e: string) => {
+		const custom = e.match(/^:(.+):$/)?.[1]
+		if (custom) return custom
+		const tone = slackName.get(e.slice(-2))
+		if (tone?.startsWith('skin-tone-')) {
+			const base = slackName.get(e.slice(0, -2))
+			return base && `${base}::${tone}`
+		}
+		return slackName.get(e)
 	}
 	const split = (id: string) => id.split('/') as [string, string]
 	mirror.relay({
 		can: (channel, who) => !!me && who === me && !!mirror.find(channel),
-		async post(channel, text, thread, alsoSend) {
-			const r = await call<{ ts: string; message: SlackMessage }>('chat.postMessage', {
-				channel,
-				text: escape(text),
-				...(thread && { thread_ts: split(thread)[1], reply_broadcast: String(alsoSend) }),
-			})
-			await message(channel, { ...r.message, ts: r.ts })
-			return `${channel}/${r.ts}`
-		},
-		async edit(id, text) {
-			const [channel, ts] = split(id)
-			await call('chat.update', { channel, ts, text: escape(text) })
-			await fetchOne(channel, ts)
-		},
-		async remove(id) {
-			const [channel, ts] = split(id)
-			await call('chat.delete', { channel, ts })
-			mirror.deleteMessage(id)
-		},
-		async react(id, e, on) {
-			const [channel, timestamp] = split(id)
-			const name = e.match(/^:(.+):$/)?.[1] ?? slackName.get(e)
-			if (!name) throw new Error(`no Slack name for ${e}`)
-			await call(on ? 'reactions.add' : 'reactions.remove', { channel, timestamp, name }).catch((x) => {
-				if (!/already_reacted|no_reaction/.test(String(x?.message ?? x))) throw x
-			})
-			mirror.react(id, me, e, on)
-		},
+		post: (channel, text, files, thread, alsoSend) =>
+			serial(async () => {
+				const threadTs = thread && split(thread)[1]
+				let ts: string
+				if (files.length) {
+					const ids = []
+					for (const f of files) {
+						const u = await call<{ upload_url: string; file_id: string }>('files.getUploadURLExternal', {
+							filename: f.name,
+							length: f.data.length,
+						})
+						const up = await fetch(u.upload_url, { method: 'POST', body: f.data })
+						if (!up.ok) throw new Error(`upload failed with ${up.status}`)
+						ids.push({ id: u.file_id, title: f.name })
+					}
+					await call('files.completeUploadExternal', {
+						files: JSON.stringify(ids),
+						channel_id: channel,
+						...(text && { initial_comment: outgoing(text) }),
+						...(threadTs && { thread_ts: threadTs }),
+					})
+					ts = await sharedTs(ids[0].id, channel)
+					await fetchOne(channel, ts)
+				} else {
+					const r = await call<{ ts: string; message: SlackMessage }>('chat.postMessage', {
+						channel,
+						text: outgoing(text),
+						...(threadTs && { thread_ts: threadTs, reply_broadcast: String(alsoSend) }),
+					})
+					ts = r.ts
+					await message(channel, { ...r.message, ts })
+				}
+				return `${channel}/${ts}`
+			}),
+		edit: (id, text) =>
+			serial(async () => {
+				const [channel, ts] = split(id)
+				await call('chat.update', { channel, ts, text: outgoing(text) })
+				await fetchOne(channel, ts)
+			}),
+		remove: (id) =>
+			serial(async () => {
+				const [channel, ts] = split(id)
+				await call('chat.delete', { channel, ts })
+				mirror.deleteMessage(id)
+			}),
+		react: (id, e, on) =>
+			serial(async () => {
+				const [channel, timestamp] = split(id)
+				const name = nameOf(e)
+				if (!name) throw new Error(`no Slack name for ${e}`)
+				await call(on ? 'reactions.add' : 'reactions.remove', { channel, timestamp, name }).catch((x) => {
+					if (!/already_reacted|no_reaction/.test(String(x?.message ?? x))) throw x
+				})
+				mirror.react(id, me, e, on)
+			}),
 	})
 	void connect()
 }

@@ -1028,11 +1028,11 @@ function channelView(id: string) {
 
 	const composer = composerView(id)
 	bind(
-		() => !!state.channels[id]?.joined,
-		(joined) => {
+		() => [!!state.channels[id]?.joined, readOnly(id)] as const,
+		([joined, locked]) => {
 			const mirror = !!state.channels[id]?.mirror
 			joinBar.hidden = joined || mirror
-			composer.hidden = !joined || readOnly(id)
+			composer.hidden = !joined || locked
 			headerActions.hidden = !joined
 			renameButton.hidden = leaveButton.hidden = mirror
 		},

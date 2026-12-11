@@ -8,10 +8,7 @@ const react = (on: boolean) =>
 	route('user', async (c) => {
 		const problem = reactionEmojiProblem(c.params.emoji)
 		if (problem) fail(422, 'invalid', problem, { field: 'emoji' })
-		const relay = chat.relayedMessage(c.params.id, c.auth.user.id, false)
-		if (!relay) return ok(chat.react(c.params.id, c.auth.user.id, c.params.emoji, on))
-		await relay.react(c.params.id, c.params.emoji, on)
-		return ok(chat.message(c.params.id, c.auth.user.id))
+		return ok(await chat.react(c.params.id, c.auth.user.id, c.params.emoji, on))
 	})
 
 export const PUT = react(true)

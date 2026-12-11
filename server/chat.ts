@@ -62,7 +62,15 @@ const channelSql = `SELECT c.id, c.name, c.private, c.read_only, c.created_at,
 // and the promise ends once the mirror shows it. Ids are local.
 export type Relay = {
 	can(channelId: string, userId: string): boolean
-	post(channelId: string, text: string, threadId: string | null, alsoSend: boolean): Promise<string>
+	post(
+		channelId: string,
+		userId: string,
+		text: string,
+		files: Attachment[],
+		threadId: string | null,
+		alsoSend: boolean,
+		nonce: string,
+	): Promise<string>
 	edit(messageId: string, text: string): Promise<void>
 	remove(messageId: string): Promise<void>
 	react(messageId: string, emoji: string, on: boolean): Promise<void>
@@ -221,30 +229,17 @@ export function requireMember(channelId: string, viewer: string) {
 }
 
 // Only a plugin changes a mirrored channel, so it stays as the outside service has it. Messages in it go
-// through the plugin's relay (see relayed()), never straight into the database.
+// through the plugin's relay (see relayOf()), never straight into the database.
 export function writable(c: Channel) {
 	if (c.mirror) fail(403, 'read_only', 'This channel mirrors another service. It is read-only here.')
 	return c
 }
 
-// The relay that sends this person's message writes in a mirrored channel, or null for a normal channel.
-export function relayed(channelId: string, viewer: string) {
-	const c = requireMember(channelId, viewer)
+// The relay that carries this person's message writes in a mirrored channel, or null for a normal channel.
+// Message writes check everything first and only then choose the relay or the database.
+function relayOf(c: Channel, viewer: string) {
 	if (!c.mirror) return null
-	const r = relayFor(channelId, viewer)
-	if (!r) fail(403, 'read_only', 'This channel mirrors another service. It is read-only here.')
-	return r
-}
-
-// The relay for a write to an existing message in a mirrored channel, after the same checks a local write gets.
-export function relayedMessage(messageId: string, viewer: string, own: boolean) {
-	const m = message(messageId, viewer)
-	const r = relayed(m.channelId, viewer)
-	if (!r) return null
-	if (own && m.author.id !== viewer) fail(403, 'forbidden', 'Only the message author can change it.')
-	if (m.kind) fail(409, 'system_message', 'System messages cannot be changed.')
-	if (m.deletedAt) fail(409, 'deleted', 'This message is deleted.')
-	return r
+	return relayFor(c.id, viewer) ?? fail(403, 'read_only', 'This channel mirrors another service. It is read-only here.')
 }
 
 // Adds a system message that says what the user did in the channel.
@@ -565,7 +560,7 @@ export function replies(
 }
 
 // Posts a message once per (author, nonce): a retry with the same nonce returns the first message.
-export function post(
+export async function post(
 	channelId: string,
 	viewer: string,
 	text: string,
@@ -578,7 +573,7 @@ export function post(
 		.query<{ id: string }, [string, string]>('SELECT id FROM messages WHERE user_id = ? AND nonce = ?')
 		.get(viewer, nonce)
 	if (existing) return { message: message(existing.id, viewer), created: false }
-	writable(requireMember(channelId, viewer))
+	const relay = relayOf(requireMember(channelId, viewer), viewer)
 	let rootId: string | null = null
 	let rootAuthorId: string | null = null
 	if (threadId) {
@@ -614,6 +609,11 @@ export function post(
 				.get(rootId)
 			if (!hasReplies) fail(409, 'deleted', 'Deleted messages cannot be replied to.')
 		}
+	}
+	if (relay) {
+		const id = await relay.post(channelId, viewer, text, files, rootId, alsoSend, nonce)
+		db.query('UPDATE messages SET nonce = ? WHERE id = ? AND user_id = ?').run(nonce, id, viewer)
+		return { message: message(id, viewer), created: true }
 	}
 	const id = tid('m')
 	db.transaction(() => {
@@ -672,9 +672,9 @@ export function post(
 	return { message: message(id, viewer), created: true }
 }
 
-export function editMessage(messageId: string, viewer: string, text?: string, files?: Attachment[]) {
+export async function editMessage(messageId: string, viewer: string, text?: string, files?: Attachment[]) {
 	const m = message(messageId, viewer)
-	writable(requireMember(m.channelId, viewer))
+	const relay = relayOf(requireMember(m.channelId, viewer), viewer)
 	if (m.author.id !== viewer) fail(403, 'forbidden', 'Only the message author can edit it.')
 	if (m.kind) fail(409, 'system_message', 'System messages cannot be edited.')
 	if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be edited.')
@@ -686,6 +686,12 @@ export function editMessage(messageId: string, viewer: string, text?: string, fi
 	const nextFilesJson = nextFiles.length ? stringify(nextFiles, 'short') : null
 	const prevFilesJson = m.files.length ? stringify(m.files, 'short') : null
 	if (m.text === nextText && prevFilesJson === nextFilesJson) return m
+	if (relay) {
+		if (prevFilesJson !== nextFilesJson)
+			fail(422, 'invalid', 'The files of a message in a mirrored channel cannot change.', { field: 'files' })
+		await relay.edit(messageId, nextText)
+		return message(messageId, viewer)
+	}
 	db.transaction(() => {
 		db.query('UPDATE messages SET text = ?, files = ?, edited_at = ? WHERE id = ?').run(
 			nextText,
@@ -700,12 +706,16 @@ export function editMessage(messageId: string, viewer: string, text?: string, fi
 	return message(messageId, viewer)
 }
 
-export function deleteMessage(messageId: string, viewer: string) {
+export async function deleteMessage(messageId: string, viewer: string) {
 	const m = message(messageId, viewer)
-	writable(requireMember(m.channelId, viewer))
+	const relay = relayOf(requireMember(m.channelId, viewer), viewer)
 	if (m.author.id !== viewer) fail(403, 'forbidden', 'Only the message author can delete it.')
 	if (m.kind) fail(409, 'system_message', 'System messages cannot be deleted.')
 	if (m.deletedAt) return m
+	if (relay) {
+		await relay.remove(messageId)
+		return message(messageId, viewer)
+	}
 	db.transaction(() => {
 		db.query(
 			"UPDATE messages SET text = '', files = NULL, edited_at = NULL, deleted_at = ?, pinned_at = NULL, pinned_by = NULL WHERE id = ?",
@@ -756,14 +766,18 @@ export function pins(channelId: string, viewer: string) {
 	return toMessages(rows, viewer)
 }
 
-export function react(messageId: string, viewer: string, emoji: string, on: boolean) {
+export async function react(messageId: string, viewer: string, emoji: string, on: boolean) {
 	const m = message(messageId, viewer)
-	writable(requireMember(m.channelId, viewer))
+	const relay = relayOf(requireMember(m.channelId, viewer), viewer)
 	if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be reacted to.')
 	if (on) {
 		const custom = customEmojiNameOf(emoji)
 		if (custom && !db.query('SELECT 1 FROM custom_emoji WHERE name = ?').get(custom))
 			fail(422, 'invalid', 'Unknown custom emoji.', { field: 'emoji' })
+	}
+	if (relay) {
+		if (m.reactions.some((r) => r.emoji === emoji && r.mine) !== on) await relay.react(messageId, emoji, on)
+		return message(messageId, viewer)
 	}
 	db.transaction(() => {
 		const changed = on

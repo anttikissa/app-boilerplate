@@ -111,7 +111,7 @@ async function run(command: string, args: string[] = []) {
 		const alice = await signup('alice', 'local-chat-demo')
 		await signup('bob', 'local-chat-demo')
 		const channel = createChannel(alice.id, 'builds')
-		post(channel.id, alice.id, fixture.history.messages[0].text, [], null, tid('n', 4))
+		await post(channel.id, alice.id, fixture.history.messages[0].text, [], null, tid('n', 4))
 		db.exec('COMMIT')
 	} catch (error) {
 		db.exec('ROLLBACK')

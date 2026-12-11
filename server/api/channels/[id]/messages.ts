@@ -36,16 +36,8 @@ export const POST = route('user', NewMessage, async (c) => {
 	// A message needs text or a file.
 	const problem = messageProblem(text)
 	if (problem && (!files.length || text.trim())) fail(422, 'invalid', problem, { field: 'text' })
-	const relay = chat.relayed(c.params.id, c.auth.user.id)
-	if (relay) {
-		if (files.length) fail(422, 'invalid', 'Files cannot be sent to a mirrored channel yet.', { field: 'files' })
-		const root = threadId && chat.message(threadId, c.auth.user.id)
-		if (root && root.channelId !== c.params.id) fail(422, 'invalid', 'threadId is in another channel.')
-		const id = await relay.post(c.params.id, text, root ? (root.threadId ?? root.id) : null, alsoSend)
-		return ok(chat.message(id, c.auth.user.id), 201)
-	}
 	const attached = files.map((f) => attachment(f.file, f.name))
-	const { message: m, created } = chat.post(
+	const { message: m, created } = await chat.post(
 		c.params.id,
 		c.auth.user.id,
 		text.trim() ? text : '',

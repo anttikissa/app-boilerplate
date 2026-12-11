@@ -73,7 +73,7 @@ function trimUrl(raw: string): { text: string; href: string } | null {
 	return null
 }
 
-function urlSpans(text: string) {
+export function urlSpans(text: string) {
 	const spans: { start: number; end: number; text: string; href: string }[] = []
 	for (const m of text.matchAll(urlPattern)) {
 		const link = trimUrl(m[0])

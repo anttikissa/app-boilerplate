@@ -337,6 +337,11 @@ matching URL-first span exclusion in Swift): allow only validated
 unmatched closing brackets while keeping balanced brackets inside URLs,
 and never let `@username` matches split a URL path.
 
+Relay writes to an outside service go through the same chat function
+as local writes: it validates once, then dispatches to the database or
+the relay. The plugin runs each relayed write in its event queue, and a
+retried post with the same nonce never posts twice.
+
 In mirror plugins, pre-populate known channel names before importing
 history and resolve unmirrored referenced IDs (channels as well as
 users) through the upstream API with caching, treating empty labels

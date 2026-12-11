@@ -7,6 +7,7 @@ import type { Attachment, Preview } from '../shared/chat'
 import { customEmojiNamePattern } from '../shared/rules'
 import { tidAt } from '../shared/tid'
 import { readListeners, relays, saveMentions } from './chat'
+import { config } from './config'
 import { db } from './db'
 import { saveEmojiImage, saveFile } from './files'
 import { fail } from './http'
@@ -128,22 +129,49 @@ export function mirror(source: string) {
 			})
 		},
 
+		// The outside id of the mirrored person with this username, or null.
+		outsideUser: (username: string) => {
+			const id = db.query<{ id: string }, [string]>('SELECT id FROM users WHERE username = ?').get(username)?.id
+			return (id && outside(id)) ?? null
+		},
+
 		// Sends a person's writes in a mirrored channel to the outside service, with outside ids. Each call
 		// ends once the plugin has mirrored the result; post returns the outside id of the new message.
+		// A retry of a post still in progress (same person and nonce) waits for it instead of posting again.
 		relay(r: {
 			can(channel: string, user: string): boolean
-			post(channel: string, text: string, thread: string | null, alsoSend: boolean): Promise<string>
+			post(
+				channel: string,
+				text: string,
+				files: { name: string; data: Uint8Array<ArrayBuffer> }[],
+				thread: string | null,
+				alsoSend: boolean,
+			): Promise<string>
 			edit(message: string, text: string): Promise<void>
 			remove(message: string): Promise<void>
 			react(message: string, emoji: string, on: boolean): Promise<void>
 		}) {
+			const posting = new Map<string, Promise<string>>()
 			relays.push({
 				can: (channelId, userId) => {
 					const [channel, user] = [outside(channelId), outside(userId)]
 					return !!channel && !!user && r.can(channel, user)
 				},
-				post: async (channelId, text, threadId, alsoSend) =>
-					need(await upstream(r.post(outsideOf(channelId), text, threadId && outsideOf(threadId), alsoSend))),
+				post: (channelId, userId, text, files, threadId, alsoSend, nonce) => {
+					const key = `${userId}/${nonce}`
+					const pending = posting.get(key)
+					if (pending) return pending
+					const p = (async () => {
+						const data = await Promise.all(
+							files.map(async (f) => ({ name: f.name, data: await Bun.file(`${config.files}/${f.file}`).bytes() })),
+						)
+						return need(
+							await upstream(r.post(outsideOf(channelId), text, data, threadId && outsideOf(threadId), alsoSend)),
+						)
+					})().finally(() => posting.delete(key))
+					posting.set(key, p)
+					return p
+				},
 				edit: (messageId, text) => upstream(r.edit(outsideOf(messageId), text)),
 				remove: (messageId) => upstream(r.remove(outsideOf(messageId))),
 				react: (messageId, emoji, on) => upstream(r.react(outsideOf(messageId), emoji, on)),

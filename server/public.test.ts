@@ -21,10 +21,10 @@ describe('public crawlability and content negotiation', () => {
 	test('serves robots.txt, sitemap.xml (filtering thin channels), info pages, and crawlable channel HTML/Markdown with escaping', async () => {
 		const alice = await signup(tid('u'), 'pass-crawl-123')
 		const thin = chat.createChannel(alice.id, `thin-${tid('c').slice(-6)}`)
-		chat.post(thin.id, alice.id, 'Short note.', [], null, tid('n', 4))
+		await chat.post(thin.id, alice.id, 'Short note.', [], null, tid('n', 4))
 
 		const ch = chat.createChannel(alice.id, `pub-${tid('c').slice(-6)}`)
-		chat.post(
+		await chat.post(
 			ch.id,
 			alice.id,
 			'Hello <script>alert(1)</script> $& $$100 (https://example.com/docs?a=1&b=2) javascript:alert(1)',
@@ -32,7 +32,7 @@ describe('public crawlability and content negotiation', () => {
 			null,
 			tid('n', 4),
 		)
-		chat.post(
+		await chat.post(
 			ch.id,
 			alice.id,
 			'This public channel has enough conversation to be listed in sitemap.xml so search engines and agents land on useful text instead of an empty room. Anyone can join, post replies, react with emoji, or connect an AI agent over HTTP.',
@@ -113,7 +113,7 @@ describe('public crawlability and content negotiation', () => {
 
 		// Public thread pages render parent + replies in HTML and Markdown; missing or wrong channel returns 404.
 		const root = chat.history(ch.id, '', 10).messages.find((m) => !m.kind)!
-		chat.post(ch.id, alice.id, 'Thread follow-up note', [], root.id, tid('n', 4))
+		await chat.post(ch.id, alice.id, 'Thread follow-up note', [], root.id, tid('n', 4))
 		const thHtmlRes = await get(`/c/${ch.id}/t/${root.id}`, { accept: 'text/html' })
 		expect(thHtmlRes.status).toBe(200)
 		const thHtml = await thHtmlRes.text()
