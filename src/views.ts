@@ -53,6 +53,7 @@ import {
 	openThreadRoute,
 	pendingIds,
 	pinMessage,
+	sendAgain,
 	setStatus,
 	shownStatus,
 	renameChannel,
@@ -1546,19 +1547,11 @@ function pendingMessageView(id: string) {
 		{
 			type: 'button',
 			class: 'quiet',
-			onclick: () => {
-				if (!window.confirm(copy.confirmSendAgain)) return
-				const p = snapshot(deep(state.pendingSends[id]))
-				try {
-					send(p.channelId, p.text, p.files, p.threadId, p.alsoSend)
-					discardSend(id)
-				} catch (e) {
-					toast((e as Error).message)
-				}
-			},
+			onclick: () => sendAgain(id),
 		},
 		copy.sendAgain,
 	)
+	const warning = h('p', { class: 'meta' }, copy.mayHavePosted)
 	const actions = h(
 		'div',
 		{ class: 'actions', hidden: true },
@@ -1572,12 +1565,13 @@ function pendingMessageView(id: string) {
 			actions.hidden = !kind
 			editButton.hidden = kind !== 'refused'
 			resend.hidden = kind !== 'uncertain'
+			warning.hidden = kind !== 'uncertain'
 		},
 	)
 	bind(
 		() => {
 			const p = state.pendingSends[id]
-			return p?.refusal ?? (p?.late ? copy.stillWaiting : copy.sending)
+			return p?.refusal ?? (p?.uncertain ? copy.notConfirmed : p?.late ? copy.stillWaiting : copy.sending)
 		},
 		(label) => (status.textContent = label),
 	)
@@ -1593,7 +1587,14 @@ function pendingMessageView(id: string) {
 				{ class: 'message-main' },
 				h('header', {}, h('span', { class: 'nick' }, nameOf(author)), status),
 				h('p', { class: 'text' }, pending.text),
-				pending.files.map((file) => h('div', { class: 'meta' }, file.name)),
+				pending.files.length
+					? h(
+							'div',
+							{ class: 'files' },
+							pending.files.map((f) => fileView(id, f)),
+						)
+					: null,
+				warning,
 				actions,
 			),
 		),
@@ -2040,7 +2041,7 @@ function fileView(id: string, f: Attachment) {
 				target: '_blank',
 				rel: 'noopener',
 				onclick: (e: MouseEvent) => {
-					if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+					if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !state.messages[id]) return
 					e.preventDefault()
 					openGallery(id, f.file)
 				},

@@ -710,6 +710,14 @@ function confirmSend(s: State, m: Message, nonce: string) {
 	if (m.threadId) s.threadDividers[m.threadId] = null
 }
 
+// Sends a pending message again with the same nonce, so the server returns the first post if it has one.
+export function sendAgain(nonce: string) {
+	if (localStorage.getItem(outboxPrefix() + nonce) === null) return discardSend(nonce)
+	const p = { ...state.pendingSends[nonce], late: false, uncertain: false }
+	setState((s) => void (s.pendingSends[nonce] = p))
+	void deliver(p, Date.now())
+}
+
 export function discardSend(nonce: string) {
 	setState((s) => forgetSend(s, nonce))
 }
@@ -744,14 +752,14 @@ export function send(
 	void deliver(p)
 }
 
-async function deliver(p: PendingSend) {
+async function deliver(p: PendingSend, start = tidTime(p.nonce)) {
 	const { channelId, text, files, threadId, alsoSend, nonce } = p
 	const late = setTimeout(
 		() =>
 			setState((s) => {
 				if (s.pendingSends[nonce]) s.pendingSends[nonce].late = true
 			}),
-		Math.max(0, 5000 - (Date.now() - tidTime(nonce))),
+		Math.max(0, 5000 - (Date.now() - start)),
 	)
 	const key = outboxPrefix() + nonce
 	try {
