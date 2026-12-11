@@ -589,9 +589,9 @@ component; later uses reuse it.
   through Slack's image proxy and saved as channel files, so neither the
   browser nor the server loads arbitrary outside URLs.
 - Read positions sync both ways at channel level: reading a channel here
-  calls `conversations.mark`, and Slack's `*_marked` events and each
-  sync's `last_read` move the position here. Thread reads are not synced
-  yet.
+  calls `conversations.mark`, and Slack's `*_marked` events move the
+  position here. Each sync's `last_read` only moves it forward, because
+  Slack can lag behind reads made here. Thread reads are not synced yet.
 - Never call a mirror "at parity" without listing the outside features
   it does not mirror yet (now: thread read sync, outbound custom emoji,
   changing the files of a sent message, and on iOS link preview cards

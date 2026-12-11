@@ -1,5 +1,6 @@
 // Unit tests for Slack markup formatting, channel reference fallback, redundant link collapsing, and mirror text repair.
 import { describe, expect, test } from 'bun:test'
+import { db } from '../../server/db'
 import { mirror } from '../../server/mirror'
 import { collapseRedundantLinks, formatSlackText, isAllowedSlackEmojiUrl, resolveSlackEmoji } from './index'
 
@@ -69,6 +70,29 @@ describe('mirror message repair', () => {
 		expect(m.messagesMatching('*#design*')).toEqual([
 			{ id: 'C1/1700000001.000100', text: 'See #design and https://example.com/a/' },
 		])
+	})
+
+	test('moves read positions back only on live marks, never on catch-up', () => {
+		const m = mirror('slack-read-test')
+		m.user({ id: 'U1', names: ['bob'], displayName: 'Bob' })
+		m.channel({ id: 'C1', name: 'random', createdAt: 1_700_000_000_000 })
+		for (const s of [1, 2]) m.message({ id: `C1/${s}`, channel: 'C1', user: 'U1', text: 'hi', createdAt: s * 1000 })
+		m.member('C1', 'U1', true)
+		const read = () =>
+			db
+				.query<{ text: string | null }, []>(
+					`SELECT (SELECT text FROM messages WHERE id = last_read_id) AS text FROM members
+					WHERE channel_id = (SELECT id FROM channels WHERE name = 'random')`,
+				)
+				.get()!.text
+		for (const s of [1, 2]) m.setText(`C1/${s}`, `m${s}`)
+		m.setRead('C1', 'U1', 2000)
+		m.setRead('C1', 'U1', 1000, true)
+		expect(read()).toBe('m2')
+		m.setRead('C1', 'U1', 0, true)
+		expect(read()).toBe('m2')
+		m.setRead('C1', 'U1', 1000)
+		expect(read()).toBe('m1')
 	})
 })
 

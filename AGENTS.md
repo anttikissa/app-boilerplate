@@ -356,6 +356,11 @@ users) through the upstream API with caching, treating empty labels
 (such as `<#C123|>`) as missing (`||`, never `??`) so imported messages
 never store raw outside IDs or bare `#`.
 
+In mirror plugins, a catch-up sync (at startup or on reconnect) only
+moves per-person state such as read positions forward; only live
+outside events may move it back, because the outside service can lag
+behind changes made here.
+
 ## Tests
 
 `./test` runs `bun check` beside `bun test --parallel`; run it for

@@ -184,8 +184,9 @@ export function mirror(source: string) {
 			})
 		},
 
-		// Sets a person's read position in a channel to its newest message sent at or before a time.
-		setRead(channel: string, user: string, at: number) {
+		// Sets a person's read position in a channel to its newest message sent at or before a time. With
+		// forwardOnly, it never moves the position back (a catch-up must not undo newer reads here).
+		setRead(channel: string, user: string, at: number, forwardOnly = false) {
 			const channelId = need(channel)
 			const userId = need(user)
 			const readId = db
@@ -197,9 +198,9 @@ export function mirror(source: string) {
 			const changed = db
 				.query(
 					`UPDATE members SET last_read_id = ?1, marked_unread = 0 WHERE channel_id = ?2 AND user_id = ?3
-					AND (last_read_id IS NOT ?1 OR marked_unread != 0)`,
+					AND (last_read_id IS NOT ?1 OR marked_unread != 0) AND (?4 = 0 OR last_read_id < ?1)`,
 				)
-				.run(readId, channelId, userId).changes
+				.run(readId, channelId, userId, forwardOnly ? 1 : 0).changes
 			if (changed) record('member', channelId, channelId, userId)
 		},
 
