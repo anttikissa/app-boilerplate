@@ -1,6 +1,8 @@
 // Interactive CLI to sign in to Slack with headless Chromium (email magic code) or silently refresh the saved profile.
 import { createInterface } from 'node:readline/promises'
 import { loginWithEmailCode, refreshSessionInBrowser } from './browser'
+import { serveCaptcha } from './captcha'
+import { startProxyRelay } from './proxy'
 import { normalizeWorkspace, saveSlackSessionToEnv, verifySlackSession } from './session'
 
 function flag(name: string): string | undefined {
@@ -21,11 +23,14 @@ async function promptLine(question: string): Promise<string> {
 
 if (has('help') || has('h')) {
 	console.log(`Usage:
-  bun --no-env-file plugins/slack/login.ts --workspace <slug> --email <email> [--prod] [--data <dir>] [--profile <dir>] [--restart <unit>]
+  bun --no-env-file plugins/slack/login.ts --workspace <slug> --email <email> [--prod] [--data <dir>] [--profile <dir>] [--restart <unit>] [--captcha-port <port>] [--proxy <host:port> --proxy-file <file> [--proxy-user-suffix <text>]]
   bun --no-env-file plugins/slack/login.ts --refresh [--workspace <slug>] [--prod] [--data <dir>] [--profile <dir>] [--restart <unit>]
 
 Signs in to Slack via headless Chromium using a persistent browser profile, verifies the session,
-and writes SLACK_TOKEN, SLACK_COOKIE, SLACK_DBD, and SLACK_WORKSPACE to .env.dev (or .env.prod with --prod).`)
+and writes SLACK_TOKEN, SLACK_COOKIE, SLACK_DBD, and SLACK_WORKSPACE to .env.dev (or .env.prod with --prod).
+With --captcha-port, a CAPTCHA opens a page on 127.0.0.1:<port> where a person can solve it.
+With --proxy, the sign-in browser goes through that proxy. The file holds the user on line 1 and the password on line 2;
+--proxy-user-suffix is appended to the user (for example a provider's country or session option).`)
 	process.exit(0)
 }
 
@@ -35,6 +40,7 @@ const profileDir = flag('profile') ?? `${dataDir}/slack/browser-profile`
 const envFile = prod ? '.env.prod' : '.env.dev'
 const envPath = new URL(`../../${envFile}`, import.meta.url).pathname
 const restartUnit = flag('restart')
+const captchaPort = flag('captcha-port')
 
 async function finish(session: Awaited<ReturnType<typeof loginWithEmailCode>>['session'], note: string) {
 	const check = await verifySlackSession(session)
@@ -76,13 +82,27 @@ try {
 		const rawWorkspace = flag('workspace') ?? (await promptLine('Slack workspace (e.g. myteam): '))
 		const workspace = normalizeWorkspace(rawWorkspace)
 		const email = flag('email') ?? (await promptLine('Email address: '))
+		const proxy = flag('proxy')
+		let relay: Awaited<ReturnType<typeof startProxyRelay>> | undefined
+		if (proxy) {
+			const [user, password] = (await Bun.file(flag('proxy-file') ?? '').text()).trimEnd().split(/\r?\n/)
+			if (!user || !password) throw new Error('--proxy-file must hold the user on line 1 and the password on line 2.')
+			relay = await startProxyRelay(proxy, user + (flag('proxy-user-suffix') ?? ''), password)
+			console.log(`Using proxy ${proxy}.`)
+		}
 		const { session, alreadySignedIn } = await loginWithEmailCode({
 			profileDir,
 			workspace,
 			email,
 			log: (msg) => console.log(msg),
 			askCode: () => promptLine('Enter the 6-character code from your email: '),
+			proxyServer: relay?.url,
+			...(captchaPort && {
+				solveCaptcha: (browser, isSolved) =>
+					serveCaptcha(browser, Number(captchaPort), isSolved, (msg) => console.log(msg)),
+			}),
 		})
+		relay?.stop()
 		await finish(session, alreadySignedIn ? 'Reused active profile' : 'Logged in')
 	}
 } catch (err) {

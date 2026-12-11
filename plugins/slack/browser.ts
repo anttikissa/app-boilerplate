@@ -12,7 +12,7 @@ type CdpCookie = {
 	secure: boolean
 }
 
-type BrowserHandle = {
+export type BrowserHandle = {
 	cdp: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<any>
 	sessionId: string
 	navigate: (url: string) => Promise<void>
@@ -33,6 +33,10 @@ export type EmailCodeLoginOptions = {
 	workspace: string
 	email: string
 	askCode: () => Promise<string>
+	// Sends all browser traffic through this proxy (for example a local relay URL).
+	proxyServer?: string
+	// Lets a person solve a CAPTCHA in the headless page; resolves when the person is done.
+	solveCaptcha?: (browser: BrowserHandle, isSolved: () => Promise<boolean>) => Promise<void>
 	log?: (message: string) => void
 }
 
@@ -115,7 +119,7 @@ export function pickSlackCookies(cookies: CdpCookie[]): { cookie?: string; dbd?:
 }
 
 // Opens headless Chromium on a persistent profile with clean CDP shutdown so Chrome 158 flushes cookies.
-export async function openBrowser(profileDir: string): Promise<BrowserHandle> {
+export async function openBrowser(profileDir: string, proxyServer?: string): Promise<BrowserHandle> {
 	mkdirSync(profileDir, { recursive: true, mode: 0o700 })
 	const portFile = `${profileDir}/DevToolsActivePort`
 	if (existsSync(portFile)) rmSync(portFile, { force: true })
@@ -135,6 +139,7 @@ export async function openBrowser(profileDir: string): Promise<BrowserHandle> {
 			'--disable-sync',
 			'--disable-default-apps',
 			'--disable-features=Translate,OptimizationHints,MediaRouter',
+			...(proxyServer ? [`--proxy-server=${proxyServer}`] : []),
 			'about:blank',
 		],
 		{ stdout: 'ignore', stderr: 'ignore' },
@@ -405,7 +410,7 @@ export async function loginWithEmailCode(opts: EmailCodeLoginOptions): Promise<E
 	const log = opts.log ?? (() => {})
 
 	return withProfileLock(opts.profileDir, async () => {
-		const browser = await openBrowser(opts.profileDir)
+		const browser = await openBrowser(opts.profileDir, opts.proxyServer)
 		try {
 			log(`Opening https://${workspace}.slack.com/ in headless Chromium...`)
 			await browser.navigate(`https://${workspace}.slack.com/`)
@@ -460,14 +465,19 @@ export async function loginWithEmailCode(opts: EmailCodeLoginOptions): Promise<E
 
 			// 3. Wait for the 6-character email confirmation code screen.
 			log('Submitted email; waiting for Slack confirmation code prompt...')
-			const codePromptDeadline = Date.now() + 25_000
+			let codePromptDeadline = Date.now() + 25_000
 			let codeReady = false
 			let lastAlert = ''
 			while (Date.now() < codePromptDeadline) {
 				await sleep(500)
 				const state = await inspectPageState(browser, workspace)
 				if (state.captcha) {
-					throw new Error('Slack showed a CAPTCHA after submitting email. Stopping without bypassing it.')
+					if (!opts.solveCaptcha) {
+						throw new Error('Slack showed a CAPTCHA after submitting email. Stopping without bypassing it.')
+					}
+					await opts.solveCaptcha(browser, async () => !(await inspectPageState(browser, workspace)).captcha)
+					codePromptDeadline = Date.now() + 25_000
+					continue
 				}
 				if (state.hasCodeField) {
 					codeReady = true
@@ -502,7 +512,7 @@ export async function loginWithEmailCode(opts: EmailCodeLoginOptions): Promise<E
 
 			// 5. Wait for Slack to complete login and boot the web client.
 			log('Code entered; waiting for Slack to sign in...')
-			const loginDeadline = Date.now() + 40_000
+			let loginDeadline = Date.now() + 40_000
 			let clickedBrowserLink = false
 			let forcedRedirect = false
 			let codeAlert = ''
@@ -510,7 +520,12 @@ export async function loginWithEmailCode(opts: EmailCodeLoginOptions): Promise<E
 				await sleep(700)
 				const state = await inspectPageState(browser, workspace)
 				if (state.captcha) {
-					throw new Error('Slack showed a CAPTCHA after entering the code. Stopping without bypassing it.')
+					if (!opts.solveCaptcha) {
+						throw new Error('Slack showed a CAPTCHA after entering the code. Stopping without bypassing it.')
+					}
+					await opts.solveCaptcha(browser, async () => !(await inspectPageState(browser, workspace)).captcha)
+					loginDeadline = Date.now() + 40_000
+					continue
 				}
 				const session = await readSession(browser, workspace)
 				if (session) {
