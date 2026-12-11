@@ -258,6 +258,11 @@ float over the pane header (such as `.pill`) to
 than a hardcoded `top` offset, so they stay clear of the iOS status bar
 and align with the header text beneath them.
 
+Give every menu or sheet that a touch long press opens
+`-webkit-user-select: none` and `user-select: none`, because iOS keeps
+the same press going after the menu appears and selects whatever text
+or emoji now sits under the finger.
+
 In `server/validate.ts`, `''` and `null` count as missing (`undefined`
 in `.optional()`), so in `PATCH` endpoints where an empty string clears
 a field while omitting it preserves the current value, use a custom

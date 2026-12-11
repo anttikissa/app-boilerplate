@@ -1579,6 +1579,8 @@ dialog.message-menu[open] {
 	width: fit-content;
 	min-width: 16rem;
 	border-radius: var(--radius-lg);
+	-webkit-user-select: none;
+	user-select: none;
 }
 dialog.message-menu.anchored {
 	position: fixed;
