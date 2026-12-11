@@ -548,8 +548,24 @@ component; later uses reuse it.
   lowercase `:name:` codes (validated against the catalog on add,
   always removable, while status emoji remain Unicode-only). On
   `--private` servers, `/files/` requires a signed-in viewer before
-  checking `uploads`. Files and outbound custom emoji uploads are not
-  mirrored yet.
+  checking `uploads`. Outbound custom emoji uploads are not mirrored
+  yet.
+- Slack files are real uploads here: each Slack file id is downloaded
+  once (only from files.slack.com, at most 10 MB) and tied to its
+  channel, so whoever can see the channel can open it. A file that
+  cannot be saved shows as a 📎 name in the text, and each sync tries
+  those messages again.
+- Slack link previews (unfurls) are stored as message `previews` and
+  shown as cards under the message. Preview images are fetched only
+  through Slack's image proxy and saved as channel files, so neither the
+  browser nor the server loads arbitrary outside URLs.
+- Read positions sync both ways at channel level: reading a channel here
+  calls `conversations.mark`, and Slack's `*_marked` events and each
+  sync's `last_read` move the position here. Thread reads are not synced
+  yet.
+- Never call a mirror "at parity" without listing the outside features
+  it does not mirror yet (now: thread read sync, outbound custom emoji,
+  and link preview cards on iOS).
 - Restore confirmed memberships in known channels and apply live join
   events before fetching message history. A history failure must not
   leave the membership stale. On initial import, add membership after
