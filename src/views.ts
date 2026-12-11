@@ -2642,11 +2642,13 @@ export function updatePill() {
 	return pill
 }
 
-const shortDate = (iso: string) => {
-	const d = new Date(iso)
-	return Number.isNaN(d.getTime())
-		? ''
-		: new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(d)
+const changelogTime = (iso: string) => {
+	const t = h('time', { datetime: iso })
+	bind(
+		() => state.clock,
+		(clock) => (t.textContent = time(iso, clock)),
+	)
+	return t
 }
 
 export async function showChangelog() {
@@ -2674,11 +2676,10 @@ export async function showChangelog() {
 	const updateBtn = hasUpdate
 		? h('button', { type: 'button', class: 'primary', onclick: () => location.reload() }, copy.updateApp)
 		: null
-	const d = dialog(
-		copy.changelog,
-		[
-			summary,
-			h(
+	let items: HTMLElement
+	const dispose = scope(
+		() =>
+			(items = h(
 				'ul',
 				{ class: 'changelog' },
 				data.commits.map((c) =>
@@ -2689,17 +2690,20 @@ export async function showChangelog() {
 							'div',
 							{ class: 'changelog-meta' },
 							h('code', { class: 'changelog-hash' }, c.hash),
-							c.date && h('time', { datetime: c.date }, shortDate(c.date)),
+							c.date && changelogTime(c.date),
 							c.isNew && h('span', { class: 'changelog-badge is-new' }, copy.changelogNew),
 							c.isCurrent && h('span', { class: 'changelog-badge is-current' }, copy.changelogCurrent),
 						),
 						h('p', { class: 'changelog-subject' }, c.subject),
 					),
 				),
-			),
-			h('div', { class: 'dialog-actions' }, close, updateBtn),
-		],
+			)),
+	)
+	const d = dialog(
+		copy.changelog,
+		[summary, items!, h('div', { class: 'dialog-actions' }, close, updateBtn)],
 		updateBtn ?? close,
 		'dialog-changelog',
 	)
+	d.addEventListener('close', dispose)
 }
