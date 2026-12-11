@@ -52,6 +52,7 @@ export const config = {
 	prod,
 	test,
 	name,
+	envPath: test ? '' : path(envFile),
 	dist: path(prod ? 'dist-prod' : 'dist-dev'),
 	port: Number(flag('port', prod ? '6800' : '4040')),
 	// Loopback only: Caddy on the same host serves prod, and dev accounts are disposable.

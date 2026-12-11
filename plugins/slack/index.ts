@@ -1,10 +1,21 @@
 // Mirrors the Slack channels one person is in, read-only: a week of history at first, then live changes
 // over Slack's real-time WebSocket. It signs in as that person with their web session (SLACK_TOKEN, an
 // xoxc- token, and the d and dbd cookies SLACK_COOKIE and SLACK_DBD), as their own browser does.
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { maxEmojiBytes } from '../../server/files'
 import type { Plugin } from '../../server/plugins'
 import { customEmojiNamePattern } from '../../shared/rules'
+import { refreshSessionInBrowser } from './browser'
+import {
+	applySetCookies,
+	buildCookieHeader,
+	cleanSecret,
+	refreshTokenFromCookie,
+	saveSlackSessionToEnv,
+	type SlackSession,
+	slackUserAgent,
+	workspaceFromUrl,
+} from './session'
 
 type SlackUser = {
 	id: string
@@ -30,8 +41,7 @@ type SlackMessage = {
 type SlackChannel = { id: string; name: string; created: number; is_archived?: boolean }
 
 const week = 7 * 24 * 3600 * 1000
-const userAgent =
-	'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+const userAgent = slackUserAgent
 const emoji = new Map(
 	readFileSync(new URL('emoji.txt', import.meta.url), 'utf8')
 		.split('\n')
@@ -190,44 +200,76 @@ async function downloadEmoji(startUrl: string): Promise<Uint8Array | null> {
 	return null
 }
 
-export const start: Plugin['start'] = ({ mirror, secret, log }) => {
-	const clean = (s: string) => s.trim().replace(/^['"]|['"]$/g, '')
-	const token = clean(secret('TOKEN'))
-	const dCookie = clean(secret('COOKIE'))
-	let dbdCookie = clean(secret('DBD'))
-	const cookieHeader = () => (dbdCookie ? `d=${dCookie}; dbd=${dbdCookie}` : `d=${dCookie}`)
+export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, envPath, log }) => {
+	const session: SlackSession = {
+		token: cleanSecret(secret('TOKEN')),
+		cookie: cleanSecret(secret('COOKIE')),
+		dbd: cleanSecret(optionalSecret('DBD')) || undefined,
+		workspace: cleanSecret(optionalSecret('WORKSPACE')) || undefined,
+	}
+	const profileDir = `${data}/browser-profile`
+	const cookieHeader = () => buildCookieHeader(session)
 	let me = ''
 	const people = new Map<string, SlackUser>()
 	const channelNames = new Map<string, string | null>()
 	let slackEmoji = new Map<string, string>()
+	let refreshing: Promise<boolean> | null = null
 
-	function updateCookies(res: Response) {
-		let updated = false
-		for (const raw of res.headers.getSetCookie?.() ?? []) {
-			const m = /^dbd=([^;]+)/.exec(raw)
-			if (m && m[1] !== dbdCookie) {
-				dbdCookie = m[1]
-				updated = true
-			}
+	function persistSession() {
+		if (!envPath) return
+		try {
+			saveSlackSessionToEnv(envPath, session)
+		} catch (e) {
+			log(`failed to save refreshed Slack credentials: ${e instanceof Error ? e.message : e}`)
 		}
-		return updated
 	}
 
-	// Refreshes the short-lived dbd cookie by visiting app.slack.com with the long-lived d cookie.
-	async function refreshDbd() {
-		const res = await fetch('https://app.slack.com/', {
-			headers: { cookie: `d=${dCookie}`, 'user-agent': userAgent },
-			redirect: 'manual',
-		})
-		if (updateCookies(res)) return true
-		const loc = res.headers.get('location')
-		if (!loc) return false
-		const next = await fetch(new URL(loc, 'https://app.slack.com/'), {
-			headers: { cookie: cookieHeader(), 'user-agent': userAgent },
-			redirect: 'manual',
-		})
-		return updateCookies(next)
+	function applySession(next: SlackSession) {
+		session.token = next.token
+		session.cookie = next.cookie
+		session.dbd = next.dbd
+		if (next.workspace) session.workspace = next.workspace
+		persistSession()
 	}
+
+	// Refreshes expired xoxc tokens via HTTP redirect, falling back to the saved Chromium profile for DBSC dbd renewal.
+	function refreshSession(reason: string): Promise<boolean> {
+		if (refreshing) return refreshing
+		refreshing = (async () => {
+			const httpRes = await refreshTokenFromCookie(session)
+			if (httpRes.status === 'ok') {
+				applySession(httpRes.session)
+				const changed = [httpRes.tokenChanged && 'token', httpRes.cookieChanged && 'd', httpRes.dbdChanged && 'dbd']
+					.filter(Boolean)
+					.join(', ')
+				log(`refreshed Slack session via HTTP (${changed || 'reverified'}) after ${reason}`)
+				return true
+			}
+			if (httpRes.status === 'rate_limited') {
+				await Bun.sleep(httpRes.retryAfterMs)
+				return false
+			}
+			if (existsSync(profileDir) && (httpRes.status === 'blocked' || httpRes.status === 'signed_out')) {
+				try {
+					const browserRes = await refreshSessionInBrowser(profileDir, session.workspace)
+					if (browserRes.status === 'ok') {
+						applySession(browserRes.session)
+						log(`refreshed Slack session via saved browser profile after ${reason}`)
+						return true
+					}
+					if (browserRes.status === 'captcha') log(browserRes.message)
+				} catch (e) {
+					log(`browser session refresh failed: ${e instanceof Error ? e.message : e}`)
+				}
+			}
+			return false
+		})().finally(() => {
+			refreshing = null
+		})
+		return refreshing
+	}
+
+	const isAuthFailure = (reason: string) => /invalid_auth|not_authed|token_expired|token_revoked/.test(reason)
 
 	async function call<T>(method: string, params: Record<string, string | number> = {}): Promise<T> {
 		let refreshed = false
@@ -236,21 +278,18 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 				method: 'POST',
 				headers: { cookie: cookieHeader(), 'user-agent': userAgent },
 				body: new URLSearchParams({
-					token,
+					token: session.token,
 					...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])),
 				}),
 			})
-			updateCookies(res)
+			if (applySetCookies(res.headers, session).changed) persistSession()
 			if (res.status === 429) {
 				await Bun.sleep(Number(res.headers.get('retry-after') ?? 5) * 1000)
 				continue
 			}
 			if (res.status === 403 && !refreshed) {
 				refreshed = true
-				if (await refreshDbd()) {
-					log('refreshed dbd cookie')
-					continue
-				}
+				if (await refreshSession(`${method} HTTP 403`)) continue
 			}
 			const raw = await res.text()
 			let body: (T & { ok?: boolean; error?: string }) | null = null
@@ -263,6 +302,10 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 					body?.error ??
 					res.headers.get('x-slack-failure') ??
 					`HTTP ${res.status}${server ? ` ${server}` : ''} (${raw.length}B)`
+				if (isAuthFailure(reason) && !refreshed) {
+					refreshed = true
+					if (await refreshSession(`${method} ${reason}`)) continue
+				}
 				throw new Error(`${method}: ${reason}`)
 			}
 			return body
@@ -608,7 +651,13 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 	// Connects to Slack's real-time API, catches up, and reconnects after a drop, waiting longer after each failure.
 	async function connect(delay = 1000): Promise<void> {
 		try {
-			me = (await call<{ user_id: string }>('auth.test')).user_id
+			const auth = await call<{ user_id: string; url?: string }>('auth.test')
+			me = auth.user_id
+			const discovered = workspaceFromUrl(auth.url)
+			if (discovered && discovered !== session.workspace) {
+				session.workspace = discovered
+				persistSession()
+			}
 			await user(me)
 			const { url } = await call<{ url: string }>('rtm.connect')
 			const ws = new WebSocket(url, { headers: { cookie: cookieHeader(), 'user-agent': userAgent } } as any)
@@ -635,8 +684,8 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 			}
 		} catch (e) {
 			const why = e instanceof Error ? e.message : String(e)
-			const signedOut = /invalid_auth|not_authed|token_revoked/.test(why)
-			log(signedOut ? `Slack signed us out (${why}): save a new SLACK_TOKEN, SLACK_COOKIE and SLACK_DBD` : why)
+			const signedOut = isAuthFailure(why)
+			log(signedOut ? `Slack signed us out (${why}): run plugins/slack/login.ts to sign in again` : why)
 			const wait = signedOut ? 600_000 : delay
 			setTimeout(() => connect(Math.min(delay * 2, 300_000)), wait)
 		}
