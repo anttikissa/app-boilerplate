@@ -12,6 +12,8 @@ if (BUILD_DEV) {
 	document.title = `${copy.dev} - ${document.title}`
 }
 navigator.serviceWorker?.register('/sw.js')
+// iOS Safari applies :active press styles on touch only when the page has a touchstart listener.
+document.addEventListener('touchstart', () => {}, { passive: true })
 if (BUILD_DEV && location.pathname === '/components') {
 	const { galleryView } = await import('./components')
 	document.getElementById('loading')?.remove()
