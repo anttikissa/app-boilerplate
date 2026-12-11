@@ -2066,9 +2066,9 @@ button.attach {
 }
 .pill {
 	position: fixed;
-	top: var(--space-3);
+	top: calc(env(safe-area-inset-top) + (var(--pane-head) - 1px) / 2);
 	left: 50%;
-	translate: -50%;
+	translate: -50% -50%;
 	width: max-content;
 	max-width: calc(100% - 2 * var(--space-3));
 	display: flex;

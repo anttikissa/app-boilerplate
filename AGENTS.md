@@ -242,7 +242,12 @@ text at half the screen width. Put every `:hover` style inside
 finger touches, including at the start of a scroll, and keeps it
 until the next tap elsewhere. Keep adjacent
 pane headers and footers full-bleed at matching heights so horizontal
-dividers meet the vertical seam cleanly.
+dividers meet the vertical seam cleanly. Anchor fixed top overlays that
+float over the pane header (such as `.pill`) to
+`env(safe-area-inset-top)` and vertically center them on
+`(var(--pane-head) - 1px) / 2` (using `translate: -50% -50%`) rather
+than a hardcoded `top` offset, so they stay clear of the iOS status bar
+and align with the header text beneath them.
 
 In `server/validate.ts`, `''` and `null` count as missing (`undefined`
 in `.optional()`), so in `PATCH` endpoints where an empty string clears
