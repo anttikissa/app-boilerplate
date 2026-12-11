@@ -686,6 +686,26 @@ describe('attachments', () => {
 		const html = await fetch(new Request(`http://localhost/files/${page.body.file}`))
 		expect(html.headers.get('content-disposition')).toBe('attachment')
 		expect(html.headers.get('content-type')).toBe('application/octet-stream')
+		// A minimal MP4: ftyp, then moov > trak > tkhd with a 90° rotation and a 1280 x 720 track.
+		const box = (type: string, body: Uint8Array) => {
+			const out = new Uint8Array(8 + body.length)
+			new DataView(out.buffer).setUint32(0, out.length)
+			out.set(new TextEncoder().encode(type), 4)
+			out.set(body, 8)
+			return out
+		}
+		const tkhd = new Uint8Array(84)
+		const t = new DataView(tkhd.buffer)
+		t.setInt32(44, 0x10000)
+		t.setInt32(52, -0x10000)
+		t.setUint32(76, 1280 << 16)
+		t.setUint32(80, 720 << 16)
+		const mp4 = new Uint8Array([...box('ftyp', new Uint8Array(8)), ...box('moov', box('trak', box('tkhd', tkhd)))])
+		const video = await upload('clip.mp4', mp4)
+		expect(video.body).toMatchObject({ w: 720, h: 1280 })
+		const own = { headers: { authorization: `Bearer ${alice.token}` } }
+		const played = await fetch(new Request(`http://localhost/files/${video.body.file}`, own))
+		expect(played.headers.get('content-type')).toBe('video/mp4')
 		const part = await fetch(
 			new Request(`http://localhost/files/${image.body.file}`, { headers: { range: 'bytes=1-3' } }),
 		)

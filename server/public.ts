@@ -1,6 +1,6 @@
 // Public crawlable HTML and Markdown views for Hello's homepage, info pages, and public channels.
 // Private apps set config.crawlable = false and replace or remove this module.
-import { type Attachment, messageParts, nameOf, systemText } from '../shared/chat'
+import { type Attachment, isVideo, messageParts, nameOf, systemText } from '../shared/chat'
 import { iso } from './auth'
 import * as chat from './chat'
 import { config } from './config'
@@ -33,11 +33,13 @@ const textHtml = (text: string) =>
 		)
 		.join('')
 
-// An image inline at its own size, any other file as a link.
+// An image or video inline at its own size, any other file as a link.
 const fileHtml = (f: Attachment) =>
-	f.w
-		? `<p><img src="/files/${f.file}" alt="${esc(f.name)}" width="${f.w}" height="${f.h}" loading="lazy" style="max-width:100%;height:auto"></p>`
-		: `<p><a href="/files/${f.file}">${esc(f.name)}</a></p>`
+	isVideo(f)
+		? `<p><video src="/files/${f.file}#t=0.001" controls playsinline preload="metadata"${f.w ? ` width="${f.w}" height="${f.h}"` : ''} style="max-width:100%;height:auto"></video></p>`
+		: f.w
+			? `<p><img src="/files/${f.file}" alt="${esc(f.name)}" width="${f.w}" height="${f.h}" loading="lazy" style="max-width:100%;height:auto"></p>`
+			: `<p><a href="/files/${f.file}">${esc(f.name)}</a></p>`
 
 const jsonLd = (data: unknown) =>
 	`<script type="application/ld+json">${JSON.stringify(data).replace(/<\//g, '<\\/')}</script>`

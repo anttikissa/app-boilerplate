@@ -1,7 +1,7 @@
 // Files people attach to messages. Each is saved once as config.files/<secret id>.<ext>, with its uploader in
 // the uploads table; the app decides who may open it (see serveFile).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import type { Attachment } from '../shared/chat'
+import { type Attachment, isVideo } from '../shared/chat'
 import { secretId } from '../shared/tid'
 import { config } from './config'
 import { db } from './db'
@@ -41,9 +41,40 @@ export function imageInfo(b: Uint8Array): { w: number; h: number; ext: string } 
 	return null
 }
 
+// The display size of an MP4 or MOV video: its first visual track's size, turned when the track is rotated (as
+// phones record portrait video). Null for any other file.
+export function videoSize(b: Uint8Array): { w: number; h: number } | null {
+	const d = new DataView(b.buffer, b.byteOffset, b.byteLength)
+	const ascii = (at: number) => String.fromCharCode(...b.subarray(at, at + 4))
+	// Finds tkhd boxes inside moov > trak, walking only the container boxes on the way.
+	const walk = (from: number, to: number): { w: number; h: number } | null => {
+		for (let at = from; at + 8 <= to;) {
+			let size = d.getUint32(at)
+			let head = 8
+			if (size === 1 && at + 16 <= to) ((size = Number(d.getBigUint64(at + 8))), (head = 16))
+			else if (size === 0) size = to - at
+			if (size < head || at + size > to) return null
+			const type = ascii(at + 4)
+			if (type === 'moov' || type === 'trak') {
+				const found = walk(at + head, at + size)
+				if (found) return found
+			} else if (type === 'tkhd') {
+				const matrix = at + head + (b[at + head] === 1 ? 52 : 40)
+				if (matrix + 44 > at + size) return null
+				const w = d.getUint32(matrix + 36) >>> 16
+				const h = d.getUint32(matrix + 40) >>> 16
+				if (w && h) return d.getInt32(matrix) === 0 ? { w: h, h: w } : { w, h }
+			}
+			at += size
+		}
+		return null
+	}
+	return b.length >= 8 && ascii(4) === 'ftyp' ? walk(0, b.length) : null
+}
+
 function describe(file: string, name: string, data: Uint8Array): Attachment {
-	const image = imageInfo(data)
-	return { file, name, size: data.length, ...(image && { w: image.w, h: image.h }) }
+	const size = imageInfo(data) ?? (isVideo({ file }) ? videoSize(data) : null)
+	return { file, name, size: data.length, ...(size && { w: size.w, h: size.h }) }
 }
 
 // Saves an upload; an image gets the extension of its real type, any other file the one in its name.

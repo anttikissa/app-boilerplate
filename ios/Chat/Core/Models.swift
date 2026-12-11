@@ -233,7 +233,7 @@ public struct Reaction: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// An uploaded file on a message; images carry their pixel size. Served at /files/<file>.
+/// An uploaded file on a message; images and videos carry their pixel size. Served at /files/<file>.
 public struct Attachment: Codable, Equatable, Hashable, Sendable {
     public let file: String
     public let name: String
@@ -241,7 +241,8 @@ public struct Attachment: Codable, Equatable, Hashable, Sendable {
     public let w: Int?
     public let h: Int?
 
-    public var isImage: Bool { w != nil && h != nil }
+    public var isVideo: Bool { ["mp4", "m4v", "mov", "webm"].contains((file as NSString).pathExtension) }
+    public var isImage: Bool { w != nil && h != nil && !isVideo }
 
     public init(file: String, name: String, size: Int, w: Int? = nil, h: Int? = nil) {
         self.file = file

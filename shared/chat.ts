@@ -171,8 +171,12 @@ export function systemText(kind: MessageKind, text: string) {
 	return `renamed the channel to #${text}`
 }
 
-// A file attached to a message, at /files/<file>. Images have their size in pixels.
+// A file attached to a message, at /files/<file>. Images and videos have their size in pixels.
 export type Attachment = { file: string; name: string; size: number; w?: number; h?: number }
+
+// A video plays in the page: the server serves these types inline.
+export const isVideo = (f: { file: string }) => /\.(mp4|m4v|mov|webm)$/.test(f.file)
+export const isImage = (f: Attachment) => !!(f.w && f.h) && !isVideo(f)
 
 // A card for a link in a message: the page's title, site and summary, with its image saved as a file here.
 export type Preview = { url: string; title?: string; site?: string; text?: string; image?: Attachment }

@@ -301,7 +301,7 @@ public struct MessageRowView: View {
     /// An image keeps its aspect ratio while loading, so rows never jump, and opens the viewer; other files open in the browser.
     @ViewBuilder
     private func fileView(_ file: Attachment, url: URL) -> some View {
-        if let w = file.w, let h = file.h {
+        if file.isImage, let w = file.w, let h = file.h {
             Button {
                 onOpenImage(file)
             } label: {

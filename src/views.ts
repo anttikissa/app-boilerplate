@@ -1,6 +1,15 @@
 // The web client's screens: login, the channel list, a channel's timeline and composer, and the update pill.
 // Settings live in settings.ts.
-import { type Attachment, type Message, nameOf, type Preview, summaryOf, systemText } from '../shared/chat'
+import {
+	type Attachment,
+	isImage,
+	isVideo,
+	type Message,
+	nameOf,
+	type Preview,
+	summaryOf,
+	systemText,
+} from '../shared/chat'
 import {
 	channelNameProblem,
 	customEmojiNameOf,
@@ -1242,7 +1251,7 @@ function bindFilePaste(input: HTMLElement, addFiles: (files: Iterable<File>) => 
 function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: string) => void; onFocus?: () => void }) {
 	let items: PendingFile[] = (opts.initial ?? []).map((f) => ({
 		name: f.name,
-		preview: f.w && f.h ? `/files/${f.file}` : null,
+		preview: isImage(f) ? `/files/${f.file}` : null,
 		revoke: false,
 		ready: true,
 		done: Promise.resolve(f),
@@ -1898,12 +1907,19 @@ function continues(id: string, listIds?: () => string[], inThread = false) {
 
 const sizeText = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} kB` : `${(n / 1e6).toFixed(1)} MB`)
 
-// An image at its own aspect ratio, so the timeline never shifts while it loads; a video in a fixed box, for the
-// same reason; any other file as a download link.
+// An image or video at its own aspect ratio, so the timeline never shifts while it loads; any other file as a
+// download link. A video starts at its first frame (#t), so iOS shows a picture instead of a black box.
 function fileView(id: string, f: Attachment) {
 	const href = `/files/${f.file}`
-	if (/\.(mp4|m4v|mov|webm)$/.test(f.file))
-		return h('video', { class: 'file-video', src: href, controls: true, playsInline: true, preload: 'metadata' })
+	if (isVideo(f))
+		return h('video', {
+			class: 'file-video',
+			src: `${href}#t=0.001`,
+			controls: true,
+			playsInline: true,
+			preload: 'metadata',
+			style: f.w && f.h ? `--w: ${f.w}; --h: ${f.h}` : undefined,
+		})
 	if (f.w && f.h)
 		return h(
 			'a',
@@ -1960,17 +1976,15 @@ function openGallery(id: string, file: string) {
 	const items = ids.flatMap((mid) => {
 		const m = state.messages[mid]
 		if (!m || m.deletedAt) return []
-		return m.files
-			.filter((f) => f.w && f.h)
-			.map((f) => ({
-				key: `${mid}/${f.file}`,
-				src: `/files/${f.file}`,
-				w: f.w!,
-				h: f.h!,
-				alt: f.name,
-				title: nameOf(m.author),
-				subtitle: time(m.createdAt, state.clock),
-			}))
+		return m.files.filter(isImage).map((f) => ({
+			key: `${mid}/${f.file}`,
+			src: `/files/${f.file}`,
+			w: f.w!,
+			h: f.h!,
+			alt: f.name,
+			title: nameOf(m.author),
+			subtitle: time(m.createdAt, state.clock),
+		}))
 	})
 	openViewer(
 		items,
