@@ -90,8 +90,26 @@ html:has(.app) {
 html:has(.app)::-webkit-scrollbar {
 	display: none;
 }
+/* Text is unselectable unless a rule below opts it in, so a touch long press always means the app's menu. */
 body {
 	margin: 0;
+	-webkit-user-select: none;
+	user-select: none;
+}
+/* WebKit blocks typing in fields that inherit user-select: none. */
+input,
+textarea {
+	-webkit-user-select: text;
+	user-select: text;
+}
+@media (hover: hover) {
+	.text,
+	.profile-fields dd,
+	.pairing .code,
+	.changelog-subject {
+		-webkit-user-select: text;
+		user-select: text;
+	}
 }
 html:has(.app) body {
 	height: 100%;
@@ -483,7 +501,6 @@ h2 {
 	gap: var(--space-2);
 	width: fit-content;
 	cursor: pointer;
-	user-select: none;
 }
 .auth {
 	min-height: 100dvh;
@@ -1085,7 +1102,6 @@ button.nick:disabled {
 	font-size: 0.8125rem;
 	font-weight: var(--fw-semibold);
 	line-height: 1;
-	user-select: none;
 }
 .avatar img {
 	width: 100%;
@@ -1581,8 +1597,6 @@ dialog.message-menu[open] {
 	width: fit-content;
 	min-width: 16rem;
 	border-radius: var(--radius-lg);
-	-webkit-user-select: none;
-	user-select: none;
 }
 dialog.message-menu.anchored {
 	position: fixed;
@@ -3426,7 +3440,6 @@ button.quiet.unread-bar-btn {
 	align-items: center;
 	gap: 8px;
 	margin: -2px 0 6px;
-	user-select: none;
 }
 .unread-divider[hidden] {
 	display: none;

@@ -1101,6 +1101,7 @@ const lockIcon = () => {
 	return svg
 }
 const replyIcon = () => menuIcon(['M6.5 4.25 2.75 8 6.5 11.75', 'M3.25 8H9.5A3.75 3.75 0 0 1 13.25 11.75'])
+const textIcon = () => menuIcon(['M3.5 3.5h9', 'M8 3.5v9'])
 const unreadIcon = () =>
 	menuIcon([
 		'M2.75 4.25h10.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1v-6.5a1 1 0 0 1 1-1Z',
@@ -1537,7 +1538,7 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 	const el = h('article', { class: 'message', id: inThread ? `tm-${id}` : `m-${id}` })
 	const currentActionable = () => {
 		const raw = state.messages[id]
-		if (!raw || raw.deletedAt || (state.me && !state.channels[raw.channelId]?.joined)) return null
+		if (!raw || raw.deletedAt) return null
 		return snapshot(deep(raw))
 	}
 
@@ -1560,7 +1561,6 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 			clearPress()
 			if (!m || !point) return
 			longPressedAt = Date.now()
-			window.getSelection()?.removeAllRanges()
 			openMessageMenu(m, el, point, { inThread })
 		}, 450)
 	})
@@ -1584,7 +1584,7 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 		if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
 		if ((e.target as Element)?.closest('a, button, input, textarea')) return
 		const m = currentActionable()
-		if (!m || m.kind || m.deletedAt || !state.me || !state.channels[m.channelId]?.joined) return
+		if (!m || m.kind || !state.me || !state.channels[m.channelId]?.joined) return
 		e.preventDefault()
 		markUnreadFor(m, inThread)
 	})
@@ -2038,7 +2038,7 @@ function openMessageMenu(
 	opts: { inThread?: boolean } = {},
 ) {
 	const mine = new Set(m.reactions.filter((r) => r.mine).map((r) => r.emoji))
-	const writable = !readOnly(m.channelId)
+	const writable = !readOnly(m.channelId) && (!state.me || !!state.channels[m.channelId]?.joined)
 	const reactionButtons = emojis.map((e) =>
 		h(
 			'button',
@@ -2120,6 +2120,24 @@ function openMessageMenu(
 					h('span', {}, m.pinned ? copy.unpin : copy.pin),
 				)
 			: null
+	const copyButton = m.text
+		? h(
+				'button',
+				{
+					type: 'button',
+					class: 'menu-item',
+					onclick: () => {
+						d.close()
+						navigator.clipboard.writeText(m.text).then(
+							() => toast(copy.textCopied),
+							(x) => toast(x.message),
+						)
+					},
+				},
+				textIcon(),
+				h('span', {}, copy.copyText),
+			)
+		: null
 	const isOwn = writable && !m.kind && m.author.id === state.me?.id
 	const editButton = isOwn
 		? h(
@@ -2156,12 +2174,13 @@ function openMessageMenu(
 		{ class: 'message-menu', tabindex: -1, 'aria-label': `${nameOf(m.author)} message actions` },
 		writable && h('div', { class: 'menu-reactions', role: 'group', 'aria-label': copy.react }, reactionButtons),
 		writable &&
-			(replyButton || openChannelButton || unreadButton || pinButton || editButton || deleteButton) &&
+			(replyButton || openChannelButton || unreadButton || pinButton || copyButton || editButton || deleteButton) &&
 			h('div', { class: 'menu-divider', role: 'separator' }),
 		replyButton,
 		openChannelButton,
 		unreadButton,
 		pinButton,
+		copyButton,
 		editButton,
 		deleteButton,
 	)

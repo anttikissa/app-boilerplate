@@ -94,6 +94,8 @@ export const copy = {
 	backToChannel: (name: string) => `Back to #${name}`,
 	startThreadHint: 'Reply below to start a thread.',
 	markAsUnread: 'Mark as unread',
+	copyText: 'Copy text',
+	textCopied: 'Text copied.',
 	markAsRead: 'Mark as read',
 	newDivider: 'New',
 	unreadMessages: (n: number) => (n === 1 ? '1 unread message' : `${n} unread messages`),

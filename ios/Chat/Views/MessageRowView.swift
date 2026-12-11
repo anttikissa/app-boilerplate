@@ -179,7 +179,6 @@ public struct MessageRowView: View {
                                     body
                                 }
                             }
-                            .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                         } else if isContinuation && message.isEdited {
                             Text("(edited)")
@@ -236,6 +235,13 @@ public struct MessageRowView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("message.row.\(message.id)")
         .contextMenu {
+            if !message.isDeleted && !message.text.isEmpty {
+                Button {
+                    UIPasteboard.general.string = message.text
+                } label: {
+                    Label("Copy text", systemImage: "textformat")
+                }
+            }
             if !isReadOnly && !message.isDeleted {
                 if !message.isSystem {
                     if !inThread, let onReply {

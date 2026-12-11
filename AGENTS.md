@@ -258,10 +258,13 @@ float over the pane header (such as `.pill`) to
 than a hardcoded `top` offset, so they stay clear of the iOS status bar
 and align with the header text beneath them.
 
-Give every menu or sheet that a touch long press opens
-`-webkit-user-select: none` and `user-select: none`, because iOS keeps
-the same press going after the menu appears and selects whatever text
-or emoji now sits under the finger.
+Text is unselectable by default: `body` sets `user-select: none`, and
+only text chosen on purpose opts back in, in the one opt-in rule in
+`src/style.css` (inside `@media (hover: hover)`) or with SwiftUI
+`.textSelection(.enabled)` outside long-press rows. On touch, a long
+press always opens the app's menu and never selects text, so every
+menu for copyable content offers a Copy item instead. Never turn
+selection off per element or clear the selection in JavaScript.
 
 In `server/validate.ts`, `''` and `null` count as missing (`undefined`
 in `.optional()`), so in `PATCH` endpoints where an empty string clears
