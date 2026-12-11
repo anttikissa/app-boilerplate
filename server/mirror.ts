@@ -2,10 +2,11 @@
 // its channels as read-only channels, and its messages, threads and reactions with their original times.
 // Each write is idempotent by the outside id and adds to the change log only when something changed, so a
 // plugin can sync the same history again after a reconnect.
+import { customEmojiNamePattern } from '../shared/rules'
 import { tidAt } from '../shared/tid'
 import { saveMentions } from './chat'
 import { db } from './db'
-import { saveFile } from './files'
+import { saveEmojiImage, saveFile } from './files'
 import { record } from './sync'
 
 export type Mirror = ReturnType<typeof mirror>
@@ -325,6 +326,58 @@ export function mirror(source: string) {
 					db.query<{ channel_id: string }, [string]>('SELECT channel_id FROM messages WHERE id = ?').get(id)!
 						.channel_id,
 				)
+		},
+
+		// Cached custom emoji rows (lowercase name -> stored file and upstream source URL).
+		cachedEmoji() {
+			const rows = db
+				.query<{ name: string; file: string; source_url: string | null }, []>(
+					'SELECT name, file, source_url FROM custom_emoji',
+				)
+				.all()
+			return new Map(rows.map((r) => [r.name.toLowerCase(), { file: r.file, sourceUrl: r.source_url }]))
+		},
+
+		// Reuses an already-cached custom emoji file when another alias shares the same upstream URL.
+		emojiByUrl(sourceUrl: string) {
+			return (
+				db
+					.query<{ file: string }, [string]>('SELECT file FROM custom_emoji WHERE source_url = ? LIMIT 1')
+					.get(sourceUrl)?.file ?? null
+			)
+		},
+
+		// Adds or updates a custom emoji pointing at an existing file in config.files.
+		setEmoji(name: string, file: string, sourceUrl: string | null) {
+			const lower = name.toLowerCase()
+			if (!customEmojiNamePattern.test(lower)) return false
+			const existing = db
+				.query<{ file: string; source_url: string | null }, [string]>(
+					'SELECT file, source_url FROM custom_emoji WHERE name = ?',
+				)
+				.get(lower)
+			if (existing && existing.file === file && existing.source_url === sourceUrl) return false
+			db.query(
+				`INSERT INTO custom_emoji (name, file, source_url) VALUES (?, ?, ?)
+				ON CONFLICT (name) DO UPDATE SET file = excluded.file, source_url = excluded.source_url`,
+			).run(lower, file, sourceUrl)
+			if (!existing || existing.file !== file) record('emoji', lower, null)
+			return true
+		},
+
+		// Validates and saves image bytes for a mirrored custom emoji, recording a live change when updated.
+		saveEmoji(name: string, data: Uint8Array, sourceUrl: string) {
+			const lower = name.toLowerCase()
+			if (!customEmojiNamePattern.test(lower)) return null
+			const file = saveEmojiImage(data)
+			if (!file) return null
+			const existing = db.query<{ file: string }, [string]>('SELECT file FROM custom_emoji WHERE name = ?').get(lower)
+			db.query(
+				`INSERT INTO custom_emoji (name, file, source_url) VALUES (?, ?, ?)
+				ON CONFLICT (name) DO UPDATE SET file = excluded.file, source_url = excluded.source_url`,
+			).run(lower, file, sourceUrl)
+			if (!existing || existing.file !== file) record('emoji', lower, null)
+			return file
 		},
 	}
 }

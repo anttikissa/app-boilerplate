@@ -8,6 +8,8 @@ import { db } from './db'
 import { fail } from './http'
 
 export const maxFileBytes = 10_000_000
+export const maxEmojiBytes = 2_000_000
+export const maxEmojiDim = 2048
 const fileName = /^[0-9a-z]{16}\.[0-9a-z]{1,8}$/
 
 // The size and extension of a PNG, GIF, JPEG or WebP image, or null for any other file.
@@ -60,6 +62,18 @@ export function saveFile(data: Uint8Array, name: string, userId: string, channel
 		Date.now(),
 	)
 	return describe(file, name.trim().slice(0, 200) || file, data)
+}
+
+// Saves a validated custom emoji image (PNG, GIF, JPEG or WebP, bounded in size and dimensions).
+// Returns the stored file name, or null when the bytes are not an acceptable image.
+export function saveEmojiImage(data: Uint8Array): string | null {
+	if (!data.length || data.length > maxEmojiBytes) return null
+	const info = imageInfo(data)
+	if (!info || info.w <= 0 || info.h <= 0 || info.w > maxEmojiDim || info.h > maxEmojiDim) return null
+	const file = `${secretId(16)}.${info.ext}`
+	mkdirSync(config.files, { recursive: true })
+	writeFileSync(`${config.files}/${file}`, data)
+	return file
 }
 
 // An attachment the client names by its saved file, rebuilt from the bytes so a client cannot fake its size.

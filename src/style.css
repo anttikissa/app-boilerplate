@@ -1442,6 +1442,19 @@ dialog.crop input[type='range'] {
 .reaction-static {
 	cursor: default;
 }
+.custom-emoji {
+	display: inline-block;
+	width: 1.35em;
+	height: 1.35em;
+	object-fit: contain;
+	vertical-align: -0.25em;
+}
+.reaction .custom-emoji {
+	width: 1.2em;
+	height: 1.2em;
+	vertical-align: middle;
+	flex-shrink: 0;
+}
 
 .reaction[aria-pressed='true'] {
 	border-color: var(--accent);

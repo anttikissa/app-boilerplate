@@ -82,10 +82,14 @@ function urlSpans(text: string) {
 	return spans
 }
 
+// A custom emoji image served at /files/<file>, referenced in text and reactions as ":<name>:".
+export type CustomEmoji = { name: string; file: string }
+
 export type MessagePart =
 	| { type: 'text'; text: string }
 	| { type: 'link'; text: string; href: string }
 	| { type: 'mention'; text: string; user: { id: string; username: string } }
+	| { type: 'emoji'; text: string; emoji: CustomEmoji }
 
 // Usernames mentioned with @username outside HTTP(S) URLs.
 export function mentionNames(text: string) {
@@ -100,9 +104,13 @@ export function mentionNames(text: string) {
 	return names
 }
 
-// Splits message text into plain text, safe http(s) links, and matched @mentions without letting mentions
-// split URLs (such as https://example.com/@alice).
-export function messageParts(text: string, mentions: { id: string; username: string }[] = []): MessagePart[] {
+// Splits message text into plain text, safe http(s) links, matched @mentions, and known :custom_emoji:
+// without letting mentions or emoji split URLs (such as https://example.com/@alice or https://example.com/:x:).
+export function messageParts(
+	text: string,
+	mentions: { id: string; username: string }[] = [],
+	customEmoji: Record<string, string> = {},
+): MessagePart[] {
 	const urls = urlSpans(text)
 	const spans: { start: number; end: number; part: Exclude<MessagePart, { type: 'text' }> }[] = urls.map((u) => ({
 		start: u.start,
@@ -118,8 +126,25 @@ export function messageParts(text: string, mentions: { id: string; username: str
 			const user = byLower.get(m[1].toLowerCase())
 			if (user) spans.push({ start, end, part: { type: 'mention', text: m[0], user } })
 		}
-		spans.sort((a, b) => a.start - b.start)
 	}
+	if (text.includes(':') && Object.keys(customEmoji).length) {
+		const pattern = /:([a-zA-Z0-9_+-]{1,64}):/g
+		for (let m: RegExpExecArray | null; (m = pattern.exec(text));) {
+			const name = m[1].toLowerCase()
+			if (!Object.hasOwn(customEmoji, name)) {
+				pattern.lastIndex = m.index + 1
+				continue
+			}
+			const start = m.index
+			const end = start + m[0].length
+			if (spans.some((s) => start < s.end && end > s.start)) {
+				pattern.lastIndex = m.index + 1
+				continue
+			}
+			spans.push({ start, end, part: { type: 'emoji', text: m[0], emoji: { name, file: customEmoji[name] } } })
+		}
+	}
+	spans.sort((a, b) => a.start - b.start)
 	const out: MessagePart[] = []
 	let at = 0
 	for (const s of spans) {
@@ -246,4 +271,5 @@ export type Change = { seq: number } & (
 	| { type: 'message'; message: Message }
 	| { type: 'user'; user: Profile }
 	| { type: 'thread_read'; read: ThreadRead }
+	| { type: 'emoji'; name: string; file: string | null }
 )

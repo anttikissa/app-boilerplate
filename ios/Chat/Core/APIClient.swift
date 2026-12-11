@@ -113,6 +113,7 @@ public protocol ChatAPI: Sendable {
     func changePassword(baseURL: URL, token: String, current: String, password: String) async throws
     func createPairingCode(baseURL: URL, token: String, readOnly: Bool, expiresInDays: Int?) async throws -> PairingCodeResponse
     func getChannels(baseURL: URL, token: String, query: String?) async throws -> [Channel]
+    func getEmoji(baseURL: URL, token: String) async throws -> [CustomEmoji]
     func createChannel(baseURL: URL, token: String, name: String, isPrivate: Bool) async throws -> Channel
     func addMember(baseURL: URL, token: String, channelId: String, username: String) async throws -> Channel
     func renameChannel(baseURL: URL, token: String, id: String, name: String) async throws -> Channel
@@ -308,6 +309,17 @@ public final class LiveChatAPI: ChatAPI {
             retrySafe: true
         )
         return resp.channels
+    }
+
+    public func getEmoji(baseURL: URL, token: String) async throws -> [CustomEmoji] {
+        let resp: EmojiResponse = try await request(
+            baseURL: baseURL,
+            method: "GET",
+            path: "/api/emoji",
+            token: token,
+            retrySafe: true
+        )
+        return resp.emoji
     }
 
     public func createChannel(baseURL: URL, token: String, name: String, isPrivate: Bool) async throws -> Channel {

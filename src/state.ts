@@ -5,6 +5,7 @@ import type {
 	Attachment,
 	Change,
 	Channel,
+	CustomEmoji,
 	Message,
 	Profile,
 	ProfileField,
@@ -43,6 +44,9 @@ export const [state, setState] = createStore({
 	// Pinned lastReadId for the in-session "New" divider in each channel and thread.
 	channelDividers: {} as Record<string, string | null>,
 	threadDividers: {} as Record<string, string | null>,
+	// Custom emoji image files keyed by lowercase shortcode name; version bumps when updated so text re-renders.
+	customEmoji: {} as Record<string, string>,
+	customEmojiVersion: 0,
 	// Full user profiles keyed by lowercase username; loaded on demand and updated live from user changes.
 	profiles: {} as Record<string, Profile>,
 	profileErrors: {} as Record<string, string>,
@@ -177,12 +181,15 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 		).catch(() => null)
 		setState((s) => void (s.signup = info?.signup !== false))
 		if (!info?.crawlable) return 'auth'
-		const { channels } = await api<{ channels: Channel[] }>('GET', '/api/channels').catch(() => ({
-			channels: [] as Channel[],
-		}))
+		const [{ channels }, { emoji }] = await Promise.all([
+			api<{ channels: Channel[] }>('GET', '/api/channels').catch(() => ({ channels: [] as Channel[] })),
+			api<{ emoji: CustomEmoji[] }>('GET', '/api/emoji').catch(() => ({ emoji: [] as CustomEmoji[] })),
+		])
 		setState((s) => {
 			s.serverVersion = info.version
 			for (const c of channels) upsertChannel(s, c)
+			for (const e of emoji) s.customEmoji[e.name] = e.file
+			if (emoji.length) s.customEmojiVersion++
 		})
 		if (state.path === '/' && channels.length && !matchMedia('(max-width: 40em)').matches) {
 			const first = `/c/${channels[0].id}`
@@ -202,10 +209,15 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 		api<{ status: Status | null }>('GET', '/api/me/status'),
 	])
 	setState((s) => applyStatus(s, s.me!.id, status))
-	const { channels } = await api<{ channels: Channel[] }>('GET', '/api/channels')
+	const [{ channels }, { emoji }] = await Promise.all([
+		api<{ channels: Channel[] }>('GET', '/api/channels'),
+		api<{ emoji: CustomEmoji[] }>('GET', '/api/emoji').catch(() => ({ emoji: [] as CustomEmoji[] })),
+	])
 	setState((s) => {
 		s.serverVersion = version
 		for (const c of channels) upsertChannel(s, c)
+		for (const e of emoji) s.customEmoji[e.name] = e.file
+		if (emoji.length) s.customEmojiVersion++
 		const cid = channelOf(s.path)
 		if (cid) {
 			const c = s.channels[cid]
@@ -372,6 +384,12 @@ function applyDraft(s: State, c: Change) {
 	}
 	if (c.type === 'thread_read') return applyThreadRead(s, c.read)
 	if (c.type === 'user') return applyUser(s, c.user)
+	if (c.type === 'emoji') {
+		if (c.file) s.customEmoji[c.name] = c.file
+		else delete s.customEmoji[c.name]
+		s.customEmojiVersion++
+		return
+	}
 	upsertChannel(s, c.channel)
 	if (c.type === 'member') {
 		if (c.channel.markedUnread && c.channel.lastReadId !== null) s.channelDividers[c.channel.id] = c.channel.lastReadId

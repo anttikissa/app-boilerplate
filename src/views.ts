@@ -3,6 +3,7 @@
 import { type Attachment, type Message, nameOf, summaryOf, systemText } from '../shared/chat'
 import {
 	channelNameProblem,
+	customEmojiNameOf,
 	messageProblem,
 	passwordProblem,
 	statusTextProblem,
@@ -1144,7 +1145,20 @@ const deleteIcon = () =>
 function reactionPillView(messageId: string, emoji: string) {
 	const slot = h('span', { class: 'reaction-slot' })
 	let activeNode: HTMLElement | null = null
+	const customName = customEmojiNameOf(emoji)
 	const readReaction = () => state.messages[messageId]?.reactions.find((r) => r.emoji === emoji)
+	const paint = (node: HTMLElement, r: { emoji: string; count: number; mine: boolean }) => {
+		const file = customName && Object.hasOwn(state.customEmoji, customName) ? state.customEmoji[customName] : null
+		if (file) {
+			node.replaceChildren(
+				h('img', { class: 'custom-emoji', src: `/files/${file}`, alt: emoji, title: emoji, loading: 'lazy' }),
+				h('span', {}, String(r.count)),
+			)
+		} else {
+			node.textContent = `${emoji} ${r.count}`
+		}
+		if (node.tagName === 'BUTTON') node.setAttribute('aria-pressed', String(r.mine))
+	}
 
 	bind(
 		() => {
@@ -1171,22 +1185,19 @@ function reactionPillView(messageId: string, emoji: string) {
 				slot.replaceChildren(span)
 			}
 			const r = readReaction()
-			if (r && activeNode) {
-				activeNode.textContent = `${emoji} ${r.count}`
-				if (activeNode.tagName === 'BUTTON') activeNode.setAttribute('aria-pressed', String(r.mine))
-			}
+			if (r && activeNode) paint(activeNode, r)
 		},
 	)
 	bind(
 		() => {
 			const r = readReaction()
-			return r ? `${r.count}:${r.mine}` : ''
+			const file = customName && Object.hasOwn(state.customEmoji, customName) ? state.customEmoji[customName] : ''
+			return r ? `${r.count}:${r.mine}:${file}` : ''
 		},
 		() => {
 			const r = readReaction()
 			if (!r || !activeNode) return
-			activeNode.textContent = `${emoji} ${r.count}`
-			if (activeNode.tagName === 'BUTTON') activeNode.setAttribute('aria-pressed', String(r.mine))
+			paint(activeNode, r)
 		},
 	)
 	return slot
@@ -1775,16 +1786,20 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 			if (!m) return ''
 			if (m.kind) return systemText(m.kind, m.text)
 			if (m.deletedAt) return copy.messageDeleted
-			return m.mentions.length ? ([m.text, snapshot(deep(m.mentions)), state.me?.id] as const) : m.text
+			const emojiVer = m.text.includes(':') ? state.customEmojiVersion : 0
+			return m.mentions.length || emojiVer
+				? ([m.text, snapshot(deep(m.mentions)), state.me?.id, emojiVer] as const)
+				: m.text
 		},
 		(v) => {
 			const m = state.messages[id]
 			const plain = !m || !!m.kind || !!m.deletedAt
 			const [text, mentions, me] = typeof v === 'string' ? [v, [], undefined] : v
+			const customEmoji = plain || !text.includes(':') ? {} : snapshot(deep(state.customEmoji))
 			bodyEl.replaceChildren(
 				...text
 					.split(/\n\s*\n/)
-					.map((p) => h('span', { class: 'para' }, ...(plain ? [p] : messageNodes(p, mentions, me)))),
+					.map((p) => h('span', { class: 'para' }, ...(plain ? [p] : messageNodes(p, mentions, me, customEmoji)))),
 			)
 		},
 	)

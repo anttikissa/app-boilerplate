@@ -80,6 +80,8 @@ private final class StubChatAPI: ChatAPI, @unchecked Sendable {
         )
     }
     func getChannels(baseURL: URL, token: String, query: String?) async throws -> [Channel] { channels }
+    var customEmoji: [CustomEmoji] = []
+    func getEmoji(baseURL: URL, token: String) async throws -> [CustomEmoji] { customEmoji }
     func createChannel(baseURL: URL, token: String, name: String, isPrivate: Bool) async throws -> Channel {
         Channel(id: "c_new", name: name, createdAt: "2026-12-07T12:10:00Z", memberCount: 1, joined: true, isPrivate: isPrivate)
     }

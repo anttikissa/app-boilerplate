@@ -1,7 +1,7 @@
 // Unit tests for Slack markup formatting, channel reference fallback, redundant link collapsing, and mirror text repair.
 import { describe, expect, test } from 'bun:test'
 import { mirror } from '../../server/mirror'
-import { collapseRedundantLinks, formatSlackText } from './index'
+import { collapseRedundantLinks, formatSlackText, isAllowedSlackEmojiUrl, resolveSlackEmoji } from './index'
 
 describe('Slack formatting', () => {
 	test('resolves channel references with missing, empty, or fallback labels', () => {
@@ -69,5 +69,53 @@ describe('mirror message repair', () => {
 		expect(m.messagesMatching('*#design*')).toEqual([
 			{ id: 'C1/1700000001.000100', text: 'See #design and https://example.com/a/' },
 		])
+	})
+})
+
+describe('Slack custom emoji', () => {
+	test('resolves standard emoji, alias chains, custom URLs, and rejects cycles or unapproved hosts', () => {
+		const catalog = new Map<string, string>([
+			['torille', 'https://emoji.slack-edge.com/T1/torille/abc.png'],
+			['torille2', 'alias:torille'],
+			['my_thumb', 'alias:+1'],
+			['cycle_a', 'alias:cycle_b'],
+			['cycle_b', 'alias:cycle_a'],
+			['evil', 'https://example.com/evil.png'],
+		])
+
+		expect(resolveSlackEmoji('+1::skin-tone-2', catalog)).toEqual({ kind: 'unicode', value: '👍🏻' })
+		expect(resolveSlackEmoji('my_thumb', catalog)).toEqual({ kind: 'unicode', value: '👍' })
+		expect(resolveSlackEmoji('Torille', catalog)).toEqual({
+			kind: 'custom',
+			name: 'torille',
+			url: 'https://emoji.slack-edge.com/T1/torille/abc.png',
+		})
+		expect(resolveSlackEmoji('torille2', catalog)).toEqual({
+			kind: 'custom',
+			name: 'torille2',
+			url: 'https://emoji.slack-edge.com/T1/torille/abc.png',
+		})
+		expect(resolveSlackEmoji('cycle_a', catalog)).toBeNull()
+		expect(resolveSlackEmoji('evil', catalog)).toBeNull()
+		expect(isAllowedSlackEmojiUrl('https://emoji.slack-edge.com/T1/x/y.png')).toBe(true)
+		expect(isAllowedSlackEmojiUrl('http://emoji.slack-edge.com/T1/x/y.png')).toBe(false)
+		expect(isAllowedSlackEmojiUrl('https://user:pass@emoji.slack-edge.com/T1/x/y.png')).toBe(false)
+		expect(isAllowedSlackEmojiUrl('https://not-slack-edge.com/x.png')).toBe(false)
+	})
+
+	test('caches validated custom emoji once per URL and keeps mirror.ids clean', () => {
+		const m = mirror('slack-emoji-test')
+		const png = new Uint8Array([
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
+			0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde,
+		])
+		const url = 'https://emoji.slack-edge.com/T1/cat/1.png'
+		const file = m.saveEmoji('cat', png, url)
+		expect(file).toMatch(/^[0-9a-z]{16}\.png$/)
+		expect(m.emojiByUrl(url)).toBe(file)
+		expect(m.setEmoji('cat_alias', file!, url)).toBe(true)
+		expect(m.setEmoji('cat_alias', file!, url)).toBe(false)
+		expect(m.saveEmoji('bad', new TextEncoder().encode('<html>nope</html>'), url)).toBeNull()
+		expect(m.ids('c')).not.toContain('cat')
 	})
 })

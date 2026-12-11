@@ -201,11 +201,30 @@ public struct ThreadParent: Codable, Equatable, Sendable {
     }
 }
 
+public struct CustomEmoji: Codable, Equatable, Sendable {
+    public let name: String
+    public let file: String
+
+    public init(name: String, file: String) {
+        self.name = name
+        self.file = file
+    }
+}
+
 public struct Reaction: Codable, Equatable, Identifiable, Sendable {
     public var id: String { emoji }
     public let emoji: String
     public let count: Int
     public let mine: Bool
+
+    /// Extracts the lowercase custom emoji name from ":name:", or nil for standard Unicode emoji.
+    public var customEmojiName: String? {
+        guard emoji.count >= 3, emoji.hasPrefix(":"), emoji.hasSuffix(":") else { return nil }
+        let inner = emoji.dropFirst().dropLast()
+        return inner.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "_" || $0 == "+" || $0 == "-") }
+            ? String(inner)
+            : nil
+    }
 
     public init(emoji: String, count: Int, mine: Bool) {
         self.emoji = emoji
@@ -379,6 +398,7 @@ public enum ChangePayload: Equatable, Sendable {
     case message(Message)
     case user(User)
     case threadRead(ThreadRead)
+    case emoji(name: String, file: String?)
     /// A change type this build does not know; newer servers may send one, and clients skip it.
     case unknown(String)
 }
@@ -388,7 +408,7 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
     public let payload: ChangePayload
 
     private enum CodingKeys: String, CodingKey {
-        case seq, type, channel, userId, message, user, read
+        case seq, type, channel, userId, message, user, read, name, file
     }
 
     public init(seq: Int, payload: ChangePayload) {
@@ -413,6 +433,10 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
             self.payload = .user(try container.decode(User.self, forKey: .user))
         case "thread_read":
             self.payload = .threadRead(try container.decode(ThreadRead.self, forKey: .read))
+        case "emoji":
+            let name = try container.decode(String.self, forKey: .name)
+            let file = try container.decodeIfPresent(String.self, forKey: .file)
+            self.payload = .emoji(name: name, file: file)
         default:
             self.payload = .unknown(type)
         }
@@ -438,6 +462,10 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
         case .threadRead(let read):
             try container.encode("thread_read", forKey: .type)
             try container.encode(read, forKey: .read)
+        case .emoji(let name, let file):
+            try container.encode("emoji", forKey: .type)
+            try container.encode(name, forKey: .name)
+            try container.encodeIfPresent(file, forKey: .file)
         case .unknown(let type):
             try container.encode(type, forKey: .type)
         }
@@ -468,6 +496,10 @@ public struct SessionsResponse: Codable, Equatable, Sendable {
 
 public struct ChannelsResponse: Codable, Equatable, Sendable {
     public let channels: [Channel]
+}
+
+public struct EmojiResponse: Codable, Equatable, Sendable {
+    public let emoji: [CustomEmoji]
 }
 
 public struct HistoryResponse: Codable, Equatable, Sendable {

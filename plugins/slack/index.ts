@@ -2,7 +2,9 @@
 // over Slack's real-time WebSocket. It signs in as that person with their web session (SLACK_TOKEN, an
 // xoxc- token, and the d and dbd cookies SLACK_COOKIE and SLACK_DBD), as their own browser does.
 import { readFileSync } from 'node:fs'
+import { maxEmojiBytes } from '../../server/files'
 import type { Plugin } from '../../server/plugins'
+import { customEmojiNamePattern } from '../../shared/rules'
 
 type SlackUser = {
 	id: string
@@ -63,9 +65,11 @@ export function formatSlackText(
 	opts: {
 		user: (id: string) => string | null
 		channel: (id: string) => string | null
+		emoji?: (name: string) => string | undefined
 		files?: { name?: string; title?: string }[]
 	},
 ) {
+	const emojiOf = opts.emoji ?? ((name: string) => toEmoji(name.toLowerCase()))
 	const body = raw
 		.replace(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g, (_, id) => `@${opts.user(id) || id}`)
 		.replace(/<#([A-Z0-9]+)(?:\|([^>]*))?>/g, (_, id, label) => `#${opts.channel(id) || label || id}`)
@@ -80,7 +84,7 @@ export function formatSlackText(
 			return isRedundantLinkLabel(u, l) ? url : `${label} (${url})`
 		})
 		.replace(/<([^>]+)>/g, '$1')
-		.replace(/:([a-z0-9_+'-]+(?:::skin-tone-\d)?):/g, (all, name) => toEmoji(name) ?? all)
+		.replace(/:([a-zA-Z0-9_+'-]+(?:::skin-tone-\d)?):/g, (all, name) => emojiOf(name) ?? all)
 	const files = (opts.files ?? []).map((f) => `📎 ${f.title || f.name || 'file'}`)
 	return unescape([body, ...files].filter(Boolean).join('\n'))
 }
@@ -99,6 +103,93 @@ function toEmoji(name: string) {
 	return e && tone ? e + (emoji.get(tone) ?? '') : e
 }
 
+// Only fetch custom emoji images from Slack's HTTPS CDN, with no credentials in the URL.
+export function isAllowedSlackEmojiUrl(raw: string) {
+	try {
+		const u = new URL(raw)
+		return (
+			u.protocol === 'https:' &&
+			!u.username &&
+			!u.password &&
+			(u.hostname === 'slack-edge.com' || u.hostname.endsWith('.slack-edge.com'))
+		)
+	} catch {
+		return false
+	}
+}
+
+export type ResolvedSlackEmoji = { kind: 'unicode'; value: string } | { kind: 'custom'; name: string; url: string }
+
+// Resolves a Slack emoji name (standard Unicode, skin-toned standard, custom image, or alias chain).
+export function resolveSlackEmoji(rawName: string, catalog: ReadonlyMap<string, string>): ResolvedSlackEmoji | null {
+	const lower = rawName.toLowerCase()
+	const direct = toEmoji(lower)
+	if (direct) return { kind: 'unicode', value: direct }
+	const [rawBase, tone] = lower.split('::')
+	let cur = rawBase
+	const seen = new Set<string>()
+	for (let hops = 0; hops < 8; hops++) {
+		if (!cur || seen.has(cur)) return null
+		seen.add(cur)
+		const val = catalog.get(cur)
+		if (!val) {
+			const u = toEmoji(tone ? `${cur}::${tone}` : cur)
+			return u ? { kind: 'unicode', value: u } : null
+		}
+		if (val.startsWith('alias:')) {
+			cur = val.slice('alias:'.length).toLowerCase()
+			continue
+		}
+		if (customEmojiNamePattern.test(rawBase) && isAllowedSlackEmojiUrl(val))
+			return { kind: 'custom', name: rawBase, url: val }
+		return null
+	}
+	return null
+}
+
+// Downloads a Slack emoji image without credentials, guarding redirects and capping bytes while reading.
+async function downloadEmoji(startUrl: string): Promise<Uint8Array | null> {
+	let url = startUrl
+	for (let redirects = 0; redirects <= 3; redirects++) {
+		if (!isAllowedSlackEmojiUrl(url)) return null
+		const res = await fetch(url, {
+			redirect: 'manual',
+			headers: { 'user-agent': userAgent },
+			signal: AbortSignal.timeout(15_000),
+		})
+		if (res.status >= 300 && res.status < 400) {
+			const loc = res.headers.get('location')
+			if (!loc) return null
+			url = new URL(loc, url).href
+			continue
+		}
+		if (!res.ok || !res.body) return null
+		const declared = Number(res.headers.get('content-length') ?? 0)
+		if (declared > maxEmojiBytes) return null
+		const reader = res.body.getReader()
+		const chunks: Uint8Array[] = []
+		let total = 0
+		for (;;) {
+			const { done, value } = await reader.read()
+			if (done) break
+			total += value.byteLength
+			if (total > maxEmojiBytes) {
+				await reader.cancel().catch(() => {})
+				return null
+			}
+			chunks.push(value)
+		}
+		const out = new Uint8Array(total)
+		let at = 0
+		for (const c of chunks) {
+			out.set(c, at)
+			at += c.byteLength
+		}
+		return out
+	}
+	return null
+}
+
 export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 	const clean = (s: string) => s.trim().replace(/^['"]|['"]$/g, '')
 	const token = clean(secret('TOKEN'))
@@ -108,6 +199,7 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 	let me = ''
 	const people = new Map<string, SlackUser>()
 	const channelNames = new Map<string, string | null>()
+	let slackEmoji = new Map<string, string>()
 
 	function updateCookies(res: Response) {
 		let updated = false
@@ -239,6 +331,17 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		return name
 	}
 
+	function unicodeEmoji(name: string) {
+		const r = resolveSlackEmoji(name, slackEmoji)
+		return r?.kind === 'unicode' ? r.value : undefined
+	}
+
+	function reactionEmoji(name: string) {
+		const r = resolveSlackEmoji(name, slackEmoji)
+		if (!r) return null
+		return r.kind === 'unicode' ? r.value : `:${r.name}:`
+	}
+
 	// Slack markup as plain text, resolving referenced people and channels first.
 	async function text(m: SlackMessage) {
 		const raw = m.text ?? ''
@@ -249,6 +352,7 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		return formatSlackText(raw, {
 			user: (id) => mirror.name(id),
 			channel: (id) => mirror.name(id) || channelNames.get(id) || null,
+			emoji: unicodeEmoji,
 			files: m.files,
 		})
 	}
@@ -262,7 +366,7 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		await user(author, m.user ? undefined : (m.username ?? 'bot'))
 		const reactions: { emoji: string; users: string[] }[] = []
 		for (const r of m.reactions ?? []) {
-			const e = toEmoji(r.name)
+			const e = reactionEmoji(r.name)
 			if (!e) continue
 			for (const u of r.users) await user(u)
 			reactions.push({ emoji: e, users: r.users })
@@ -355,8 +459,96 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		if (refs) log(`repaired ${refs} channel refs from Slack`)
 	}
 
+	// Loads Slack's custom emoji catalog; keeps the previous catalog on failure so chat never stalls.
+	async function loadEmojiCatalog() {
+		try {
+			const { emoji: list } = await call<{ emoji: Record<string, string> }>('emoji.list')
+			const next = new Map<string, string>()
+			for (const [k, v] of Object.entries(list ?? {})) if (typeof v === 'string') next.set(k.toLowerCase(), v)
+			slackEmoji = next
+			return true
+		} catch (e) {
+			log(`emoji.list failed: ${e instanceof Error ? e.message : e}`)
+			return false
+		}
+	}
+
+	// Downloads new or changed custom emoji images once per unique URL; aliases share one file on disk.
+	// Single-flight and non-blocking so a large initial workspace catalog never stalls live message events.
+	let emojiSync: Promise<void> | null = null
+	let emojiSyncAgain = false
+	function scheduleEmojiSync() {
+		if (emojiSync) {
+			emojiSyncAgain = true
+			return
+		}
+		emojiSync = (async () => {
+			do {
+				emojiSyncAgain = false
+				await syncEmojiImages()
+			} while (emojiSyncAgain)
+		})()
+			.catch((e) => log(`custom emoji sync failed: ${e instanceof Error ? e.message : e}`))
+			.finally(() => {
+				emojiSync = null
+			})
+	}
+
+	async function syncEmojiImages() {
+		const cached = mirror.cachedEmoji()
+		const byUrl = new Map<string, string[]>()
+		for (const name of slackEmoji.keys()) {
+			const resolved = resolveSlackEmoji(name, slackEmoji)
+			if (!resolved || resolved.kind !== 'custom') continue
+			if (cached.get(resolved.name)?.sourceUrl === resolved.url) continue
+			const names = byUrl.get(resolved.url)
+			if (names) names.push(resolved.name)
+			else byUrl.set(resolved.url, [resolved.name])
+		}
+		if (!byUrl.size) return
+		const jobs = [...byUrl.entries()]
+		let saved = 0
+		let failed = 0
+		let next = 0
+		const worker = async () => {
+			for (;;) {
+				const item = jobs[next++]
+				if (!item) return
+				const [url, names] = item
+				try {
+					let file = mirror.emojiByUrl(url)
+					if (!file) {
+						const data = await downloadEmoji(url)
+						if (!data) {
+							failed++
+							continue
+						}
+						file = mirror.saveEmoji(names[0], data, url)
+						if (!file) {
+							failed++
+							continue
+						}
+						saved++
+						for (let i = 1; i < names.length; i++) {
+							if (mirror.setEmoji(names[i], file, url)) saved++
+						}
+					} else {
+						for (const name of names) {
+							if (mirror.setEmoji(name, file, url)) saved++
+						}
+					}
+				} catch {
+					failed++
+				}
+			}
+		}
+		await Promise.all(Array.from({ length: Math.min(6, jobs.length) }, worker))
+		if (saved || failed) log(`cached ${saved} custom emoji${failed ? ` (${failed} skipped)` : ''}`)
+	}
+
 	// Makes the mirrored channels and memberships match Slack, then catches up on what changed.
 	async function sync() {
+		const emojiOk = await loadEmojiCatalog()
 		const channels = (
 			await all<SlackChannel>('users.conversations', 'channels', {
 				types: 'public_channel,private_channel',
@@ -371,6 +563,7 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 		for (const c of channels) count += await follow(c)
 		await repairRemote()
 		log(`synced ${channels.length} channels, ${count} new messages`)
+		if (emojiOk) scheduleEmojiSync()
 	}
 
 	// One job at a time, so live events and catch-up never interleave.
@@ -390,10 +583,12 @@ export const start: Plugin['start'] = ({ mirror, secret, log }) => {
 			await message(e.channel, e as SlackMessage)
 			if (!e.thread_ts) mirror.note(e.channel, e.ts)
 		} else if ((e.type === 'reaction_added' || e.type === 'reaction_removed') && e.item?.type === 'message') {
-			const emoji = toEmoji(e.reaction)
+			const emoji = reactionEmoji(e.reaction)
 			if (!emoji || !following(e.item.channel)) return
 			await user(e.user)
 			mirror.react(`${e.item.channel}/${e.item.ts}`, e.user, emoji, e.type === 'reaction_added')
+		} else if (e.type === 'emoji_changed') {
+			if (await loadEmojiCatalog()) scheduleEmojiSync()
 		} else if (e.type === 'channel_joined' || e.type === 'group_joined') {
 			log(`joined #${e.channel.name}`)
 			channelNames.set(e.channel.id, e.channel.name)

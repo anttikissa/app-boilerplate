@@ -57,6 +57,8 @@ public final class ChatStore {
     /// The "New" divider sits after this message id; pinned on entering a channel or thread and kept after auto-read.
     public private(set) var channelDividerById: [String: String] = [:]
     public private(set) var threadDividerById: [String: String] = [:]
+    /// Cached custom emoji image files keyed by lowercase shortcode name.
+    public private(set) var customEmojiByName: [String: String] = [:]
     public var bannerError: String?
 
     private let api: ChatAPI
@@ -203,6 +205,7 @@ public final class ChatStore {
         threadReadsById = [:]
         channelDividerById = [:]
         threadDividerById = [:]
+        customEmojiByName = [:]
         sessions = []
         lastSeq = 0
         selectedChannelId = nil
@@ -236,6 +239,7 @@ public final class ChatStore {
         threadReadsById = [:]
         channelDividerById = [:]
         threadDividerById = [:]
+        customEmojiByName = [:]
         sessions = []
         lastSeq = 0
         selectedChannelId = nil
@@ -270,6 +274,9 @@ public final class ChatStore {
 
                 let channels = try await api.getChannels(baseURL: baseURL, token: token, query: nil)
                 replaceChannels(channels)
+                if let emoji = try? await api.getEmoji(baseURL: baseURL, token: token) {
+                    customEmojiByName = Dictionary(uniqueKeysWithValues: emoji.map { ($0.name.lowercased(), $0.file) })
+                }
 
                 if selectedChannelId == nil || channelsById[selectedChannelId!] == nil {
                     selectedChannelId = joinedChannels.first?.id
@@ -283,9 +290,12 @@ public final class ChatStore {
                 persistCache()
                 try await catchUpChanges()
             } else {
-                // Refresh channel list and catch up from saved seq.
+                // Refresh channel list, custom emoji, and catch up from saved seq.
                 let channels = try await api.getChannels(baseURL: baseURL, token: token, query: nil)
                 replaceChannels(channels)
+                if let emoji = try? await api.getEmoji(baseURL: baseURL, token: token) {
+                    customEmojiByName = Dictionary(uniqueKeysWithValues: emoji.map { ($0.name.lowercased(), $0.file) })
+                }
                 try await catchUpChanges()
                 if let activeId = selectedChannelId,
                    let activeChannel = channelsById[activeId],
@@ -431,6 +441,13 @@ public final class ChatStore {
             applyUser(user)
         case .threadRead(let read):
             applyThreadRead(read)
+        case .emoji(let name, let file):
+            let key = name.lowercased()
+            if let file {
+                customEmojiByName[key] = file
+            } else {
+                customEmojiByName.removeValue(forKey: key)
+            }
         case .unknown:
             break
         }

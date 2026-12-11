@@ -165,7 +165,7 @@ describe('membership boundary', () => {
 				? x.message.channelId
 				: x.type === 'thread_read'
 					? x.read.channelId
-					: x.type === 'user'
+					: x.type === 'user' || x.type === 'emoji'
 						? null
 						: x.channel.id
 		expect(seen.some((x) => about(x) === c.id)).toBe(false)
@@ -1335,5 +1335,65 @@ describe('read positions', () => {
 		expect(
 			(await call('PUT', `/api/channels/${ch.id}/read`, alice.token, { messageId: m2.id, unreadFrom: m2.id })).status,
 		).toBe(422)
+	})
+})
+
+describe('custom emoji', () => {
+	test('exposes catalog and live changes, validates custom reactions, and gates private files', async () => {
+		const { mirror } = await import('./mirror')
+		const { db } = await import('./db')
+		const alice = await account()
+		const ch = (await call('POST', '/api/channels', alice.token, { name: 'em-room' })).body
+		const msg = (
+			await call('POST', `/api/channels/${ch.id}/messages`, alice.token, { text: 'hello :torille:', nonce: 'em1' })
+		).body
+		const seq0 = (await call('GET', '/api/version')).body.seq
+
+		const png = new Uint8Array([
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00,
+			0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde,
+		])
+		const file = mirror('test-emoji').saveEmoji('torille', png, 'https://emoji.slack-edge.com/T1/torille/1.png')!
+		expect(file).toBeTruthy()
+
+		// Catalog and live changes expose the custom emoji.
+		const list = await call('GET', '/api/emoji', alice.token)
+		expect(list.status).toBe(200)
+		expect(list.body.emoji).toContainEqual({ name: 'torille', file })
+		const feed = (await call('GET', `/api/changes?since=${seq0}`, alice.token)).body.changes as Change[]
+		expect(feed).toContainEqual(expect.objectContaining({ type: 'emoji', name: 'torille', file }))
+
+		// Custom emoji reactions validate catalog membership on add, stay removable after catalog deletion, and never enter status.
+		const badReact = await call('PUT', `/api/messages/${msg.id}/reactions/${encodeURIComponent(':nope:')}`, alice.token)
+		expect(badReact.status).toBe(422)
+		const badStatus = await call('PUT', '/api/me/status', alice.token, { text: 'busy', emoji: ':torille:' })
+		expect(badStatus.status).toBe(422)
+		const added = await call('PUT', `/api/messages/${msg.id}/reactions/${encodeURIComponent(':torille:')}`, alice.token)
+		expect(added.status).toBe(200)
+		expect(added.body.reactions).toEqual([{ emoji: ':torille:', count: 1, mine: true }])
+
+		db.query('DELETE FROM custom_emoji WHERE name = ?').run('torille')
+		const removed = await call(
+			'DELETE',
+			`/api/messages/${msg.id}/reactions/${encodeURIComponent(':torille:')}`,
+			alice.token,
+		)
+		expect(removed.status).toBe(200)
+		expect(removed.body.reactions).toEqual([])
+
+		// On a private server, /files/<emoji> rejects anonymous reads even after removal, while signed-in viewers succeed.
+		const prevCrawlable = config.crawlable
+		try {
+			;(config as { crawlable: boolean }).crawlable = false
+			const anon = await fetch(new Request(`http://localhost/files/${file}`))
+			expect(anon.status).toBe(404)
+			const authed = await fetch(
+				new Request(`http://localhost/files/${file}`, { headers: { authorization: `Bearer ${alice.token}` } }),
+			)
+			expect(authed.status).toBe(200)
+			expect(authed.headers.get('content-type')).toBe('image/png')
+		} finally {
+			;(config as { crawlable: boolean }).crawlable = prevCrawlable
+		}
 	})
 })

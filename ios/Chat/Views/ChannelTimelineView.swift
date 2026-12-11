@@ -385,6 +385,7 @@ public struct ChannelTimelineView: View {
                                     currentUserId: store.currentUser?.id,
                                     showsUnreadDivider: dividerTargetId == message.id,
                                     fileBase: store.baseURL,
+                                    customEmoji: store.customEmojiByName,
                                     onOpenImage: { file in
                                         viewing = ViewerStart(id: "\(message.id)/\(file.file)")
                                     },

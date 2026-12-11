@@ -2,6 +2,7 @@
 import {
 	type Attachment,
 	type Channel,
+	type CustomEmoji,
 	type Message,
 	type MessageKind,
 	type ThreadRead,
@@ -9,9 +10,10 @@ import {
 	summaryOf,
 } from '../shared/chat'
 import { parse, stringify } from '../shared/ason'
-import { messageProblem } from '../shared/rules'
+import { customEmojiNameOf, messageProblem } from '../shared/rules'
 import { tid } from '../shared/tid'
 import { iso } from './auth'
+import { config } from './config'
 import { db } from './db'
 import { fail } from './http'
 import { type StatusRow, statusOf } from './status'
@@ -375,16 +377,35 @@ function sendFiles(files: Attachment[], channelId: string) {
 	for (const f of files) tie.run(channelId, f.file)
 }
 
-// Who may open an uploaded file: anyone for a profile photo, a file from before uploads were recorded, or one
-// sent in an open channel; only members for one sent in a private channel; only its uploader before it is sent.
+// Who may open an uploaded file: private servers require a signed-in viewer; on public servers anyone may open
+// profile photos, custom emoji, files from before uploads were recorded, or files sent in an open channel;
+// files in private channels open only for members, and unsent uploads only for their uploader.
 export function mayOpen(file: string, viewer: string | null) {
+	if (!config.crawlable && !viewer) return false
 	const u = db
 		.query<{ user_id: string; channel_id: string | null }, [string]>(
 			'SELECT user_id, channel_id FROM uploads WHERE file = ?',
 		)
 		.get(file)
-	if (!u || db.query('SELECT 1 FROM users WHERE photo = ?').get(file)) return true
+	if (
+		!u ||
+		db.query('SELECT 1 FROM users WHERE photo = ?').get(file) ||
+		db.query('SELECT 1 FROM custom_emoji WHERE file = ?').get(file)
+	)
+		return true
 	return u.channel_id ? canSee(u.channel_id, viewer) : u.user_id === viewer
+}
+
+// All custom emoji cached or uploaded on this server, sorted by name.
+export function customEmoji(): CustomEmoji[] {
+	return db.query<CustomEmoji, []>('SELECT name, file FROM custom_emoji ORDER BY name').all()
+}
+
+// One custom emoji by name, with file = null when absent or removed.
+export function customEmojiItem(name: string): { name: string; file: string | null } {
+	const lower = name.toLowerCase()
+	const row = db.query<{ file: string }, [string]>('SELECT file FROM custom_emoji WHERE name = ?').get(lower)
+	return { name: lower, file: row?.file ?? null }
 }
 
 // Saves which users the text mentions as @username (any case), replacing earlier mentions.
@@ -702,6 +723,11 @@ export function react(messageId: string, viewer: string, emoji: string, on: bool
 	const m = message(messageId, viewer)
 	writable(requireMember(m.channelId, viewer))
 	if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be reacted to.')
+	if (on) {
+		const custom = customEmojiNameOf(emoji)
+		if (custom && !db.query('SELECT 1 FROM custom_emoji WHERE name = ?').get(custom))
+			fail(422, 'invalid', 'Unknown custom emoji.', { field: 'emoji' })
+	}
 	db.transaction(() => {
 		const changed = on
 			? db

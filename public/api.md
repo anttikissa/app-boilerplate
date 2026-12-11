@@ -1159,13 +1159,31 @@ Errors: `401 unauthenticated`, `403 not_member`, `403 read_only`, `404 message_n
 
 ---
 
+### `GET /api/emoji`
+
+List custom emoji cached or stored on this server, sorted alphabetically by lowercase `name`. Each entry maps `name` to a `file` served at `/files/<file>` (requiring sign-in on private servers).
+
+- **Auth:** User, or guest on public servers (`401 unauthenticated` on private servers).
+
+Sample response (`200 OK`):
+
+```json
+{
+  "emoji": [
+    { "name": "torille", "file": "0123456789abcdef.png" }
+  ]
+}
+```
+
+---
+
 ### `PUT /api/messages/:id/reactions/:emoji`
 
 Add an emoji reaction to a message.
 
 - **Auth:** User (must be a member of the message's channel).
 - **Path parameters:**
-  - `emoji`: a single URL-encoded emoji (for example, `%F0%9F%91%8D` for `👍`).
+  - `emoji`: a single URL-encoded Unicode emoji (for example, `%F0%9F%91%8D` for `👍`) or a lowercase custom emoji code from `GET /api/emoji` (for example, `%3Atorille%3A` for `:torille:`).
 - **Retry behavior:** Idempotent. Calling `PUT` when your reaction is already set returns `200 OK` with the current message and does not increment the count.
 
 Sample response (`200 OK`): returns the updated `Message` object with `reactions` reflecting the change.

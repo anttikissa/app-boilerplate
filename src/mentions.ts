@@ -5,13 +5,27 @@ import { api } from './api'
 import { h } from './dom'
 import { bindProfileTrigger } from './profile'
 
-// Message text as nodes, with HTTP(S) links as external anchors and each mentioned @username wrapped as an
-// interactive profile trigger; the viewer's own mention stands out.
-export function messageNodes(text: string, mentions: { id: string; username: string }[], me: string | undefined) {
-	return messageParts(text, mentions).map((part) => {
+// Message text as nodes, with HTTP(S) links as external anchors, known :custom_emoji: as inline images, and
+// each mentioned @username wrapped as an interactive profile trigger; the viewer's own mention stands out.
+export function messageNodes(
+	text: string,
+	mentions: { id: string; username: string }[],
+	me: string | undefined,
+	customEmoji: Record<string, string> = {},
+) {
+	return messageParts(text, mentions, customEmoji).map((part) => {
 		if (part.type === 'text') return part.text
 		if (part.type === 'link') {
 			return h('a', { class: 'msg-link', href: part.href, target: '_blank', rel: 'noopener noreferrer' }, part.text)
+		}
+		if (part.type === 'emoji') {
+			return h('img', {
+				class: 'custom-emoji',
+				src: `/files/${part.emoji.file}`,
+				alt: part.text,
+				title: part.text,
+				loading: 'lazy',
+			})
 		}
 		const btn = h('button', { type: 'button', class: part.user.id === me ? 'mention me' : 'mention' }, part.text)
 		bindProfileTrigger(btn, () => ({ username: part.user.username }))

@@ -59,5 +59,17 @@ export const emojiProblem = (s: string) =>
 		? ''
 		: 'Use one emoji, URL-encoded, such as %F0%9F%91%8D for 👍.'
 
+// A custom emoji shortcode name without colons (lowercase letters, digits, _, +, -).
+export const customEmojiNamePattern = /^[a-z0-9_+-]{1,64}$/
+
+// Extracts the lowercase custom emoji name from ":name:", or null if not a custom emoji reaction code.
+export const customEmojiNameOf = (s: string) => /^:([a-z0-9_+-]{1,64}):$/.exec(s)?.[1] ?? null
+
+// One reaction emoji: either a Unicode emoji or a lowercase custom emoji code such as ":torille:".
+export const reactionEmojiProblem = (s: string) =>
+	!emojiProblem(s) || customEmojiNameOf(s)
+		? ''
+		: 'Use one emoji or custom emoji code, URL-encoded, such as %F0%9F%91%8D for 👍 or %3Atorille%3A for :torille:.'
+
 export const nonceProblem = (s: string) =>
 	/^[A-Za-z0-9_-]{1,32}$/.test(s) ? '' : 'Send a nonce of 1 to 32 letters, digits, dashes or underscores.'

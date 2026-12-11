@@ -46,4 +46,19 @@ describe('messageParts', () => {
 			expect(messageParts(text)).toEqual([{ type: 'text', text }])
 		}
 	})
+
+	test('tokenizes known custom emoji case-insensitively without splitting URLs or matching unknown names', () => {
+		const emoji = { torille: 'a1.png', kek: 'b2.gif' }
+		expect(
+			messageParts('https://example.com/:torille:/ :Torille::kek: foo:torille: :unknown: :toString:', [], emoji),
+		).toEqual([
+			{ type: 'link', text: 'https://example.com/:torille:/', href: 'https://example.com/:torille:/' },
+			{ type: 'text', text: ' ' },
+			{ type: 'emoji', text: ':Torille:', emoji: { name: 'torille', file: 'a1.png' } },
+			{ type: 'emoji', text: ':kek:', emoji: { name: 'kek', file: 'b2.gif' } },
+			{ type: 'text', text: ' foo' },
+			{ type: 'emoji', text: ':torille:', emoji: { name: 'torille', file: 'a1.png' } },
+			{ type: 'text', text: ' :unknown: :toString:' },
+		])
+	})
 })

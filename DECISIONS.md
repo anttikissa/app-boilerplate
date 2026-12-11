@@ -538,8 +538,18 @@ component; later uses reuse it.
   channel names first and `conversations.info` otherwise, redundant
   Slack auto-labels (`<https://example.com/|example.com>`) emit the
   bare URL, and `sync()` repairs unresolved channel ids and redundant
-  link labels in already imported messages in place. Custom workspace
-  emoji and files are not mirrored yet.
+  link labels in already imported messages in place. Workspace custom
+  emoji are mirrored one-way from Slack (`emoji.list` on sync and
+  `emoji_changed` events): aliases pointing to standard emoji resolve
+  to Unicode, custom image URLs on Slack's HTTPS CDN are downloaded
+  once per unique URL (bounded to 2 MB and 2048 px, with aliases
+  sharing one stored file) into `custom_emoji` (`GET /api/emoji` and
+  live `emoji` changes), and custom emoji reactions are stored as
+  lowercase `:name:` codes (validated against the catalog on add,
+  always removable, while status emoji remain Unicode-only). On
+  `--private` servers, `/files/` requires a signed-in viewer before
+  checking `uploads`. Files and outbound custom emoji uploads are not
+  mirrored yet.
 - Restore confirmed memberships in known channels and apply live join
   events before fetching message history. A history failure must not
   leave the membership stale. On initial import, add membership after

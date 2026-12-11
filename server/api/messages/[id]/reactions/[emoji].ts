@@ -2,11 +2,11 @@
 import * as chat from '../../../../chat'
 import { fail } from '../../../../http'
 import { ok, route } from '../../../../route'
-import { emojiProblem } from '../../../../../shared/rules'
+import { reactionEmojiProblem } from '../../../../../shared/rules'
 
 const react = (on: boolean) =>
 	route('user', (c) => {
-		const problem = emojiProblem(c.params.emoji)
+		const problem = reactionEmojiProblem(c.params.emoji)
 		if (problem) fail(422, 'invalid', problem, { field: 'emoji' })
 		return ok(chat.react(c.params.id, c.auth.user.id, c.params.emoji, on))
 	})

@@ -16,6 +16,8 @@ public struct MessageRowView: View {
     var showsUnreadDivider: Bool = false
     /// The server origin that serves /files/<file>.
     var fileBase: URL? = nil
+    /// Cached custom emoji image files keyed by lowercase shortcode name.
+    var customEmoji: [String: String] = [:]
     var onOpenImage: (Attachment) -> Void = { _ in }
     var onOpenProfile: ((User) -> Void)? = nil
     var onReply: (() -> Void)? = nil
@@ -337,8 +339,19 @@ public struct MessageRowView: View {
     private func reactionLabel(_ reaction: Reaction, interactive: Bool) -> some View {
         let active = interactive && reaction.mine
         return HStack(spacing: 4) {
-            Text(reaction.emoji)
-                .font(.footnote)
+            if let name = reaction.customEmojiName, let file = customEmoji[name], let fileBase {
+                AsyncImage(url: fileBase.appendingPathComponent("files/\(file)")) { image in
+                    image.resizable().scaledToFit()
+                } placeholder: {
+                    Text(reaction.emoji)
+                        .font(.footnote)
+                }
+                .frame(width: 16, height: 16)
+                .accessibilityLabel(reaction.emoji)
+            } else {
+                Text(reaction.emoji)
+                    .font(.footnote)
+            }
             Text("\(reaction.count)")
                 .font(.caption.weight(active ? .semibold : .regular))
                 .foregroundStyle(active ? Theme.accent : Theme.primaryText)
