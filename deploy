@@ -92,6 +92,8 @@ fi
   ./test >"$scratch/test.log" 2>&1 &
   test_pid=$!
   ./build --prod >/dev/null
+  mkdir web-release
+  mv dist-prod web-release/
   wait "$test_pid" || { cat "$scratch/test.log" >&2; exit 1; }
 )
 
@@ -111,7 +113,7 @@ else
   (cd "$next"; ./test --smoke)
 fi
 
-[[ $envname == prod ]] || (cd "$next"; ./build >/dev/null)
+[[ $envname == prod ]] || (cd "$next"; ./build >/dev/null; mv dist-dev web-release/)
 [[ -d "$app/data" ]] || mkdir -p "$app/data"
 
 old="$attic/$slug-$(date -u +%Y%m%dT%H%M%SZ)-$(git -C "$app" rev-parse --short HEAD 2>/dev/null || echo init)"

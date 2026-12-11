@@ -47,13 +47,15 @@ export function secret(key: Parameters<typeof optionalSecret>[0]) {
 const name = flag('name', (JSON.parse(readFileSync(path('package.json'), 'utf8')) as { name: string }).name)
 // Both dev and prod keep data at ./data (a folder or symlink); deploy moves it across releases.
 const data = flag('data', 'data')
+const buildDir = test && Bun.argv.includes('--test-build') ? 'dist-test' : prod ? 'dist-prod' : 'dist-dev'
+const releaseDir = path(`web-release/${buildDir}`)
 
 export const config = {
 	prod,
 	test,
 	name,
 	envPath: test ? '' : path(envFile),
-	dist: path(test && Bun.argv.includes('--test-build') ? 'dist-test' : prod ? 'dist-prod' : 'dist-dev'),
+	dist: existsSync(releaseDir) ? releaseDir : path(buildDir),
 	port: Number(flag('port', prod ? '6800' : '4040')),
 	// Loopback only: Caddy on the same host serves prod, and dev accounts are disposable.
 	hostname: flag('hostname', '127.0.0.1'),

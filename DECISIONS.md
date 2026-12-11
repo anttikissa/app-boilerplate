@@ -14,6 +14,9 @@ obvious.
   `./cli`); without it they run as dev. `./deploy` defaults to
   production (`./deploy` or `./deploy --prod`) and uses `--dev` for an
   optional dev instance.
+- Only `./deploy` publishes web files. It moves the candidate bundle
+  into `web-release/` before activating the release. Builds, tests and
+  watch mode write elsewhere, even in the running checkout.
 - Dev builds must not pass for production at a glance. They keep the
   production theme and add orange markers; `STYLE.md` lists them.
 - Data and secrets live in the home folder, or on a mounted disk when
