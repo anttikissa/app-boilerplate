@@ -462,6 +462,7 @@ export async function loginWithEmailCode(opts: EmailCodeLoginOptions): Promise<E
 			log('Submitted email; waiting for Slack confirmation code prompt...')
 			const codePromptDeadline = Date.now() + 25_000
 			let codeReady = false
+			let lastAlert = ''
 			while (Date.now() < codePromptDeadline) {
 				await sleep(500)
 				const state = await inspectPageState(browser, workspace)
@@ -472,12 +473,12 @@ export async function loginWithEmailCode(opts: EmailCodeLoginOptions): Promise<E
 					codeReady = true
 					break
 				}
-				if (state.alertText) {
-					throw new Error(`Slack rejected the email step: ${state.alertText}`)
-				}
+				if (state.alertText) lastAlert = state.alertText
 			}
 			if (!codeReady) {
-				throw new Error('Slack did not show the confirmation code screen in time.')
+				throw new Error(
+					`Slack did not show the confirmation code screen in time.${lastAlert ? ` Last alert: ${lastAlert}` : ''}`,
+				)
 			}
 
 			// 4. Ask the user for the 6-character code and type it into the confirmation input(s).
@@ -504,6 +505,7 @@ export async function loginWithEmailCode(opts: EmailCodeLoginOptions): Promise<E
 			const loginDeadline = Date.now() + 40_000
 			let clickedBrowserLink = false
 			let forcedRedirect = false
+			let codeAlert = ''
 			while (Date.now() < loginDeadline) {
 				await sleep(700)
 				const state = await inspectPageState(browser, workspace)
@@ -516,9 +518,7 @@ export async function loginWithEmailCode(opts: EmailCodeLoginOptions): Promise<E
 					await sleep(2000)
 					return { session: (await readSession(browser, workspace)) ?? session, alreadySignedIn: false }
 				}
-				if (state.alertText && state.hasCodeField) {
-					throw new Error(`Slack rejected the code: ${state.alertText}`)
-				}
+				if (state.alertText && state.hasCodeField) codeAlert = state.alertText
 				if (state.browserLink && !clickedBrowserLink) {
 					clickedBrowserLink = true
 					log('Following browser client link...')
@@ -533,7 +533,9 @@ export async function loginWithEmailCode(opts: EmailCodeLoginOptions): Promise<E
 				}
 			}
 
-			throw new Error('Timed out waiting for Slack session cookies and token after entering the code.')
+			throw new Error(
+				`Timed out waiting for Slack session cookies and token after entering the code.${codeAlert ? ` Last alert: ${codeAlert}` : ''}`,
+			)
 		} finally {
 			await browser.close()
 		}
