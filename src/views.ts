@@ -23,7 +23,7 @@ import { upload } from './attach'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { deep, getOwner, onCleanup, snapshot } from 'solid-js'
-import { append, bind, dialog, h, list, pastedFiles, scope, toast, trackKeyboard, typeToFocus } from './dom'
+import { append, bind, dialog, h, list, pastedFiles, replace, scope, toast, trackKeyboard, typeToFocus } from './dom'
 import { field, form } from './form'
 import { messageNodes, mentionSuggest } from './mentions'
 import { pickEmoji } from './emoji-picker'
@@ -1461,23 +1461,28 @@ function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: string) =
 	}
 }
 
-function inlineEditView(id: string) {
-	const current = state.messages[id]
+function messageEditor(
+	current: Pick<Message, 'text' | 'files'>,
+	persist: (text: string, files: Attachment[]) => void | Promise<void>,
+	close: () => void,
+	resending = false,
+) {
 	const input = h('textarea', {
 		class: 'edit-input',
-		rows: 1,
-		value: current?.text ?? '',
+		rows: resending ? 3 : 1,
+		value: current.text,
 		placeholder: copy.messagePlaceholder,
 		'aria-label': copy.edit,
 	})
 	const error = h('div', { class: 'field-error', role: 'alert' })
 	const tray = attachmentTray({
-		initial: current ? snapshot(deep(current.files)) : [],
+		initial: snapshot(deep(current.files)),
 		onError: (msg) => (error.textContent = msg),
 		onFocus: () => input.focus({ preventScroll: true }),
 	})
-	const cancel = h('button', { type: 'button', onclick: () => setState((s) => void (s.editing = null)) }, copy.cancel)
-	const save = h('button', { type: 'button', class: 'primary' }, copy.save)
+	const label = resending ? copy.send : copy.save
+	const cancel = h('button', { type: 'button', onclick: close }, copy.cancel)
+	const save = h('button', { type: 'button', class: 'primary' }, label)
 	const submit = async () => {
 		const text = input.value
 		const problem = messageProblem(text)
@@ -1492,16 +1497,16 @@ function inlineEditView(id: string) {
 				if (!error.textContent) error.textContent = afterProblem
 				return
 			}
-			await editMessage(id, text.trim() ? text : '', files)
+			await persist(text.trim() ? text : '', files)
 		} catch (e) {
 			error.textContent = (e as Error).message
 		} finally {
 			save.disabled = false
-			save.textContent = copy.save
+			save.textContent = label
 		}
 	}
 	save.addEventListener('click', submit)
-	bindFilePaste(input, tray.addFiles)
+	if (!resending) bindFilePaste(input, tray.addFiles)
 	input.addEventListener('keydown', (e) => {
 		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
 			e.preventDefault()
@@ -1514,28 +1519,35 @@ function inlineEditView(id: string) {
 		tray.el,
 		input,
 		error,
-		h('div', { class: 'edit-actions' }, tray.attachButton(), tray.picker, h('div', { class: 'actions' }, cancel, save)),
+		h(
+			'div',
+			{ class: 'edit-actions' },
+			!resending && [tray.attachButton(), tray.picker],
+			h('div', { class: 'actions' }, cancel, save),
+		),
 	)
 	box.addEventListener('keydown', (e) => {
 		if (e.key === 'Escape') {
 			e.preventDefault()
-			setState((s) => void (s.editing = null))
+			close()
 		}
 	})
-	box.addEventListener('dragover', (e) => {
-		if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
-	})
-	box.addEventListener('drop', (e) => {
-		if (!e.dataTransfer?.files.length) return
-		e.preventDefault()
-		e.stopPropagation()
-		tray.addFiles(e.dataTransfer.files)
-	})
+	if (!resending)
+		box.addEventListener('dragover', (e) => {
+			if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+		})
+	if (!resending)
+		box.addEventListener('drop', (e) => {
+			if (!e.dataTransfer?.files.length) return
+			e.preventDefault()
+			e.stopPropagation()
+			tray.addFiles(e.dataTransfer.files)
+		})
 	queueMicrotask(() => {
-		input.focus()
+		input.focus({ preventScroll: true })
 		input.setSelectionRange(input.value.length, input.value.length)
 	})
-	return { el: box, dispose: tray.dispose }
+	return { el: box, input, dispose: tray.dispose }
 }
 
 function pendingMessageView(id: string) {
@@ -1544,31 +1556,23 @@ function pendingMessageView(id: string) {
 	const author = state.me!
 	paintAvatar(photo, author)
 	const status = h('span', { class: 'meta', role: 'status' })
-	const editButton = h('button', { type: 'button', class: 'quiet', onclick: () => editPendingMessage(id) }, copy.edit)
-	const resend = h(
-		'button',
-		{
-			type: 'button',
-			class: 'quiet',
-			onclick: () => sendAgain(id),
-		},
-		copy.sendAgain,
-	)
-	const warning = h('p', { class: 'meta' }, copy.mayHavePosted)
-	const actions = h(
-		'div',
-		{ class: 'actions', hidden: true },
-		editButton,
-		resend,
-		h('button', { type: 'button', class: 'quiet', onclick: () => discardSend(id) }, copy.discard),
-	)
+	const recovery = h('div')
 	bind(
 		() => (state.pendingSends[id]?.refusal ? 'refused' : state.pendingSends[id]?.uncertain ? 'uncertain' : ''),
 		(kind) => {
-			actions.hidden = !kind
-			editButton.hidden = kind !== 'refused'
-			resend.hidden = kind !== 'uncertain'
-			warning.hidden = kind !== 'uncertain'
+			if (!kind) return recovery.replaceChildren()
+			const uncertain = kind === 'uncertain'
+			const action = uncertain ? () => sendAgain(id) : () => editPendingMessage(id)
+			replace(
+				recovery,
+				uncertain && h('p', { class: 'meta' }, copy.mayHavePosted),
+				h(
+					'div',
+					{ class: 'actions' },
+					h('button', { type: 'button', class: 'quiet', onclick: action }, uncertain ? copy.sendAgain : copy.edit),
+					h('button', { type: 'button', class: 'quiet', onclick: () => discardSend(id) }, copy.discard),
+				),
+			)
 		},
 	)
 	bind(
@@ -1597,8 +1601,7 @@ function pendingMessageView(id: string) {
 							pending.files.map((f) => fileView(id, f)),
 						)
 					: null,
-				warning,
-				actions,
+				recovery,
 			),
 		),
 	)
@@ -1606,45 +1609,18 @@ function pendingMessageView(id: string) {
 
 function editPendingMessage(id: string) {
 	const p = snapshot(deep(state.pendingSends[id]))
-	const input = h('textarea', { class: 'edit-input', rows: 3, 'aria-label': copy.messagePlaceholder })
-	input.value = p.text
-	const error = h('div', { class: 'field-error', role: 'alert' })
-	const tray = attachmentTray({ initial: p.files, onError: (msg) => (error.textContent = msg) })
-	const d = dialog(
-		copy.edit,
-		[
-			input,
-			tray.el,
-			error,
-			h(
-				'div',
-				{ class: 'actions' },
-				h('button', { type: 'button', onclick: () => d.close() }, copy.cancel),
-				h(
-					'button',
-					{
-						type: 'button',
-						class: 'primary',
-						onclick: () => {
-							const files = tray.ready()
-							const text = input.value.trim() ? input.value : ''
-							const problem = messageProblem(text)
-							if (problem && !(files.length && !text)) return (error.textContent = problem)
-							try {
-								send(p.channelId, text, files, p.threadId, p.alsoSend)
-								discardSend(id)
-								d.close()
-							} catch (e) {
-								error.textContent = (e as Error).message
-							}
-						},
-					},
-					copy.send,
-				),
-			),
-		],
-		input,
+	const editor = messageEditor(
+		p,
+		(text, files) => {
+			send(p.channelId, text, files, p.threadId, p.alsoSend)
+			discardSend(id)
+			d.close()
+		},
+		() => d.close(),
+		true,
 	)
+	const d = dialog(copy.edit, [editor.el], editor.input)
+	d.addEventListener('close', editor.dispose)
 }
 
 function messageView(id: string, opts: { inThread?: boolean; listIds?: () => string[] } = {}) {
@@ -1970,7 +1946,11 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 			disposeEdit?.()
 			disposeEdit = null
 			if (editing) {
-				const editor = inlineEditView(id)
+				const editor = messageEditor(
+					state.messages[id],
+					(text, files) => editMessage(id, text, files),
+					() => setState((s) => void (s.editing = null)),
+				)
 				disposeEdit = editor.dispose
 				editSlot.replaceChildren(editor.el)
 			} else {
