@@ -19,7 +19,8 @@
 	--accent-tint: light-dark(#e3efff, #1b3150);
 	--accent-tint-hover: light-dark(#cfe4ff, #233f66);
 	--danger: light-dark(#b91c1c, #ff7373);
-	--unread: light-dark(#d92d4b, #ff5c7c);
+	--unread: light-dark(#2a75dc, #5a9ef5);
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 	--danger-tint: light-dark(#fde8e8, #441c1f);
 	--danger-active: light-dark(#f9d2d2, #592327);
 	--btn-bg: #ffffff;
@@ -3401,37 +3402,242 @@ dialog.dialog-profile[open] {
 	white-space: nowrap;
 	flex-shrink: 0;
 }
-.unread-bar {
+/* The unread line in the channel. Two halves leave a gap for the pill; the pill lives in a zero-height
+   sticky dock right after the line, so it rides the line and sticks to the top or bottom edge. */
+.unread-line {
+	position: relative;
+	height: 26px;
+	margin: 0 8px;
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-3);
-	padding: 5px var(--space-5);
-	background-color: var(--accent-tint);
-	border-bottom: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
-	font-size: 0.8125rem;
-	color: var(--accent);
-	flex-shrink: 0;
+	pointer-events: none;
 }
-.unread-bar[hidden] {
-	display: none;
+.unread-line::before,
+.unread-line::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	background-color: var(--unread);
+	transition: clip-path 150ms var(--ease-out);
 }
-.unread-bar-text {
-	font-weight: var(--fw-medium);
-	font-variant-numeric: tabular-nums;
+.unread-line::before {
+	clip-path: inset(0 var(--gap, 0px) 0 0);
 }
-button.quiet.unread-bar-btn {
-	min-height: 26px;
-	padding: 0 9px;
-	border-radius: var(--radius-sm);
+.unread-line::after {
+	clip-path: inset(0 0 0 var(--gap, 0px));
+}
+/* When the pill detaches, the line halves recede to the edges as its border fades in. */
+.unread-line.away::before {
+	clip-path: inset(0 100% 0 0);
+}
+.unread-line.away::after {
+	clip-path: inset(0 0 0 100%);
+}
+.unread-dock {
+	position: sticky;
+	top: 21px;
+	bottom: 38px;
+	height: 0;
+	/* With the list's 4px gaps, this puts the dock on the line's middle and keeps the line's 26px of space. */
+	margin: -17px 0 13px;
+	display: flex;
+	justify-content: center;
+	z-index: 4;
+	pointer-events: none;
+}
+.unread-pill {
+	pointer-events: auto;
+	translate: 0 -50%;
+	display: inline-flex;
+	align-items: center;
+	height: 28px;
+	padding: 0 12px;
+	border-radius: 14px;
+	border: 1px solid transparent;
+	background-color: color-mix(in srgb, var(--bg) 82%, transparent);
+	-webkit-backdrop-filter: blur(8px) saturate(1.4);
+	backdrop-filter: blur(8px) saturate(1.4);
+	color: var(--unread);
 	font-size: 0.75rem;
 	font-weight: var(--fw-semibold);
-	color: var(--accent);
+	white-space: nowrap;
+	transition:
+		border-color 200ms var(--ease-out),
+		box-shadow 200ms var(--ease-out),
+		opacity 200ms var(--ease-out),
+		scale 200ms var(--ease-out);
+}
+@starting-style {
+	.unread-pill {
+		opacity: 0;
+		scale: 0.95;
+	}
+}
+.unread-pill.stuck {
+	border-color: var(--unread);
+	box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+}
+.unread-pill button {
+	min-height: 18px;
+	height: 18px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background-color: transparent;
+	background-image: none;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+	-webkit-tap-highlight-color: transparent;
+	transition: scale 100ms var(--ease-out);
+}
+.unread-pill button:active:not(:disabled) {
+	background-color: transparent;
+	scale: 0.96;
+}
+.unread-pill .unread-read {
+	margin-right: -12px;
+	padding-right: 12px;
+}
+/* The middle dot belongs to Mark read, so the dot and the words press together. */
+.unread-pill .unread-read::before {
+	content: '\00b7';
+	display: inline-block;
+	width: 18px;
+	text-align: center;
 }
 @media (hover: hover) {
-	button.quiet.unread-bar-btn:hover:not(:disabled) {
-		background-color: var(--accent-tint-hover);
-		color: var(--accent);
+	.unread-pill button:hover:not(:disabled) {
+		background-color: transparent;
+		text-decoration: underline;
+	}
+	.unread-pill button:active:not(:disabled) {
+		transform: none;
+	}
+	.unread-pill button:focus-visible {
+		text-decoration: underline;
+	}
+	.unread-pill .unread-read:hover:not(:disabled)::before {
+		text-decoration: none;
+	}
+}
+@media (forced-colors: active) {
+	.unread-pill button:focus-visible {
+		outline: 1px solid;
+	}
+}
+/* Mark as unread: the line draws outward from the pill. */
+.unread-line.drawn::before {
+	animation: unread-draw-l 150ms var(--ease-out);
+}
+.unread-line.drawn::after {
+	animation: unread-draw-r 150ms var(--ease-out);
+}
+@keyframes unread-draw-l {
+	from {
+		clip-path: inset(0 var(--gap, 0px) 0 100%);
+	}
+}
+@keyframes unread-draw-r {
+	from {
+		clip-path: inset(0 100% 0 var(--gap, 0px));
+	}
+}
+/* Read: the reverse. Copies held where the line was retract it into the fading pill while the messages close the gap. */
+.timeline-body:has(> .leaving) {
+	position: relative;
+}
+.unread-line.leaving,
+.unread-dock.leaving {
+	position: absolute;
+	margin: 0;
+}
+.unread-dock.leaving {
+	left: 0;
+	right: 0;
+}
+.unread-dock.leaving .unread-pill {
+	opacity: 0;
+	scale: 0.95;
+	pointer-events: none;
+	transition-duration: 150ms;
+}
+.unread-line.leaving::before {
+	animation: unread-undraw-l 150ms var(--ease-out) forwards;
+}
+.unread-line.leaving::after {
+	animation: unread-undraw-r 150ms var(--ease-out) forwards;
+}
+@keyframes unread-undraw-l {
+	to {
+		clip-path: inset(0 var(--gap, 0px) 0 100%);
+	}
+}
+@keyframes unread-undraw-r {
+	to {
+		clip-path: inset(0 100% 0 var(--gap, 0px));
+	}
+}
+/* A new message rises in and glows faintly in the unread color. */
+.message.enter {
+	animation:
+		message-enter 250ms var(--ease-out),
+		glow 1.2s ease;
+}
+@keyframes message-enter {
+	from {
+		opacity: 0;
+		translate: 0 8px;
+	}
+}
+@keyframes glow {
+	from {
+		background-color: color-mix(in srgb, var(--unread) 12%, transparent);
+	}
+}
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+/* The unread count still below the screen, centered on the down button's top edge. */
+.jump-latest {
+	position: relative;
+}
+.jump-count {
+	position: absolute;
+	top: -10px;
+	left: 50%;
+	translate: -50% 0;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 6px;
+	border-radius: 10px;
+	background-color: var(--unread);
+	color: #fff;
+	font-size: 11px;
+	font-weight: var(--fw-semibold);
+	line-height: 20px;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+	box-sizing: border-box;
+}
+.jump-count:empty {
+	display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.unread-line.drawn::before,
+	.unread-line.drawn::after {
+		animation: fade-in 250ms var(--ease-out);
+	}
+	.unread-line::before,
+	.unread-line::after {
+		transition: none;
+	}
+	.message.enter {
+		animation:
+			fade-in 250ms var(--ease-out),
+			glow 1.2s ease;
 	}
 }
 .unread-divider {

@@ -380,10 +380,13 @@ function applyDraft(s: State, c: Change) {
 			const ch = s.channels[m.channelId]
 			if (ch?.joined && ch.lastReadId !== null && m.id > ch.lastReadId) {
 				if (!existed && !m.deletedAt && m.author.id !== s.me?.id) {
+					const wasRead = ch.unreadCount === 0 && !ch.markedUnread
 					ch.unreadCount++
-					// A reader watching the open channel sees the message arrive; mark the spot only for one who is away.
-					if (document.hidden && channelOf(s.path) === m.channelId && s.channelDividers[m.channelId] == null) {
-						s.channelDividers[m.channelId] = ch.lastReadId
+					// A reader at the bottom sees the message arrive; one who is scrolled up or away gets the line
+					// before it. When everything was read, an older line would count read messages, so it moves.
+					if (channelOf(s.path) === m.channelId && (wasRead || s.channelDividers[m.channelId] == null)) {
+						const watching = !document.hidden && !!readerAtBottom.get(m.channelId)?.()
+						s.channelDividers[m.channelId] = watching ? null : ch.lastReadId
 					}
 				} else if (existed && !wasDeleted && m.deletedAt) {
 					ch.unreadCount = Math.max(0, ch.unreadCount - 1)
@@ -466,9 +469,15 @@ const opening = new Map<string, Promise<void>>()
 
 export function openChannel(id: string) {
 	const p = (async () => {
-		const channel = state.channels[id] ?? (await api<Channel>('GET', `/api/channels/${id}`).catch(() => null))
-		if (!channel) return
-		setState((s) => upsertChannel(s, channel))
+		// Only a fetched channel goes through upsertChannel: reconciling the store's own object onto itself
+		// clears its fields, such as the unread count.
+		let channel = state.channels[id]
+		if (!channel) {
+			const fetched = await api<Channel>('GET', `/api/channels/${id}`).catch(() => null)
+			if (!fetched) return
+			setState((s) => upsertChannel(s, fetched))
+			channel = fetched
+		}
 		if (channel.joined && state.timelines[id]) return
 		await loadLatest(id)
 	})().finally(() => opening.get(id) === p && opening.delete(id))
@@ -882,6 +891,9 @@ export function openInChannel(channelId: string, id: string) {
 }
 
 // --- Read positions ---
+
+// Whether the reader of each open channel view sees its bottom; the channel view registers itself.
+export const readerAtBottom = new Map<string, () => boolean>()
 
 // First non-deleted, non-system message after dividerAfterId in a timeline; null when there is no divider.
 export function firstUnreadId(ids: string[], dividerAfterId: string | null | undefined) {

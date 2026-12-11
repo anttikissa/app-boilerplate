@@ -303,6 +303,18 @@ or other path parameters.
 Clients skip change types they do not know, so the server can add new
 ones.
 
+In the SolidJS web client, never pass an object read from the store
+(`state.*`) to `reconcile` or an `upsert*` helper; reconciling the
+store's own proxy onto itself clears its fields (it zeroed a channel's
+unread count on every open). Reconcile only fresh server data.
+
+Read-as-you-go must treat reaching the bottom of a fully loaded timeline
+as reading everything, never rely only on per-message visibility
+(fractional pixels can leave the last message "unseen" forever). A
+cached timeline view must decide its scroll position each time it is
+shown again (restored place, unread line, or bottom), because
+reattaching a DOM node resets its scroll.
+
 In web and iOS client actions that update derived counts after an HTTP
 write, never compute a delta (`++`/`--`) from state captured before
 `await`, because live SSE changes can arrive before the HTTP response

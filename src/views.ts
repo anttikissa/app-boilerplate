@@ -62,6 +62,7 @@ import {
 	showMessage,
 	state,
 	readOnly,
+	readerAtBottom,
 	threadOf,
 	toggleReaction,
 	unpinMessage,
@@ -406,7 +407,11 @@ export function appView() {
 	}
 
 	const content = h('div', { class: 'content' })
-	const timelines = new Map<string, { el: HTMLElement; stick: () => void }>()
+	const timelines = new Map<
+		string,
+		{ el: HTMLElement; stick: () => void; leaveView: () => void; enterView: () => void }
+	>()
+	let shown: string | null = null
 	const settings = guest ? null : settingsView()
 	const results = searchView()
 	const owner = getOwner()
@@ -421,6 +426,8 @@ export function appView() {
 	bind(
 		() => (searching() ? 'search' : state.path === '/settings' ? 'settings' : (channelId() ?? 'empty')),
 		(mode) => {
+			if (shown && shown !== mode) timelines.get(shown)?.leaveView()
+			shown = null
 			content.replaceChildren()
 			if (mode === 'search') return mountSearch(content, results)
 			if (mode === 'settings') {
@@ -450,7 +457,10 @@ export function appView() {
 				)
 			}
 			if (!timelines.has(mode)) scope(() => timelines.set(mode, channelView(mode)), owner)
-			content.append(timelines.get(mode)!.el, threadPane.resizer, threadPane.pane)
+			const view = timelines.get(mode)!
+			content.append(view.el, threadPane.resizer, threadPane.pane)
+			shown = mode
+			view.enterView()
 		},
 	)
 	bind(
@@ -842,6 +852,13 @@ function channelView(id: string) {
 	const start = h('div', { class: 'timeline-start' })
 	const items = h('div', { role: 'log', 'aria-live': 'polite' })
 	const jumpLatest = jumpLatestButton()
+	const jumpCount = h('span', { class: 'jump-count' })
+	jumpLatest.append(jumpCount)
+	// The badge counts the unread messages still below the screen; reading as you go counts it down.
+	bind(
+		() => (state.me && state.channels[id]?.joined ? (state.channels[id]?.unreadCount ?? 0) : 0),
+		(n) => (jumpCount.textContent = n > 0 ? String(n) : ''),
+	)
 	const updateJumpButton = () =>
 		(jumpLatest.hidden =
 			!state.timelines[id]?.after && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140)
@@ -854,10 +871,50 @@ function channelView(id: string) {
 	body.append(start, items)
 	scroller.append(body)
 	const timeline = h('div', { class: 'scroll-wrap' }, scroller, jumpLatest)
+	// The unread line sits before the first unread message while anything is unread or marked unread.
+	let lineTarget: string | null = null
+	let lineDock: HTMLElement | null = null
+	let entering = false
+	let glideUntil = 0
+	let pendingOpen = false
 	list(
 		items,
-		() => [...(state.timelines[id]?.ids ?? []), ...pendingIds(id, null)],
-		(mid) => messageView(mid),
+		() => {
+			const t = state.timelines[id]
+			const ids = t?.ids ?? []
+			const ch = state.channels[id]
+			const after = state.channelDividers[id]
+			// The line shows only when the read position is inside the loaded messages.
+			const active =
+				!!state.me && !!ch?.joined && (ch.unreadCount > 0 || ch.markedUnread) && after != null && !!ids.length
+			lineTarget = active && (t!.before === null || ids[0] <= after!) ? firstUnreadId(ids, after) : null
+			const keys = [...ids, ...pendingIds(id, null)]
+			if (lineTarget) keys.splice(keys.indexOf(lineTarget), 0, 'line:' + lineTarget, 'pill:' + lineTarget)
+			return keys
+		},
+		(key) => {
+			if (key.startsWith('line:')) return unreadLine()
+			if (key.startsWith('pill:')) return lineDock!
+			const el = messageView(key)
+			const m = state.messages[key]
+			// A message from someone else that arrives live rises in.
+			if (
+				scroller.isConnected &&
+				!pendingOpen &&
+				m &&
+				m.author.id !== state.me?.id &&
+				Date.now() - Date.parse(m.createdAt) < 10_000
+			) {
+				el.classList.add('enter')
+				// Moving or reattaching a node restarts its CSS animations, so the class goes once they end.
+				el.addEventListener(
+					'animationend',
+					(e) => e.target === el && e.animationName === 'glow' && el.classList.remove('enter'),
+				)
+				entering = true
+			}
+			return el
+		},
 	)
 	const older = h('button', { type: 'button', class: 'quiet' }, copy.loadOlder)
 	older.addEventListener('click', () => loadOlder(id))
@@ -869,69 +926,190 @@ function channelView(id: string) {
 			),
 	)
 
-	const unreadBarText = h('span', { class: 'unread-bar-text' })
-	const unreadBarBtn = h(
-		'button',
-		{
-			type: 'button',
-			class: 'quiet unread-bar-btn',
-			onclick: () => markChannelRead(id).catch((e) => toast(e.message)),
-		},
-		copy.markAsRead,
-	)
-	const unreadBar = h('div', { class: 'unread-bar', hidden: true }, unreadBarText, unreadBarBtn)
-
 	// Stay at the bottom while the reader is there; otherwise keep the message they look at in place,
 	// even when messages above it are edited, deleted, or gain reactions.
 	let atBottom = true
 	let anchor: { el: Element; next: Element | null; top: number } | null = null
-	let autoReadTimer: ReturnType<typeof setTimeout> | null = null
-	const cancelAutoRead = () => {
-		if (!autoReadTimer) return
-		clearTimeout(autoReadTimer)
-		autoReadTimer = null
+	const distance = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+	const places = () => new Map([...items.children].map((el) => [el.id, el.getBoundingClientRect().top]))
+	// Slides each visible message from where it was to its new place, so adding or removing the line never jumps.
+	const slide = (was: Map<string, number>) => {
+		if (stillMotion()) return
+		const view = scroller.getBoundingClientRect()
+		for (const el of items.children) {
+			if (!el.id) continue
+			const r = el.getBoundingClientRect()
+			const dy = (was.get(el.id) ?? r.top) - r.top
+			if (dy && r.bottom > view.top && r.top < view.bottom)
+				el.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 250, easing: EASE_OUT })
+		}
 	}
-	const scheduleAutoRead = () => {
-		cancelAutoRead()
-		if (!state.me || document.hidden || channelOf(state.path) !== id) return
-		const ch = state.channels[id]
-		if (!ch?.joined || ch.unreadCount <= 0 || ch.markedUnread) return
-		if (state.timelines[id]?.after) return
-		const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60
-		if (!nearBottom) return
-		autoReadTimer = setTimeout(() => {
-			autoReadTimer = null
-			if (document.hidden || channelOf(state.path) !== id) return
-			const latest = state.channels[id]
-			if (!latest?.joined || latest.unreadCount <= 0 || latest.markedUnread) return
-			void markChannelRead(id, { keepDivider: true })
-		}, 700)
+	const keepAt = (el: Element) => {
+		atBottom = false
+		anchor = { el, next: el.nextElementSibling, top: (el as HTMLElement).offsetTop - scroller.scrollTop }
 	}
-	const onVis = () => {
-		if (!document.hidden) scheduleAutoRead()
-		else cancelAutoRead()
-	}
-	document.addEventListener('visibilitychange', onVis)
-	onCleanup(() => {
-		cancelAutoRead()
-		document.removeEventListener('visibilitychange', onVis)
-	})
-	bind(
-		() => {
-			const ch = state.channels[id]
-			if (!state.me || !ch?.joined || (ch.unreadCount <= 0 && !ch.markedUnread)) return null
-			return [ch.unreadCount, ch.markedUnread, channelOf(state.path) === id] as const
-		},
-		(v) => {
-			unreadBar.hidden = !v
-			if (!v) return cancelAutoRead()
-			unreadBarText.textContent = v[0] > 0 ? copy.unreadMessages(v[0]) : copy.markedAsUnread
-			if (v[2] && !v[1]) requestAnimationFrame(scheduleAutoRead)
-		},
-	)
 
-	scroller.addEventListener('scroll', () => {
-		atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40
+	// The line and its pill; the pill lives in a zero-height sticky dock right after the line, so the browser
+	// moves it with no script.
+	function unreadLine() {
+		const go = h('button', { type: 'button', class: 'unread-go' }, copy.newMessages)
+		const read = h('button', { type: 'button', class: 'unread-read' }, copy.markRead)
+		const pill = h('span', { class: 'unread-pill' }, go, read)
+		const line = h('div', { class: 'unread-line', role: 'separator' })
+		const dock = (lineDock = h('div', { class: 'unread-dock' }, pill))
+		go.addEventListener('click', () => scroller.scrollTo({ top: lineTop(line) - 64, behavior: 'smooth' }))
+		read.addEventListener('click', () => markChannelRead(id).catch((e) => toast(e.message)))
+		if (drawLineFor === id && scroller.isConnected) {
+			// Mark as unread: the message above both the old and the new line stays put, so only the messages
+			// between the two lines move, and the line draws outward from the pill.
+			drawLineFor = null
+			const old = items.querySelector(':scope > .unread-line')
+			const target = document.getElementById('m-' + lineTarget)
+			const upper =
+				old && target && old.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING ? old : target
+			const keep = upper?.previousElementSibling ?? target
+			if (keep) keepAt(keep)
+			const was = places()
+			line.classList.add('drawn')
+			line.addEventListener('animationend', () => line.classList.remove('drawn'), { once: true })
+			requestAnimationFrame(() => {
+				slide(was)
+				syncLine()
+			})
+		}
+		onCleanup(() => {
+			// A moved line just goes; a line that goes because all is read leaves as the exact reverse of its entrance.
+			if (lineTarget || !scroller.isConnected || channelOf(state.path) !== id || stillMotion()) return
+			const view = scroller.getBoundingClientRect()
+			const lr = line.getBoundingClientRect()
+			const pr = pill.getBoundingClientRect()
+			const next = dock.nextElementSibling
+			// A line out of view keeps the message on screen in place, so nothing visible moves.
+			if (next && lr.top >= view.top && lr.bottom <= view.bottom) keepAt(next)
+			const was = places()
+			// The list removes the line and dock themselves, so copies held in place play the exit.
+			const box = body.getBoundingClientRect()
+			const ghostLine = line.cloneNode() as HTMLElement
+			const ghostDock = dock.cloneNode(true) as HTMLElement
+			ghostLine.className = 'unread-line leaving'
+			ghostDock.className = 'unread-dock leaving'
+			ghostLine.style.cssText += `;top:${lr.top - box.top}px;left:${lr.left - box.left}px;width:${lr.width}px`
+			ghostDock.style.top = (pr.top + pr.bottom) / 2 - box.top + 'px'
+			body.append(ghostLine, ghostDock)
+			requestAnimationFrame(() => slide(was))
+			setTimeout(() => {
+				ghostLine.remove()
+				ghostDock.remove()
+			}, 250)
+		})
+		return line
+	}
+	const lineTop = (line: Element) =>
+		line.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+	// The pill rides the line while it is on screen and sticks to the top or bottom edge once the line scrolls away.
+	const syncLine = () => {
+		const line = items.querySelector<HTMLElement>(':scope > .unread-line')
+		const pill = line?.nextElementSibling?.firstElementChild as HTMLElement | undefined
+		if (!line || !pill) return
+		const y = line.getBoundingClientRect().top + 13 - scroller.getBoundingClientRect().top
+		const away = y < 21 || y > scroller.clientHeight - 38
+		line.style.setProperty('--gap', pill.offsetWidth / 2 + 'px')
+		pill.classList.toggle('stuck', away)
+		line.classList.toggle('away', away)
+	}
+
+	// Reading as you go: a message is read once all of it has been on screen, and the bottom reads everything.
+	let reading = false
+	let wantRead: string | null = null
+	const readSeen = () => {
+		if (pendingOpen || !state.me || document.hidden || channelOf(state.path) !== id || !scroller.isConnected) return
+		const ch = state.channels[id]
+		const t = state.timelines[id]
+		if (!ch?.joined || !t || (ch.unreadCount <= 0 && !ch.markedUnread)) return
+		if (readPause.has(id)) {
+			const at = readPause.get(id)
+			if (at == null) readPause.set(id, scroller.scrollTop)
+			else if (scroller.scrollTop > at + 40) readPause.delete(id)
+			if (readPause.has(id)) return
+		}
+		let seen: string | undefined
+		if (distance() < 40 && !t.after) seen = t.ids.at(-1)
+		else {
+			const limit = scroller.getBoundingClientRect().bottom + 2
+			for (let i = t.ids.length - 1; i >= 0 && !seen; i--) {
+				const el = document.getElementById('m-' + t.ids[i])
+				if (el && el.getBoundingClientRect().bottom <= limit) seen = t.ids[i]
+			}
+		}
+		if (!seen || (ch.lastReadId !== null && seen <= ch.lastReadId && !ch.markedUnread)) return
+		wantRead = seen
+		if (reading) return
+		reading = true
+		void (async () => {
+			try {
+				while (wantRead) {
+					const mid = wantRead
+					wantRead = null
+					await markChannelRead(id, { messageId: mid, keepDivider: true })
+				}
+			} catch (e) {
+				toast((e as Error).message)
+			} finally {
+				reading = false
+			}
+			const now = state.channels[id]
+			if (now && now.unreadCount === 0 && !now.markedUnread) clearLocalDivider(id, null)
+		})()
+	}
+	const onVis = () => readSeen()
+	document.addEventListener('visibilitychange', onVis)
+	onCleanup(() => document.removeEventListener('visibilitychange', onVis))
+	readerAtBottom.set(id, () => scroller.isConnected && distance() < 40 && !state.timelines[id]?.after)
+	onCleanup(() => readerAtBottom.delete(id))
+
+	// On open: the reader's place if they left under 10 minutes ago, else the unread line, else the bottom.
+	let jumped = false
+	const tryOpen = () => {
+		if (!pendingOpen || !scroller.isConnected) return
+		const t = state.timelines[id]
+		// Wait until the list has rendered the loaded messages.
+		if (!t || (t.ids.length && !document.getElementById('m-' + t.ids.at(-1)))) return
+		const done = () => {
+			pendingOpen = false
+			onScroll()
+		}
+		if (state.highlight && !state.highlight.inThread && state.messages[state.highlight.id]?.channelId === id)
+			return done()
+		const place = places_.get(id)
+		if (place && Date.now() - place.at < 10 * 60_000 && place.el) {
+			const el = document.getElementById(place.el)
+			if (el) {
+				scroller.scrollTop = el.offsetTop - place.off
+				return done()
+			}
+		}
+		const ch = state.channels[id]
+		if (ch?.joined && (ch.unreadCount > 0 || ch.markedUnread) && state.channelDividers[id] != null) {
+			const line = items.querySelector(':scope > .unread-line')
+			if (line) {
+				scroller.scrollTop = lineTop(line) - 64
+				return done()
+			}
+			if (!jumped && ch.lastReadId) {
+				jumped = true
+				loadLatest(id, ch.lastReadId)
+					.catch((e) => toast(e.message))
+					.finally(() => requestAnimationFrame(tryOpen))
+				return
+			}
+		}
+		scroller.scrollTop = scroller.scrollHeight
+		atBottom = true
+		done()
+	}
+
+	const onScroll = () => {
+		atBottom = distance() < 40 || performance.now() < glideUntil
 		const first = [...items.children].find(
 			(el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,
 		)
@@ -939,20 +1117,48 @@ function channelView(id: string) {
 			? { el: first, next: first.nextElementSibling, top: (first as HTMLElement).offsetTop - scroller.scrollTop }
 			: null
 		updateJumpButton()
-		scheduleAutoRead()
+		syncLine()
+		readSeen()
 		if (scroller.scrollTop < 200 && state.timelines[id]?.before) loadOlder(id)
 		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 200 && state.timelines[id]?.after)
 			loadNewer(id)
-	})
+	}
+	scroller.addEventListener('scroll', onScroll)
 	const keepPlace = () => {
+		if (pendingOpen) return tryOpen()
 		// A timeline opened far back has newer messages below that are not loaded yet, so it never sticks.
-		if (atBottom && !state.timelines[id]?.after) scroller.scrollTop = scroller.scrollHeight
-		else if (anchor) {
+		if (atBottom && !state.timelines[id]?.after) {
+			// A message that arrives while the reader is at the bottom glides into view.
+			if ((entering || performance.now() < glideUntil) && !stillMotion()) {
+				if (entering) glideUntil = performance.now() + 400
+				scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })
+			} else scroller.scrollTop = scroller.scrollHeight
+		} else if (anchor) {
 			const target = anchor.el.isConnected ? anchor.el : anchor.next?.isConnected ? anchor.next : null
 			if (target) scroller.scrollTop = (target as HTMLElement).offsetTop - anchor.top
 		}
+		entering = false
 		updateJumpButton()
-		scheduleAutoRead()
+		syncLine()
+		readSeen()
+	}
+	// Remembers the reader's place when the channel goes out of view, and picks where it opens when it comes back.
+	const leaveView = () => {
+		const first = [...items.children].find(
+			(el) => el.id && (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,
+		) as HTMLElement | undefined
+		places_.set(
+			id,
+			distance() < 40 || !first
+				? { at: Date.now(), el: null, off: 0 }
+				: { at: Date.now(), el: first.id, off: first.offsetTop - scroller.scrollTop },
+		)
+	}
+	const enterView = () => {
+		pendingOpen = true
+		jumped = false
+		readPause.delete(id)
+		requestAnimationFrame(tryOpen)
 	}
 	// Images, link cards and videos change height when they load, without any DOM mutation.
 	new ResizeObserver(keepPlace).observe(items)
@@ -1024,6 +1230,8 @@ function channelView(id: string) {
 			stick: () => {
 				if (atBottom && !state.timelines[id]?.after) scroller.scrollTop = scroller.scrollHeight
 			},
+			leaveView,
+			enterView,
 		}
 	}
 
@@ -1064,17 +1272,28 @@ function channelView(id: string) {
 				pinsButton,
 				headerActions,
 			),
-			unreadBar,
 			timeline,
 			joinBar,
 			composer,
 		),
 		stick: () => {
 			if (atBottom && !state.timelines[id]?.after) scroller.scrollTop = scroller.scrollHeight
-			scheduleAutoRead()
+			readSeen()
 		},
+		leaveView,
+		enterView,
 	}
 }
+
+// Where the reader was in each channel when they left it, kept in memory only.
+const places_ = new Map<string, { at: number; el: string | null; off: number }>()
+// Mark as unread names the channel whose new line draws itself in.
+let drawLineFor: string | null = null
+// Mark as unread pauses reading in a channel until the reader scrolls on to newer messages (more than 40 px past
+// the scroll position at the mark) or opens the channel again; null until the view records that position.
+const readPause = new Map<string, number | null>()
+const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)'
+const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function menuIcon(paths: string[]) {
 	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -1115,6 +1334,10 @@ const unreadIcon = () =>
 	])
 
 function markUnreadFor(m: Message, inThread: boolean) {
+	if (!inThread || !m.threadId) {
+		drawLineFor = m.channelId
+		readPause.set(m.channelId, null)
+	}
 	const p =
 		inThread && m.threadId
 			? markThreadRead(m.threadId, { unreadFrom: m.id })
@@ -1686,7 +1909,7 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 		h('span', {}, copy.newDivider),
 	)
 	bind(
-		() => isUnreadDividerTarget(id, opts.listIds, inThread),
+		() => inThread && isUnreadDividerTarget(id, opts.listIds, inThread),
 		(show) => {
 			unreadDivider.hidden = !show
 			el.classList.toggle('has-unread-divider', show)

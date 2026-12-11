@@ -104,6 +104,8 @@ export const copy = {
 	copyText: 'Copy text',
 	textCopied: 'Text copied.',
 	markAsRead: 'Mark as read',
+	newMessages: 'New messages',
+	markRead: 'Mark read',
 	newDivider: 'New',
 	unreadMessages: (n: number) => (n === 1 ? '1 unread message' : `${n} unread messages`),
 	unreadReplies: (n: number) => (n === 1 ? '1 unread reply' : `${n} unread replies`),

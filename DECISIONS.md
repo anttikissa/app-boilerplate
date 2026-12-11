@@ -99,10 +99,29 @@ obvious.
   channels do not flood readers with thread noise. `Mark as unread` is
   the feature Antti relies on most, so it sets a sticky `marked_unread`
   flag that blocks automatic read marking until an explicit `Mark as
-  read`, `Escape` on web, or a post there. Clients pin the red `New`
-  line at the read position on entering a channel or thread and keep it
-  after reading to the bottom, so the reader still sees where new
-  messages began. Counts are computed per request in SQL (no stored
+  read`, `Escape` on web, or a post there. Clients pin the `New`
+  line at the read position on entering a channel or thread.
+- The web channel unread line (decided with Antti in a clickable
+  simulator, 2026-12-11): a channel is read as you go (each fully seen
+  message, and everything at the bottom) rather than all at once at the
+  bottom, so the counts go down while reading and leaving halfway keeps
+  the rest unread. The line's pill reads `New messages · Mark read`
+  with no number, and the down button carries the only count, because
+  two numbers that disagree confuse. The pill stays even when the line
+  is below the screen: it goes to where reading starts, while the down
+  button goes to the newest message. The unread color is blue
+  (`light-dark(#2a75dc, #5a9ef5)`); red reads as danger and unread is
+  not. `Mark as unread` pauses reading until the reader scrolls on to
+  newer messages (more than 40 px) or opens the channel again. The
+  scroll place is remembered for 10 minutes, in memory only. Motion:
+  only the messages between the old and new line positions slide
+  (250 ms); the line draws out of the pill (150 ms) and leaves as the
+  exact reverse; reduced motion keeps only fades.
+- Open questions about the unread line, noted for later: tapping
+  `New messages` means something different after reading some, leaving,
+  and coming back (the line then marks a later place); and it jumps to
+  the first unread message even after reading 95 of 100, since the
+  pill only goes away at the bottom. Counts are computed per request in SQL (no stored
   counters to drift); the change log carries `member` and
   `thread_read` changes only to the reader.
 - Authors can edit or delete their own messages, and members can rename
