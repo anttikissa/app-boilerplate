@@ -302,14 +302,12 @@ component; later uses reuse it.
   destructive button for actions that can't be undone.
 - Focus: style only `:focus-visible`, never `:focus`, and detect no
   input method in code. The browser then shows the style on text fields
-  at every focus and on other controls only after keyboard use. Show it
-  as a bright 1 px border (plus an `outline` fallback under
-  `forced-colors: active`), never a blurred halo (it looked out of focus
-  on iPhone) and never an offset `outline` outside a bordered field
-  (which produces double-decker lines). Touch devices have no keyboard
-  focus, so button and link focus styles apply only on devices that can
-  hover; a dialog that focuses a button on open would otherwise show it
-  after a tap. Never remove focus indication without a replacement.
+  at every focus and on other controls only after keyboard use. Use a
+  single-layer wide soft translucent accent halo (`box-shadow`) directly
+  around the control's accent border (plus an `outline` fallback under
+  `forced-colors: active`), never an offset `outline` outside a bordered
+  field (which produces double-decker lines). Never remove focus
+  indication without a replacement.
 - Type-to-focus: in screens with a primary message input (such as a
   channel composer), typing any printable character or `Backspace`
   outside other inputs, selects, contenteditable elements, and open

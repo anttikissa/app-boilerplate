@@ -67,15 +67,11 @@ placeholder and tell the user.
 - Pill padding: side padding at least half the pill's height; less
   only beside a trailing mark such as a chevron.
 - Focus: one focus style for the whole app, keyboard only
-  (`:focus-visible`): the control's 1 px border turns bright (accent,
-  or the text color on a filled primary button), with a `forced-colors`
-  outline fallback. Never use a blurred or translucent glow, which looks
-  out of focus. Never draw an offset `outline` outside an already
-  bordered control, which creates double-decker lines. Touch devices
-  have no keyboard, so buttons and links never show focus there; only a
-  text field shows it while you type.
-- Pressed: a pressed control darkens its fill on every device; the small
-  downward nudge is for mouse only. Touch shows no grey tap box.
+  (`:focus-visible`). Use a single-layer wide soft translucent accent
+  halo (`box-shadow`) emanating directly from the element's accent border
+  (with a `forced-colors` outline fallback). Never draw an offset
+  `outline` outside an already bordered control, which creates
+  double-decker lines.
 - Pane seams: side-by-side panes (such as the channel sidebar and main
   pane) pin their top header and bottom footer full-bleed at matching
   heights so horizontal dividers meet the vertical seam in unbroken
