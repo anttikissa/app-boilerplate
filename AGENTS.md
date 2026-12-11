@@ -233,7 +233,11 @@ that wraps a rounded image or media element `display: block` (or
 its `:focus-visible` halo matches the rounded corners. Never use an
 offset `box-shadow` as a drag insertion indicator on rounded elements
 (it curves around their corners); draw a straight `::before` or
-`::after` bar centered in the gap instead. Keep adjacent
+`::after` bar centered in the gap instead. Give any `position: fixed`
+or `absolute` element centered with `left: 50%` and a `-50%` translate
+`width: max-content` and a `max-width` that fits the viewport, because
+its shrink-to-fit width otherwise stops at the right edge and wraps
+text at half the screen width. Keep adjacent
 pane headers and footers full-bleed at matching heights so horizontal
 dividers meet the vertical seam cleanly.
 
