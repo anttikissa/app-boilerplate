@@ -406,6 +406,12 @@ component; later uses reuse it.
   `(author, nonce)` index on create endpoints so retrying after a
   dropped connection returns the existing record instead of creating a
   duplicate.
+- The web composer saves each send locally before clearing the text and
+  uploaded attachments. Channel messages and thread replies show their
+  delivery status inline while the composer stays available. A refusal
+  stays editable. The sender-only nonce lets either the HTTP response
+  or a live update confirm the same send. Hello retries uncertain sends
+  with the same nonce.
 - Return accurate HTTP status codes, separating `401` (missing or
   invalid credentials) from `403` (not permitted), with one consistent
   error body containing a stable machine code and a plain sentence
@@ -542,7 +548,11 @@ component; later uses reuse it.
   validate each write once and then choose the database or the relay;
   the plugin runs relayed writes in its event queue (so an older result
   never overwrites a newer outside event) and converts ids, emoji, and
-  @mentions. A retry with the same nonce returns the first post.
+  @mentions. The mirror stores the nonce when it can identify the
+  Slack post. A retry with that nonce returns the first post. If delivery
+  is uncertain, KK web keeps the message pending without resending it.
+  The sender can discard it or explicitly send a new copy after a
+  duplicate warning.
 - A plugin reads its secrets from the env file as `<NAME>_<KEY>`.
 - `--private` closes an instance: no guests, crawlers, or sign-up.
 - The Slack plugin signs in with a person's web session (an xoxc-

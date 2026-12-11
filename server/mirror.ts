@@ -10,7 +10,7 @@ import { readListeners, relays, saveMentions } from './chat'
 import { config } from './config'
 import { db } from './db'
 import { saveEmojiImage, saveFile } from './files'
-import { fail } from './http'
+import { fail, HttpError } from './http'
 import { record } from './sync'
 
 export type Mirror = ReturnType<typeof mirror>
@@ -41,7 +41,10 @@ export function mirror(source: string) {
 		return id
 	}
 	const upstream = <T>(p: Promise<T>) =>
-		p.catch((e) => fail(502, 'upstream_failed', `${source}: ${e instanceof Error ? e.message : e}`))
+		p.catch((e) => {
+			if (e instanceof HttpError) throw e
+			fail(502, 'upstream_failed', `${source}: ${e instanceof Error ? e.message : e}`)
+		})
 	const need = (externalId: string) => {
 		const r = row(externalId)
 		if (!r) throw new Error(`${source}: nothing mirrors ${externalId} yet`)
@@ -146,6 +149,7 @@ export function mirror(source: string) {
 				files: { name: string; data: Uint8Array<ArrayBuffer> }[],
 				thread: string | null,
 				alsoSend: boolean,
+				nonce: string,
 			): Promise<string>
 			edit(message: string, text: string): Promise<void>
 			remove(message: string): Promise<void>
@@ -166,7 +170,9 @@ export function mirror(source: string) {
 							files.map(async (f) => ({ name: f.name, data: await Bun.file(`${config.files}/${f.file}`).bytes() })),
 						)
 						return need(
-							await upstream(r.post(outsideOf(channelId), text, data, threadId && outsideOf(threadId), alsoSend)),
+							await upstream(
+								r.post(outsideOf(channelId), text, data, threadId && outsideOf(threadId), alsoSend, nonce),
+							),
 						)
 					})().finally(() => posting.delete(key))
 					posting.set(key, p)
@@ -314,6 +320,7 @@ export function mirror(source: string) {
 			previews?: Preview[]
 			reactions?: { emoji: string; users: string[] }[]
 			meta?: string | null
+			nonce?: string
 		}) {
 			const channelId = need(m.channel)
 			const userId = need(m.user)
@@ -346,7 +353,7 @@ export function mirror(source: string) {
 						previews,
 						threadId,
 						threadId && m.alsoSend ? 1 : 0,
-						id,
+						m.nonce ?? id,
 						m.createdAt,
 						m.editedAt ?? null,
 						deletedAt,
@@ -368,6 +375,11 @@ export function mirror(source: string) {
 							AND (text IS NOT ?1 OR edited_at IS NOT ?2 OR deleted_at IS NOT ?3 OR files IS NOT ?5 OR previews IS NOT ?6)`,
 						)
 						.run(text, m.editedAt ?? null, deletedAt, id, files, previews).changes
+					if (
+						m.nonce &&
+						db.query('UPDATE messages SET nonce = ?1 WHERE id = ?2 AND nonce != ?1').run(m.nonce, id).changes
+					)
+						changed = true
 				}
 				if (changed) saveMentions(id, text)
 				const before = db

@@ -1,6 +1,8 @@
 node_modules
 dist-dev
 dist-prod
+dist-test
+dist-test.tmp
 data
 .DS_Store
 .idea

@@ -21,14 +21,14 @@ if [[ ${1:-} == --smoke ]]; then
   exit
 fi
 if [[ ${1:-} == --expensive ]]; then
-  ./build --prod
-  exec bun --no-env-file scripts/browser-check.ts --prod --test-config
+  ./build --prod --test-build
+  exec bun --no-env-file scripts/browser-check.ts --prod --test-config --test-build
 fi
 if [[ ${1:-} == --all ]]; then
   fast
-  ./build --prod
-  bun --no-env-file server/smoke.ts --prod --test-config
-  exec bun --no-env-file scripts/browser-check.ts --prod --test-config
+  ./build --prod --test-build
+  bun --no-env-file server/smoke.ts --prod --test-config --test-build
+  exec bun --no-env-file scripts/browser-check.ts --prod --test-config --test-build
 fi
 if [[ $# -gt 0 ]]; then
   exec bun test "$@"

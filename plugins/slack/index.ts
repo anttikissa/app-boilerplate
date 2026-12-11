@@ -3,6 +3,7 @@
 // xoxc- token, and the d and dbd cookies SLACK_COOKIE and SLACK_DBD), as their own browser does.
 import { existsSync, readFileSync } from 'node:fs'
 import { imageInfo, maxEmojiBytes, maxFileBytes } from '../../server/files'
+import { fail } from '../../server/http'
 import { mentionPattern, urlSpans, type Attachment, type Preview } from '../../shared/chat'
 import type { Plugin } from '../../server/plugins'
 import { customEmojiNamePattern } from '../../shared/rules'
@@ -320,6 +321,15 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 					refreshed = true
 					if (await refreshSession(`${method} ${reason}`)) continue
 				}
+				if (
+					(method === 'chat.postMessage' || method === 'files.completeUploadExternal') &&
+					body?.ok === false &&
+					body.error &&
+					/^(channel_not_found|not_in_channel|is_archived|cannot_reply_to_message|restricted_action(?:_\w+)?|posting_to_channel_denied|no_permission|no_text|msg_too_long)$/.test(
+						body.error,
+					)
+				)
+					fail(422, 'upstream_refused', `Slack refused the message (${body.error}).`)
 				throw new Error(`${method}: ${reason}`)
 			}
 			return body
@@ -487,7 +497,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 	const shown = (m: SlackMessage) =>
 		!m.subtype || ['thread_broadcast', 'bot_message', 'file_share', 'me_message', 'tombstone'].includes(m.subtype)
 
-	async function message(channel: string, m: SlackMessage) {
+	async function message(channel: string, m: SlackMessage, nonce?: string) {
 		if (!shown(m)) return
 		const author = m.user ?? m.bot_id ?? 'B0'
 		await user(author, m.user ? undefined : (m.username ?? 'bot'))
@@ -509,6 +519,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			files: saved,
 			previews: await previews(channel, author, m),
 			createdAt: ms(m.ts),
+			nonce,
 			thread: reply && `${channel}/${reply}`,
 			alsoSend: m.subtype === 'thread_broadcast',
 			editedAt: m.edited ? ms(m.edited.ts) : null,
@@ -861,7 +872,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		}
 		return out + escape(text.slice(at))
 	}
-	const fetchOne = async (channel: string, ts: string) => {
+	const fetchOne = async (channel: string, ts: string, nonce?: string) => {
 		const one = (method: string) =>
 			call<{ messages: SlackMessage[] }>(method, {
 				channel,
@@ -873,7 +884,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			}).then((r) => r.messages.find((x) => x.ts === ts))
 		const m = (await one('conversations.history')) ?? (await one('conversations.replies'))
 		if (!m) throw new Error(`Slack has no message ${channel}/${ts}`)
-		await message(channel, m)
+		await message(channel, m, nonce)
 	}
 	// The ts of the message that shares an uploaded file; Slack fills it in shortly after the upload.
 	const sharedTs = async (file: string, channel: string) => {
@@ -902,7 +913,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 	const split = (id: string) => id.split('/') as [string, string]
 	mirror.relay({
 		can: (channel, who) => !!me && who === me && !!mirror.find(channel),
-		post: (channel, text, files, thread, alsoSend) =>
+		post: (channel, text, files, thread, alsoSend, nonce) =>
 			serial(async () => {
 				const threadTs = thread && split(thread)[1]
 				let ts: string
@@ -924,7 +935,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 						...(threadTs && { thread_ts: threadTs }),
 					})
 					ts = await sharedTs(ids[0].id, channel)
-					await fetchOne(channel, ts)
+					await fetchOne(channel, ts, nonce)
 				} else {
 					const r = await call<{ ts: string; message: SlackMessage }>('chat.postMessage', {
 						channel,
@@ -932,7 +943,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 						...(threadTs && { thread_ts: threadTs, reply_broadcast: String(alsoSend) }),
 					})
 					ts = r.ts
-					await message(channel, { ...r.message, ts })
+					await message(channel, { ...r.message, ts }, nonce)
 				}
 				return `${channel}/${ts}`
 			}),

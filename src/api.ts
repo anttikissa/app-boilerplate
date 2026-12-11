@@ -12,7 +12,7 @@ export class ApiError extends Error {
 	}
 }
 
-export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T = any>(method: string, path: string, body?: unknown, retryDeploy = true): Promise<T> {
 	let res: Response
 	try {
 		res = await fetch(path, {
@@ -25,7 +25,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 	}
 	// During a deploy the server answers 503 with Retry-After; wait and send again.
 	const retry = Number(res.headers.get('retry-after'))
-	if (res.status === 503 && retry) {
+	if (retryDeploy && res.status === 503 && retry) {
 		await new Promise((r) => setTimeout(r, retry * 1000))
 		return api(method, path, body)
 	}

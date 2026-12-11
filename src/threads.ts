@@ -13,6 +13,7 @@ import {
 	markThreadRead,
 	openThread,
 	openThreadRoute,
+	pendingIds,
 	showMessage,
 	state,
 	threadOf,
@@ -338,7 +339,7 @@ export function hoverBarView(
 
 export type ThreadPaneDeps = {
 	renderMessage: (id: string, opts: { inThread: boolean; listIds: () => string[] }) => HTMLElement
-	renderComposer: (channelId: string, threadId: string, onSent: () => void) => HTMLElement
+	renderComposer: (channelId: string, threadId: string) => HTMLElement
 	channelTitle: (name: string, isPrivate: boolean) => (string | Node)[]
 	onGuestJoin: (channelName: string) => void
 	onGuestLogIn: () => void
@@ -441,7 +442,6 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 
 	let atBottom = false
 	let anchor: { el: Element; next: Element | null; top: number } | null = null
-	let scrollToBottomAfterSend = false
 	let autoReadTimer: ReturnType<typeof setTimeout> | null = null
 	const cancelAutoRead = () => {
 		if (!autoReadTimer) return
@@ -527,13 +527,6 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 	new MutationObserver(() => {
 		const tid = activeThreadId()
 		if (!tid) return
-		if (scrollToBottomAfterSend) {
-			scrollToBottomAfterSend = false
-			atBottom = true
-			scroller.scrollTop = scroller.scrollHeight
-			updateJumpButton()
-			return
-		}
 		if (atBottom && !state.threads[tid]?.after) scroller.scrollTop = scroller.scrollHeight
 		else if (anchor) {
 			const target = anchor.el.isConnected ? anchor.el : anchor.next?.isConnected ? anchor.next : null
@@ -637,11 +630,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 						),
 					)
 				} else {
-					composerSlot.append(
-						deps.renderComposer(cid, tid, () => {
-							scrollToBottomAfterSend = true
-						}),
-					)
+					composerSlot.append(deps.renderComposer(cid, tid))
 				}
 			}, owner)
 
@@ -687,7 +676,8 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 		repliesEl,
 		() => {
 			const tid = activeThreadId()
-			return tid ? (state.threads[tid]?.ids ?? []) : []
+			const cid = activeChannelId()
+			return tid && cid ? [...(state.threads[tid]?.ids ?? []), ...pendingIds(cid, tid)] : []
 		},
 		(rid) =>
 			deps.renderMessage(rid, {

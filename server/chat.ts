@@ -253,6 +253,7 @@ function system(channelId: string, userId: string, kind: MessageKind, text = '')
 
 type MessageRow = StatusRow & {
 	id: string
+	nonce: string
 	channel_id: string
 	user_id: string
 	username: string
@@ -280,7 +281,7 @@ type MessageRow = StatusRow & {
 	parent_deleted_at: number | null
 }
 
-const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, u.photo, u.status_text, u.status_emoji, u.status_expires_at, m.kind, m.text, m.files, m.previews, m.created_at,
+const messageSql = `SELECT m.id, m.nonce, m.channel_id, m.user_id, u.username, u.display_name, u.photo, u.status_text, u.status_emoji, u.status_expires_at, m.kind, m.text, m.files, m.previews, m.created_at,
 	m.edited_at, m.deleted_at, m.pinned_at, m.pinned_by, pu.username AS pinned_username, pu.display_name AS pinned_display_name,
 	m.thread_id, m.also_send,
 	p.user_id AS parent_user_id, paru.username AS parent_username, paru.display_name AS parent_display_name, paru.photo AS parent_photo,
@@ -362,6 +363,7 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 				: null
 		return {
 			id: m.id,
+			...(m.user_id === viewer && { nonce: m.nonce }),
 			channelId: m.channel_id,
 			author: {
 				id: m.user_id,
@@ -612,7 +614,6 @@ export async function post(
 	}
 	if (relay) {
 		const id = await relay.post(channelId, viewer, text, files, rootId, alsoSend, nonce)
-		db.query('UPDATE messages SET nonce = ? WHERE id = ? AND user_id = ?').run(nonce, id, viewer)
 		return { message: message(id, viewer), created: true }
 	}
 	const id = tid('m')

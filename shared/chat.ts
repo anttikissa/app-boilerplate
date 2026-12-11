@@ -228,6 +228,7 @@ export type Channel = {
 
 export type Message = {
 	id: string
+	nonce?: string
 	channelId: string
 	author: User
 	kind: MessageKind | null

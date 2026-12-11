@@ -21,7 +21,22 @@ const chrome = [
 ].find((c) => existsSync(c) || Bun.which(c))
 if (!chrome) throw new Error('Chrome not found. Install Google Chrome or Chromium.')
 
-const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: handle })
+const requested = Promise.withResolvers<void>()
+const answered = Promise.withResolvers<void>()
+let holdPost = false
+const server = Bun.serve({
+	hostname: '127.0.0.1',
+	port: 0,
+	async fetch(req, server) {
+		if (!holdPost || req.method !== 'POST' || !new URL(req.url).pathname.endsWith('/messages'))
+			return handle(req, server)
+		holdPost = false
+		await requested.promise
+		const response = await handle(req, server)
+		await answered.promise
+		return response
+	},
+})
 const origin = `http://localhost:${server.port}`
 const profile = mkdtempSync(`${tmpdir()}/browser-check-`)
 const browser = Bun.spawn(
@@ -71,7 +86,10 @@ async function connect() {
 			errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
 		else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error')
 			errors.push(m.params.args.map((a: any) => a.value ?? a.description).join(' '))
-		else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(m.params.entry.text)
+		else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') {
+			const { text, url } = m.params.entry
+			errors.push(`${text} ${url ?? ''}`.trim())
+		}
 	}
 	return (method: string, params = {}, sessionId?: string): Promise<any> =>
 		new Promise((resolve, reject) => {
@@ -218,8 +236,20 @@ try {
 		)
 	}
 
+	holdPost = true
 	await send(alice, 'Live')
+	await alice.until(
+		`${message('Live')}?.querySelector('[role=status]')?.textContent === 'Sending'`,
+		'inline status before the request starts',
+	)
+	assert.equal(await alice.evaluate(`document.querySelector('.composer textarea').value`), '')
+	assert.equal(await alice.evaluate(`document.querySelector('.composer button.primary').disabled`), false)
+	assert.equal(await alice.evaluate(`Object.keys(localStorage).some((key) => key.startsWith('outbox/'))`), true)
+	requested.resolve()
 	await shows(bob, ['alice: Live'], 'a live message')
+	await alice.until(`${message('Live')}?.id.startsWith('m-')`, 'live confirmation ahead of the POST response')
+	answered.resolve()
+	assert.deepEqual(await lines(alice), ['alice: Live'], 'confirmation keeps only one row')
 
 	// Bob drops off, misses one message and gets it exactly once when the stream comes back. Offline emulation
 	// keeps an open stream alive, so the server also ends it, as a restart would.

@@ -4,7 +4,7 @@ import { cpSync, existsSync, rmSync, watch } from 'node:fs'
 
 const prod = Bun.argv.includes('--prod')
 const root = new URL('..', import.meta.url).pathname
-const out = `${root}${prod ? 'dist-prod' : 'dist-dev'}`
+const out = `${root}${Bun.argv.includes('--test-build') ? 'dist-test' : prod ? 'dist-prod' : 'dist-dev'}`
 const readVersion = () =>
 	Bun.spawnSync(['git', 'rev-parse', '--short', 'HEAD'], { cwd: root }).stdout.toString().trim() || 'unknown'
 

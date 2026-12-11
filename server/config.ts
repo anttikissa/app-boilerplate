@@ -53,7 +53,7 @@ export const config = {
 	test,
 	name,
 	envPath: test ? '' : path(envFile),
-	dist: path(prod ? 'dist-prod' : 'dist-dev'),
+	dist: path(test && Bun.argv.includes('--test-build') ? 'dist-test' : prod ? 'dist-prod' : 'dist-dev'),
 	port: Number(flag('port', prod ? '6800' : '4040')),
 	// Loopback only: Caddy on the same host serves prod, and dev accounts are disposable.
 	hostname: flag('hostname', '127.0.0.1'),

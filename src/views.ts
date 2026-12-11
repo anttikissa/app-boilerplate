@@ -37,6 +37,7 @@ import {
 	addMember,
 	createChannel,
 	deleteMessage,
+	discardSend,
 	editMessage,
 	firstUnreadId,
 	getPins,
@@ -50,6 +51,7 @@ import {
 	navigate,
 	openInChannel,
 	openThreadRoute,
+	pendingIds,
 	pinMessage,
 	setStatus,
 	shownStatus,
@@ -409,7 +411,7 @@ export function appView() {
 	const owner = getOwner()
 	const threadPane = threadPaneView({
 		renderMessage: (mid, opts) => messageView(mid, opts),
-		renderComposer: (cid, tid, onSent) => composerView(cid, tid, onSent),
+		renderComposer: composerView,
 		channelTitle,
 		onGuestLogIn: () => openAuthModal(false, copy.guestLogInReason),
 		onGuestJoin: (name) => openAuthModal(true, copy.guestReplyReason(name)),
@@ -853,7 +855,7 @@ function channelView(id: string) {
 	const timeline = h('div', { class: 'scroll-wrap' }, scroller, jumpLatest)
 	list(
 		items,
-		() => state.timelines[id]?.ids ?? [],
+		() => [...(state.timelines[id]?.ids ?? []), ...pendingIds(id, null)],
 		(mid) => messageView(mid),
 	)
 	const older = h('button', { type: 'button', class: 'quiet' }, copy.loadOlder)
@@ -1228,7 +1230,7 @@ type PendingFile = {
 	name: string
 	preview: string | null
 	revoke: boolean
-	ready: boolean
+	attachment?: Attachment
 	done: Promise<Attachment | null>
 }
 
@@ -1254,7 +1256,7 @@ function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: string) =
 		name: f.name,
 		preview: isImage(f) ? `/files/${f.file}` : null,
 		revoke: false,
-		ready: true,
+		attachment: f,
 		done: Promise.resolve(f),
 	}))
 	let dragIndex = -1
@@ -1334,7 +1336,7 @@ function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: string) =
 					? h(
 							'span',
 							{
-								class: `pending-image${p.ready ? '' : ' uploading'}${multi ? ' reorderable' : ''}`,
+								class: `pending-image${p.attachment ? '' : ' uploading'}${multi ? ' reorderable' : ''}`,
 								title: p.name,
 								draggable: multi,
 							},
@@ -1402,10 +1404,9 @@ function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: string) =
 				name: file.name || 'file',
 				preview,
 				revoke: !!preview,
-				ready: false,
 				done: upload(file).then(
 					(a) => {
-						p.ready = true
+						p.attachment = a
 						if (items.includes(p)) render()
 						return a
 					},
@@ -1442,12 +1443,12 @@ function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: string) =
 		attachButton,
 		addFiles,
 		count: () => items.length,
-		hasUploading: () => items.some((p) => !p.ready),
-		take: () => {
-			const out = items
+		hasUploading: () => items.some((p) => !p.attachment),
+		ready: () => items.flatMap((p) => (p.attachment ? [p.attachment] : [])),
+		clear: () => {
+			for (const p of items) if (p.revoke && p.preview) URL.revokeObjectURL(p.preview)
 			items = []
 			render()
-			return out
 		},
 		resolve: async () => (await Promise.all(items.map((p) => p.done))).filter((f): f is Attachment => f !== null),
 		dispose: () => {
@@ -1533,7 +1534,117 @@ function inlineEditView(id: string) {
 	return { el: box, dispose: tray.dispose }
 }
 
+function pendingMessageView(id: string) {
+	const pending = state.pendingSends[id]
+	const photo = avatar()
+	const author = state.me!
+	paintAvatar(photo, author)
+	const status = h('span', { class: 'meta', role: 'status' })
+	const editButton = h('button', { type: 'button', class: 'quiet', onclick: () => editPendingMessage(id) }, copy.edit)
+	const resend = h(
+		'button',
+		{
+			type: 'button',
+			class: 'quiet',
+			onclick: () => {
+				if (!window.confirm(copy.confirmSendAgain)) return
+				const p = snapshot(deep(state.pendingSends[id]))
+				try {
+					send(p.channelId, p.text, p.files, p.threadId, p.alsoSend)
+					discardSend(id)
+				} catch (e) {
+					toast((e as Error).message)
+				}
+			},
+		},
+		copy.sendAgain,
+	)
+	const actions = h(
+		'div',
+		{ class: 'actions', hidden: true },
+		editButton,
+		resend,
+		h('button', { type: 'button', class: 'quiet', onclick: () => discardSend(id) }, copy.discard),
+	)
+	bind(
+		() => (state.pendingSends[id]?.refusal ? 'refused' : state.pendingSends[id]?.uncertain ? 'uncertain' : ''),
+		(kind) => {
+			actions.hidden = !kind
+			editButton.hidden = kind !== 'refused'
+			resend.hidden = kind !== 'uncertain'
+		},
+	)
+	bind(
+		() => {
+			const p = state.pendingSends[id]
+			return p?.refusal ?? (p?.late ? copy.stillWaiting : copy.sending)
+		},
+		(label) => (status.textContent = label),
+	)
+	return h(
+		'article',
+		{ class: 'message pending-message' },
+		h(
+			'div',
+			{ class: 'message-row' },
+			h('div', { class: 'gutter' }, photo),
+			h(
+				'div',
+				{ class: 'message-main' },
+				h('header', {}, h('span', { class: 'nick' }, nameOf(author)), status),
+				h('p', { class: 'text' }, pending.text),
+				pending.files.map((file) => h('div', { class: 'meta' }, file.name)),
+				actions,
+			),
+		),
+	)
+}
+
+function editPendingMessage(id: string) {
+	const p = snapshot(deep(state.pendingSends[id]))
+	const input = h('textarea', { class: 'edit-input', rows: 3, 'aria-label': copy.messagePlaceholder })
+	input.value = p.text
+	const error = h('div', { class: 'field-error', role: 'alert' })
+	const tray = attachmentTray({ initial: p.files, onError: (msg) => (error.textContent = msg) })
+	const d = dialog(
+		copy.edit,
+		[
+			input,
+			tray.el,
+			error,
+			h(
+				'div',
+				{ class: 'actions' },
+				h('button', { type: 'button', onclick: () => d.close() }, copy.cancel),
+				h(
+					'button',
+					{
+						type: 'button',
+						class: 'primary',
+						onclick: () => {
+							const files = tray.ready()
+							const text = input.value.trim() ? input.value : ''
+							const problem = messageProblem(text)
+							if (problem && !(files.length && !text)) return (error.textContent = problem)
+							try {
+								send(p.channelId, text, files, p.threadId, p.alsoSend)
+								discardSend(id)
+								d.close()
+							} catch (e) {
+								error.textContent = (e as Error).message
+							}
+						},
+					},
+					copy.send,
+				),
+			),
+		],
+		input,
+	)
+}
+
 function messageView(id: string, opts: { inThread?: boolean; listIds?: () => string[] } = {}) {
+	if (state.pendingSends[id]) return pendingMessageView(id)
 	const inThread = !!opts.inThread
 	const el = h('article', { class: 'message', id: inThread ? `tm-${id}` : `m-${id}` })
 	const currentActionable = () => {
@@ -2213,7 +2324,7 @@ function openMessageMenu(
 	else (replyButton ?? reactionButtons[0]).focus()
 }
 
-function composerView(channelId: string, threadId: string | null = null, onSent?: () => void) {
+function composerView(channelId: string, threadId: string | null = null) {
 	const isThread = !!threadId
 	const placeholder = isThread ? copy.replyInThreadPlaceholder : copy.messagePlaceholder
 	const input = h('textarea', {
@@ -2244,32 +2355,21 @@ function composerView(channelId: string, threadId: string | null = null, onSent?
 	bindFilePaste(input, tray.addFiles)
 	const mentions = mentionSuggest(input, channelId, () => state.me?.id)
 	const submitLabel = isThread ? copy.reply : copy.send
-	const submit = async () => {
-		const text = input.value
+	const submit = () => {
+		if (tray.hasUploading()) return (error.textContent = copy.waitForUploads)
+		const text = input.value.trim() ? input.value : ''
+		const files = tray.ready()
 		const problem = messageProblem(text)
-		if (problem && !(tray.count() && !text.trim())) return (error.textContent = problem)
+		if (problem && !(files.length && !text)) return (error.textContent = problem)
+		try {
+			send(channelId, text, files, threadId, !!alsoSendInput?.checked)
+		} catch (e) {
+			return (error.textContent = (e as Error).message)
+		}
 		error.textContent = ''
-		const alsoSend = !!alsoSendInput?.checked
-		const sending = tray.take()
+		tray.clear()
 		input.value = ''
 		if (alsoSendInput) alsoSendInput.checked = false
-		try {
-			button.disabled = true
-			if (sending.length) button.textContent = copy.uploading
-			const files = (await Promise.all(sending.map((p) => p.done))).filter((f): f is Attachment => f !== null)
-			if (text.trim() || files.length) {
-				onSent?.()
-				await send(channelId, text.trim() ? text : '', files, threadId, alsoSend)
-			}
-		} catch (e) {
-			input.value ||= text
-			if (alsoSendInput) alsoSendInput.checked = alsoSend
-			error.textContent = (e as Error).message
-		} finally {
-			button.disabled = false
-			button.textContent = submitLabel
-			for (const p of sending) if (p.revoke && p.preview) URL.revokeObjectURL(p.preview)
-		}
 	}
 	input.addEventListener('keydown', (e) => {
 		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {

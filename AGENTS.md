@@ -340,6 +340,11 @@ matching URL-first span exclusion in Swift): allow only validated
 unmatched closing brackets while keeping balanced brackets inside URLs,
 and never let `@username` matches split a URL path.
 
+Persist each web send before clearing the composer. Show its status
+inline and reconcile with the confirmed message by nonce, never by text.
+An uncertain upstream write must not retry automatically without
+end-to-end idempotence.
+
 Relay writes to an outside service go through the same chat function
 as local writes: it validates once, then dispatches to the database or
 the relay. The plugin runs each relayed write in its event queue, and a
@@ -356,7 +361,8 @@ never store raw outside IDs or bare `#`.
 `./test` runs `bun check` beside `bun test --parallel`; run it for
 every change. Run `./test --all` before committing changes to shared
 routes, payloads, or client flows so the smoke and browser checks stay
-green.
+green. The full and browser checks must build into `dist-test`,
+never into the web bundle served by a running deployment.
 
 Tests are maintenance debt; add one only if it catches a plausible
 regression worth its cost. Keep full suites for self-contained modules

@@ -539,7 +539,9 @@ describe('sync', () => {
 
 	test('an event stream resumes after Last-Event-ID and speaks ASON on request', async () => {
 		const alice = await account()
+		const bob = await account()
 		const c: Channel = (await call('POST', '/api/channels', alice.token, { name: 'stream' })).body
+		await call('PUT', `/api/channels/${c.id}/members/me`, bob.token)
 		const since = (await call('GET', '/api/version')).body.seq
 		await call('POST', `/api/channels/${c.id}/messages`, alice.token, { text: 'missed', nonce: 's1' })
 		const res = await fetch(
@@ -556,6 +558,11 @@ describe('sync', () => {
 		const data = parse(/^data: (.*)$/m.exec(event)![1]) as Json
 		expect(data.type).toBe('message')
 		expect(data.message.text).toBe('missed')
+		expect(data.message.nonce).toBe('s1')
+		const { changes } = (await call('GET', `/api/changes?since=${since}`, bob.token)).body
+		const other = changes.find((x: Change) => x.type === 'message' && x.message.id === data.message.id)
+		expect(other.message.text).toBe('missed')
+		expect(other.message.nonce).toBeUndefined()
 		expect(Number(/^id: (\d+)$/m.exec(event)![1])).toBe(data.seq)
 	})
 

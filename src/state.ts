@@ -13,8 +13,9 @@ import type {
 	Status,
 	ThreadRead,
 } from '../shared/chat'
-import { tid } from '../shared/tid'
-import { api } from './api'
+import { tid, tidTime } from '../shared/tid'
+import { parse, stringify } from '../shared/ason'
+import { api, ApiError } from './api'
 
 declare const BUILD_VERSION: string
 
@@ -31,11 +32,25 @@ type ThreadPage = {
 	read?: ThreadRead
 }
 
+type PendingSend = {
+	nonce: string
+	channelId: string
+	threadId: string | null
+	alsoSend: boolean
+	text: string
+	files: Attachment[]
+	mirror: boolean
+	late: boolean
+	uncertain?: boolean
+	refusal?: string
+}
+
 export const [state, setState] = createStore({
 	me: null as Profile | null,
 	session: null as Session | null,
 	channels: {} as Record<string, Channel>,
 	messages: {} as Record<string, Message>,
+	pendingSends: {} as Record<string, PendingSend>,
 	timelines: {} as Record<string, Timeline>,
 	// Thread reply timelines keyed by root message id.
 	threads: {} as Record<string, Timeline>,
@@ -225,12 +240,14 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 				s.channelDividers[cid] = c.lastReadId
 		}
 	})
+	restoreSends()
 	listen(seq)
 	const id = channelOf(state.path)
 	if (id) await openChannel(id)
 	const tid = threadOf(state.path)
 	if (tid) await openThread(tid)
 	if (state.profile) loadProfile(state.profile)
+	for (const p of Object.values(state.pendingSends)) if (!p.mirror && !p.refusal) void deliver(p)
 	return 'signedIn'
 }
 
@@ -319,6 +336,7 @@ function upsertChannel(s: State, c: Channel) {
 function upsertMessage(s: State, m: Message) {
 	if (s.messages[m.id]) reconcile(m, 'emoji')(s.messages[m.id])
 	else s.messages[m.id] = m
+	if (m.nonce && m.author.id === s.me?.id && s.pendingSends[m.nonce]) confirmSend(s, m, m.nonce)
 }
 
 function insertSorted(t: Timeline, id: string) {
@@ -658,46 +676,125 @@ export async function leave(id: string) {
 
 // --- Messages ---
 
-// Sends a message or thread reply. A retry after a lost answer reuses the nonce, so the server keeps one copy.
-export async function send(
+const outboxPrefix = () => `outbox/${state.me!.id}/`
+
+function restoreSends() {
+	const prefix = outboxPrefix()
+	setState((s) => {
+		for (const key of Object.keys(localStorage)) {
+			if (!key.startsWith(prefix)) continue
+			const raw = localStorage.getItem(key)
+			if (raw === null) continue
+			const p = parse(raw) as PendingSend
+			s.pendingSends[p.nonce] = { ...p, late: true, uncertain: p.mirror && !p.refusal }
+		}
+	})
+}
+
+function forgetSend(s: State, nonce: string) {
+	delete s.pendingSends[nonce]
+	localStorage.removeItem(outboxPrefix() + nonce)
+}
+
+function confirmSend(s: State, m: Message, nonce: string) {
+	forgetSend(s, nonce)
+	if (!m.threadId || m.alsoSend) {
+		const ch = s.channels[m.channelId]
+		if (ch?.joined && (!ch.lastReadId || ch.lastReadId < m.id)) {
+			ch.lastReadId = m.id
+			ch.unreadCount = 0
+			ch.markedUnread = false
+		}
+		s.channelDividers[m.channelId] = null
+	}
+	if (m.threadId) s.threadDividers[m.threadId] = null
+}
+
+export function discardSend(nonce: string) {
+	setState((s) => forgetSend(s, nonce))
+}
+
+export function pendingIds(channelId: string, threadId: string | null) {
+	return Object.values(state.pendingSends)
+		.filter((p) => p.channelId === channelId && (p.threadId === threadId || (!threadId && p.alsoSend)))
+		.map((p) => p.nonce)
+		.sort()
+}
+
+export function send(
 	channelId: string,
 	text: string,
 	files: Attachment[],
-	threadId: string | null = null,
-	alsoSend = false,
+	threadId: string | null,
+	alsoSend: boolean,
+	nonce = tid('n', 4),
 ) {
-	const nonce = tid('n', 4)
-	for (let attempt = 0; ; attempt++) {
-		try {
-			const payload: Record<string, unknown> = { text, files, nonce }
-			if (threadId) {
-				payload.threadId = threadId
-				if (alsoSend) payload.alsoSend = true
-			}
-			const m = await api<Message>('POST', `/api/channels/${channelId}/messages`, payload)
-			// Sending from far back returns to the newest messages, where the new one shows.
-			if ((!threadId || alsoSend) && state.timelines[channelId]?.after) await loadLatest(channelId)
-			if (threadId && state.threads[threadId]?.after) await openThread(threadId)
+	const p = {
+		nonce,
+		channelId,
+		text,
+		files,
+		threadId,
+		alsoSend,
+		mirror: !!state.channels[channelId]?.mirror,
+		late: false,
+	}
+	localStorage.setItem(outboxPrefix() + nonce, stringify(p, 'short'))
+	setState((s) => void (s.pendingSends[nonce] = p))
+	void deliver(p)
+}
+
+async function deliver(p: PendingSend) {
+	const { channelId, text, files, threadId, alsoSend, nonce } = p
+	const late = setTimeout(
+		() =>
 			setState((s) => {
-				applyDraft(s, { seq: 0, type: 'message', message: m })
-				if (!threadId || alsoSend) {
-					const ch = s.channels[channelId]
-					if (ch?.joined) {
-						ch.lastReadId = m.id
-						ch.unreadCount = 0
-						ch.markedUnread = false
-					}
-					s.channelDividers[channelId] = null
+				if (s.pendingSends[nonce]) s.pendingSends[nonce].late = true
+			}),
+		Math.max(0, 5000 - (Date.now() - tidTime(nonce))),
+	)
+	const key = outboxPrefix() + nonce
+	try {
+		for (let delay = 1000; localStorage.getItem(key) !== null; delay = Math.min(delay * 2, 15_000)) {
+			let m: Message
+			try {
+				m = await api<Message>(
+					'POST',
+					`/api/channels/${channelId}/messages`,
+					{
+						text,
+						files,
+						nonce,
+						...(threadId && { threadId, alsoSend }),
+					},
+					!p.mirror,
+				)
+			} catch (e) {
+				if (!state.pendingSends[nonce]) return
+				if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
+					const refused = { ...p, refusal: e.message }
+					setState((s) => void (s.pendingSends[nonce] = refused))
+					localStorage.setItem(outboxPrefix() + nonce, stringify(refused, 'short'))
+					return
 				}
-				if (threadId) {
-					s.threadDividers[threadId] = null
+				if (p.mirror) {
+					setState((s) => {
+						s.pendingSends[nonce].late = true
+						s.pendingSends[nonce].uncertain = true
+					})
+					return
 				}
+				await new Promise((r) => setTimeout(r, delay))
+				continue
+			}
+			setState((s) => {
+				if (!s.messages[m.id]) applyDraft(s, { seq: 0, type: 'message', message: m })
+				if (s.pendingSends[nonce]) confirmSend(s, m, nonce)
 			})
-			return m
-		} catch (e) {
-			if ((e as { code?: string }).code !== 'offline' || attempt >= 4) throw e
-			await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt))
+			return
 		}
+	} finally {
+		clearTimeout(late)
 	}
 }
 
