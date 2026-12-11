@@ -944,7 +944,7 @@ function channelView(id: string) {
 		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 200 && state.timelines[id]?.after)
 			loadNewer(id)
 	})
-	new MutationObserver(() => {
+	const keepPlace = () => {
 		// A timeline opened far back has newer messages below that are not loaded yet, so it never sticks.
 		if (atBottom && !state.timelines[id]?.after) scroller.scrollTop = scroller.scrollHeight
 		else if (anchor) {
@@ -953,7 +953,10 @@ function channelView(id: string) {
 		}
 		updateJumpButton()
 		scheduleAutoRead()
-	}).observe(items, {
+	}
+	// Images, link cards and videos change height when they load, without any DOM mutation.
+	new ResizeObserver(keepPlace).observe(items)
+	new MutationObserver(keepPlace).observe(items, {
 		childList: true,
 		subtree: true,
 		characterData: true,
@@ -2046,7 +2049,7 @@ function fileView(id: string, f: Attachment) {
 					openGallery(id, f.file)
 				},
 			},
-			h('img', { src: href, alt: f.name, width: f.w, height: f.h, loading: 'lazy' }),
+			h('img', { src: href, alt: f.name, width: f.w, height: f.h, style: `--w: ${f.w}; --h: ${f.h}`, loading: 'lazy' }),
 		)
 	return h(
 		'a',
@@ -2070,7 +2073,14 @@ function previewView(p: Preview) {
 			? h(
 					'a',
 					{ class: 'preview-image', ...link, tabindex: -1 },
-					h('img', { src: `/files/${p.image.file}`, alt: '', width: p.image.w, height: p.image.h, loading: 'lazy' }),
+					h('img', {
+						src: `/files/${p.image.file}`,
+						alt: '',
+						width: p.image.w,
+						height: p.image.h,
+						style: `--w: ${p.image.w}; --h: ${p.image.h}`,
+						loading: 'lazy',
+					}),
 				)
 			: null,
 	)

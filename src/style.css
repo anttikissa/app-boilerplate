@@ -1433,10 +1433,10 @@ dialog.crop input[type='range'] {
 }
 .file-image img {
 	display: block;
-	max-width: min(360px, 100%);
-	max-height: 360px;
-	width: auto;
+	width: min(360px, calc(360px * var(--w) / var(--h)), var(--w) * 1px);
+	max-width: 100%;
 	height: auto;
+	aspect-ratio: var(--w) / var(--h);
 	border-radius: 8px;
 	border: 1px solid var(--divider);
 }
@@ -1523,10 +1523,9 @@ dialog.crop input[type='range'] {
 }
 .preview-image img {
 	display: block;
-	max-width: 100%;
-	max-height: 300px;
-	width: auto;
+	width: min(100%, calc(300px * var(--w) / var(--h)), var(--w) * 1px);
 	height: auto;
+	aspect-ratio: var(--w) / var(--h);
 	border-radius: 8px;
 	border: 1px solid var(--divider);
 }

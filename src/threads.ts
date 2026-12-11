@@ -524,7 +524,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 			loadNewerThread(tid)
 	})
 
-	new MutationObserver(() => {
+	const keepPlace = () => {
 		const tid = activeThreadId()
 		if (!tid) return
 		if (atBottom && !state.threads[tid]?.after) scroller.scrollTop = scroller.scrollHeight
@@ -534,7 +534,10 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 		}
 		updateJumpButton()
 		scheduleAutoRead()
-	}).observe(repliesEl, {
+	}
+	// Images, link cards and videos change height when they load, without any DOM mutation.
+	new ResizeObserver(keepPlace).observe(repliesEl)
+	new MutationObserver(keepPlace).observe(repliesEl, {
 		childList: true,
 		subtree: true,
 		characterData: true,
