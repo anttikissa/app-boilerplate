@@ -6,9 +6,10 @@ import { parse, stringify } from '../shared/ason'
 import type { Attachment, Preview } from '../shared/chat'
 import { customEmojiNamePattern } from '../shared/rules'
 import { tidAt } from '../shared/tid'
-import { readListeners, saveMentions } from './chat'
+import { readListeners, relays, saveMentions } from './chat'
 import { db } from './db'
 import { saveEmojiImage, saveFile } from './files'
+import { fail } from './http'
 import { record } from './sync'
 
 export type Mirror = ReturnType<typeof mirror>
@@ -27,6 +28,19 @@ export function mirror(source: string) {
 				ON CONFLICT (source, external_id) DO UPDATE SET local_id = excluded.local_id, meta = excluded.meta`,
 			)
 			.run(source, externalId, localId, meta)
+	const outside = (localId: string) =>
+		db
+			.query<{ external_id: string }, [string, string]>(
+				'SELECT external_id FROM mirror_ids WHERE source = ? AND local_id = ?',
+			)
+			.get(source, localId)?.external_id
+	const outsideOf = (localId: string) => {
+		const id = outside(localId)
+		if (!id) fail(409, 'not_mirrored', 'This message is not in the outside service yet.')
+		return id
+	}
+	const upstream = <T>(p: Promise<T>) =>
+		p.catch((e) => fail(502, 'upstream_failed', `${source}: ${e instanceof Error ? e.message : e}`))
 	const need = (externalId: string) => {
 		const r = row(externalId)
 		if (!r) throw new Error(`${source}: nothing mirrors ${externalId} yet`)
@@ -108,15 +122,31 @@ export function mirror(source: string) {
 		// Calls back with outside ids when a mirrored person reads a mirrored channel here; the message is the
 		// newest one they have read.
 		onRead(f: (channel: string, user: string, message: string) => void) {
-			const outside = (localId: string) =>
-				db
-					.query<{ external_id: string }, [string, string]>(
-						'SELECT external_id FROM mirror_ids WHERE source = ? AND local_id = ?',
-					)
-					.get(source, localId)?.external_id
 			readListeners.push((channelId, userId, lastReadId) => {
 				const [channel, user, message] = [outside(channelId), outside(userId), lastReadId && outside(lastReadId)]
 				if (channel && user && message) f(channel, user, message)
+			})
+		},
+
+		// Sends a person's writes in a mirrored channel to the outside service, with outside ids. Each call
+		// ends once the plugin has mirrored the result; post returns the outside id of the new message.
+		relay(r: {
+			can(channel: string, user: string): boolean
+			post(channel: string, text: string, thread: string | null, alsoSend: boolean): Promise<string>
+			edit(message: string, text: string): Promise<void>
+			remove(message: string): Promise<void>
+			react(message: string, emoji: string, on: boolean): Promise<void>
+		}) {
+			relays.push({
+				can: (channelId, userId) => {
+					const [channel, user] = [outside(channelId), outside(userId)]
+					return !!channel && !!user && r.can(channel, user)
+				},
+				post: async (channelId, text, threadId, alsoSend) =>
+					need(await upstream(r.post(outsideOf(channelId), text, threadId && outsideOf(threadId), alsoSend))),
+				edit: (messageId, text) => upstream(r.edit(outsideOf(messageId), text)),
+				remove: (messageId) => upstream(r.remove(outsideOf(messageId))),
+				react: (messageId, emoji, on) => upstream(r.react(outsideOf(messageId), emoji, on)),
 			})
 		},
 

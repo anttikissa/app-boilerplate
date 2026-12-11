@@ -61,6 +61,7 @@ const emoji = new Map(
 		.filter(Boolean)
 		.map((line) => line.split(' ') as [string, string]),
 )
+const slackName = new Map([...emoji].reverse().map(([name, char]) => [char, name]))
 const ms = (ts: string) => Math.round(Number(ts) * 1000)
 const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 const stripUrl = (s: string) =>
@@ -837,6 +838,48 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			call('conversations.mark', { channel, ts }).catch((e) =>
 				log(`marking ${channel} read failed: ${e instanceof Error ? e.message : e}`),
 			)
+	})
+	// Antti's own writes in a mirrored channel go to Slack as him; the mirror shows them once Slack has them.
+	const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+	const fetchOne = async (channel: string, ts: string) => {
+		const one = (method: string) =>
+			call<{ messages: SlackMessage[] }>(method, { channel, ts, latest: ts, oldest: ts, inclusive: 'true', limit: 1 })
+				.then((r) => r.messages.find((x) => x.ts === ts))
+				.catch(() => undefined)
+		const m = (await one('conversations.history')) ?? (await one('conversations.replies'))
+		if (m) await message(channel, m)
+	}
+	const split = (id: string) => id.split('/') as [string, string]
+	mirror.relay({
+		can: (channel, who) => !!me && who === me && !!mirror.find(channel),
+		async post(channel, text, thread, alsoSend) {
+			const r = await call<{ ts: string; message: SlackMessage }>('chat.postMessage', {
+				channel,
+				text: escape(text),
+				...(thread && { thread_ts: split(thread)[1], reply_broadcast: String(alsoSend) }),
+			})
+			await message(channel, { ...r.message, ts: r.ts })
+			return `${channel}/${r.ts}`
+		},
+		async edit(id, text) {
+			const [channel, ts] = split(id)
+			await call('chat.update', { channel, ts, text: escape(text) })
+			await fetchOne(channel, ts)
+		},
+		async remove(id) {
+			const [channel, ts] = split(id)
+			await call('chat.delete', { channel, ts })
+			mirror.deleteMessage(id)
+		},
+		async react(id, e, on) {
+			const [channel, timestamp] = split(id)
+			const name = e.match(/^:(.+):$/)?.[1] ?? slackName.get(e)
+			if (!name) throw new Error(`no Slack name for ${e}`)
+			await call(on ? 'reactions.add' : 'reactions.remove', { channel, timestamp, name }).catch((x) => {
+				if (!/already_reacted|no_reaction/.test(String(x?.message ?? x))) throw x
+			})
+			mirror.react(id, me, e, on)
+		},
 	})
 	void connect()
 }

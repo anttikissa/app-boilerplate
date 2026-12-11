@@ -814,7 +814,7 @@ function channelView(id: string) {
 		() => [state.channels[id]?.name ?? '', !!state.channels[id]?.private] as const,
 		([name, isPrivate]) => {
 			title.replaceChildren(...channelTitle(name, isPrivate))
-			addButton.hidden = !isPrivate || readOnly(id)
+			addButton.hidden = !isPrivate || !!state.channels[id]?.mirror
 		},
 	)
 
@@ -1020,10 +1020,11 @@ function channelView(id: string) {
 	bind(
 		() => !!state.channels[id]?.joined,
 		(joined) => {
-			joinBar.hidden = joined || readOnly(id)
+			const mirror = !!state.channels[id]?.mirror
+			joinBar.hidden = joined || mirror
 			composer.hidden = !joined || readOnly(id)
 			headerActions.hidden = !joined
-			renameButton.hidden = leaveButton.hidden = readOnly(id)
+			renameButton.hidden = leaveButton.hidden = mirror
 		},
 	)
 	return {
@@ -2077,7 +2078,7 @@ function openMessageMenu(
 				)
 			: null
 	const pinButton =
-		writable && !m.kind && state.me && state.channels[m.channelId]?.joined
+		writable && !state.channels[m.channelId]?.mirror && !m.kind && state.me && state.channels[m.channelId]?.joined
 			? h(
 					'button',
 					{

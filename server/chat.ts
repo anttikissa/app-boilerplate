@@ -58,7 +58,19 @@ const channelSql = `SELECT c.id, c.name, c.private, c.read_only, c.created_at,
 			AND r.id > tr.last_read_id), 0) AS thread_unread_count
 	FROM channels c`
 
-const toChannel = (c: ChannelRow): Channel => ({
+// A plugin that lets a person write to a mirrored channel: each write goes to the outside service as them,
+// and the promise ends once the mirror shows it. Ids are local.
+export type Relay = {
+	can(channelId: string, userId: string): boolean
+	post(channelId: string, text: string, threadId: string | null, alsoSend: boolean): Promise<string>
+	edit(messageId: string, text: string): Promise<void>
+	remove(messageId: string): Promise<void>
+	react(messageId: string, emoji: string, on: boolean): Promise<void>
+}
+export const relays: Relay[] = []
+export const relayFor = (channelId: string, userId: string) => relays.find((r) => r.can(channelId, userId)) ?? null
+
+const toChannel = (c: ChannelRow, viewer: string): Channel => ({
 	id: c.id,
 	name: c.name,
 	createdAt: iso(c.created_at),
@@ -66,7 +78,8 @@ const toChannel = (c: ChannelRow): Channel => ({
 	pinCount: c.pin_count,
 	joined: !!c.joined,
 	private: !!c.private,
-	readOnly: !!c.read_only,
+	mirror: !!c.read_only,
+	readOnly: !!c.read_only && !relayFor(c.id, viewer),
 	lastReadId: c.joined ? (c.last_read_id ?? '') : null,
 	unreadCount: c.joined ? c.unread_count : 0,
 	threadUnreadCount: c.joined ? c.thread_unread_count : 0,
@@ -100,12 +113,12 @@ const notFound = () => fail(404, 'channel_not_found', 'No channel has this id. L
 
 export function channel(id: string, viewer: string) {
 	const row = db.query<ChannelRow, [string, string]>(`${channelSql} WHERE c.id = ?2 AND ${visibleSql}`).get(viewer, id)
-	return row ? toChannel(row) : notFound()
+	return row ? toChannel(row, viewer) : notFound()
 }
 
 // A channel even if the viewer may no longer see it, for the answer and change that tell them they left it.
 export function channelAfterLeaving(id: string, viewer: string) {
-	return toChannel(db.query<ChannelRow, [string, string]>(`${channelSql} WHERE c.id = ?2`).get(viewer, id)!)
+	return toChannel(db.query<ChannelRow, [string, string]>(`${channelSql} WHERE c.id = ?2`).get(viewer, id)!, viewer)
 }
 
 // Every channel the viewer may see, by name; q keeps those whose name contains it.
@@ -115,7 +128,7 @@ export function channels(viewer: string, q = '') {
 			`${channelSql} WHERE instr(lower(c.name), lower(?2)) AND ${visibleSql} ORDER BY c.name`,
 		)
 		.all(viewer, q)
-		.map(toChannel)
+		.map((c) => toChannel(c, viewer))
 }
 
 export function createChannel(viewer: string, name: string, isPrivate = false) {
@@ -207,10 +220,31 @@ export function requireMember(channelId: string, viewer: string) {
 	return c
 }
 
-// Only a plugin writes to a mirrored channel, so it stays as the outside service has it.
+// Only a plugin changes a mirrored channel, so it stays as the outside service has it. Messages in it go
+// through the plugin's relay (see relayed()), never straight into the database.
 export function writable(c: Channel) {
-	if (c.readOnly) fail(403, 'read_only', 'This channel mirrors another service. It is read-only here.')
+	if (c.mirror) fail(403, 'read_only', 'This channel mirrors another service. It is read-only here.')
 	return c
+}
+
+// The relay that sends this person's message writes in a mirrored channel, or null for a normal channel.
+export function relayed(channelId: string, viewer: string) {
+	const c = requireMember(channelId, viewer)
+	if (!c.mirror) return null
+	const r = relayFor(channelId, viewer)
+	if (!r) fail(403, 'read_only', 'This channel mirrors another service. It is read-only here.')
+	return r
+}
+
+// The relay for a write to an existing message in a mirrored channel, after the same checks a local write gets.
+export function relayedMessage(messageId: string, viewer: string, own: boolean) {
+	const m = message(messageId, viewer)
+	const r = relayed(m.channelId, viewer)
+	if (!r) return null
+	if (own && m.author.id !== viewer) fail(403, 'forbidden', 'Only the message author can change it.')
+	if (m.kind) fail(409, 'system_message', 'System messages cannot be changed.')
+	if (m.deletedAt) fail(409, 'deleted', 'This message is deleted.')
+	return r
 }
 
 // Adds a system message that says what the user did in the channel.
