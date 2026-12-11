@@ -258,6 +258,10 @@ float over the pane header (such as `.pill`) to
 than a hardcoded `top` offset, so they stay clear of the iOS status bar
 and align with the header text beneath them.
 
+In the web client, format every shown time inside a `bind` that reads
+`state.clock` (keeping the data it formats), so changing the Clock
+setting updates times already on screen, never only newly drawn ones.
+
 Text is unselectable by default: `body` sets `user-select: none`, and
 only text chosen on purpose opts back in, in the one opt-in rule in
 `src/style.css` (inside `@media (hover: hover)`) or with SwiftUI

@@ -345,6 +345,11 @@ export function searchView() {
 	let next: number | null = null
 	let loading = false
 	let timer: ReturnType<typeof setTimeout> | undefined
+	let hits: SearchResult[] = []
+	bind(
+		() => state.clock,
+		() => results.replaceChildren(...hits.map(hitView)),
+	)
 
 	async function load(q: string, offset: number) {
 		loading = true
@@ -352,9 +357,11 @@ export function searchView() {
 			const a = await api<Answer>('GET', `/api/search?q=${encodeURIComponent(q)}&offset=${offset}`)
 			if (q !== asked) return
 			if (!offset) {
+				hits = []
 				results.replaceChildren()
 				scroller.scrollTop = 0
 			}
+			hits.push(...a.results)
 			results.append(...a.results.map(hitView))
 			next = a.next
 			count.textContent = copy.searchCount(a.total)
@@ -375,6 +382,7 @@ export function searchView() {
 			if (!q) {
 				asked = ''
 				next = null
+				hits = []
 				results.replaceChildren()
 				count.textContent = status.textContent = ''
 				return

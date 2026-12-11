@@ -24,10 +24,15 @@ const when = (iso: string) =>
 export function settingsView() {
 	const el = h('section', { class: 'settings' })
 	const sessions = h('ul', { class: 'sessions' })
+	let list: Session[] = []
 	const load = async () => {
-		const { sessions: list } = await api<{ sessions: Session[] }>('GET', '/api/sessions')
+		list = (await api<{ sessions: Session[] }>('GET', '/api/sessions')).sessions
 		sessions.replaceChildren(...list.map(sessionRow))
 	}
+	bind(
+		() => state.clock,
+		() => sessions.replaceChildren(...list.map(sessionRow)),
+	)
 	function sessionRow(s: Session) {
 		const actions: Node[] = []
 		if (s.push) {
