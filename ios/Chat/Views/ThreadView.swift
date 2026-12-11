@@ -307,7 +307,7 @@ public struct ThreadView: View {
                 }
 
                 if showJumpLatest {
-                    Button {
+                    JumpLatestButton {
                         Task {
                             if hasNewer {
                                 try? await store.fetchThread(rootId: rootId, reset: true)
@@ -316,19 +316,7 @@ public struct ThreadView: View {
                                 proxy.scrollTo("thread-bottom", anchor: .bottom)
                             }
                         }
-                    } label: {
-                        Image(systemName: "arrow.down")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(width: 36, height: 36)
-                            .background(Theme.pageBackground)
-                            .foregroundStyle(Theme.primaryText)
-                            .clipShape(Circle())
-                            .overlay(Circle().stroke(Theme.border, lineWidth: 1))
-                            .shadow(radius: 3)
                     }
-                    .accessibilityLabel("Jump to latest")
-                    .padding(.trailing, 14)
-                    .padding(.bottom, 12)
                 }
             }
 

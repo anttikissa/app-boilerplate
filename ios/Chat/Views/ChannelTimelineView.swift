@@ -11,7 +11,6 @@ public struct ChannelTimelineView: View {
     let channel: Channel
 
     @State private var isAtBottom: Bool = true
-    @State private var unreadBelowCount: Int = 0
     @State private var highlightedMessageId: String?
     @State private var actionError: String?
     @State private var isJoining: Bool = false
@@ -170,7 +169,6 @@ public struct ChannelTimelineView: View {
             }
         }
         .task(id: channel.id) {
-            unreadBelowCount = 0
             isAtBottom = true
             actionError = nil
             await store.selectChannel(channel.id)
@@ -336,7 +334,7 @@ public struct ChannelTimelineView: View {
 
     private var timelineBody: some View {
         ScrollViewReader { proxy in
-            ZStack(alignment: .bottom) {
+            ZStack(alignment: .bottomTrailing) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         if hasOlder {
@@ -457,9 +455,6 @@ public struct ChannelTimelineView: View {
                     return (maxOffset - geo.contentOffset.y) < 60
                 } action: { _, nearBottom in
                     isAtBottom = nearBottom
-                    if nearBottom {
-                        unreadBelowCount = 0
-                    }
                 }
                 .task(id: "\(isAtBottom) \(live.unreadCount) \(live.markedUnread) \(hasNewer)") {
                     // Reading to the bottom marks the channel read but keeps the "New" line in place.
@@ -472,14 +467,11 @@ public struct ChannelTimelineView: View {
                     guard let newLastId, newLastId != oldLastId else { return }
                     guard !hasNewer else { return }
                     let isMine = messages.last?.author.id == store.currentUser?.id
+                    // Leave reading position untouched when scrolled back.
                     if isAtBottom || isMine || oldLastId == nil {
                         withAnimation(.easeOut(duration: 0.2)) {
                             proxy.scrollTo("timeline-bottom", anchor: .bottom)
                         }
-                        unreadBelowCount = 0
-                    } else {
-                        // Leave reading position untouched when scrolled back.
-                        unreadBelowCount += 1
                     }
                 }
                 .onAppear {
@@ -513,45 +505,15 @@ public struct ChannelTimelineView: View {
                     jumpToMessage(target.messageId, proxy: proxy)
                 }
 
-                if hasNewer {
-                    Button {
+                if hasNewer || !isAtBottom {
+                    JumpLatestButton {
                         Task {
-                            isAtBottom = true
-                            await store.jumpToNewest()
-                            unreadBelowCount = 0
-                            proxy.scrollTo("timeline-bottom", anchor: .bottom)
+                            if hasNewer { await store.jumpToNewest() }
+                            withAnimation(.easeOut(duration: 0.25)) {
+                                proxy.scrollTo("timeline-bottom", anchor: .bottom)
+                            }
                         }
-                    } label: {
-                        Label("Jump to newest", systemImage: "arrow.down")
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(Theme.accent)
-                            .foregroundStyle(.white)
-                            .clipShape(Capsule())
-                            .shadow(radius: 3)
                     }
-                    .padding(.bottom, 12)
-                } else if unreadBelowCount > 0 {
-                    Button {
-                        unreadBelowCount = 0
-                        withAnimation(.easeOut(duration: 0.25)) {
-                            proxy.scrollTo("timeline-bottom", anchor: .bottom)
-                        }
-                    } label: {
-                        Label(
-                            unreadBelowCount == 1 ? "New message" : "\(unreadBelowCount) new messages",
-                            systemImage: "arrow.down"
-                        )
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Theme.accent)
-                        .foregroundStyle(.white)
-                        .clipShape(Capsule())
-                        .shadow(radius: 3)
-                    }
-                    .padding(.bottom, 12)
                 }
             }
 
@@ -716,5 +678,26 @@ private struct PinnedMessagesSheet: View {
                 }
             }
         }
+    }
+}
+
+// The round button over a timeline that scrolls to the latest message, shown while the reader is away from the bottom.
+struct JumpLatestButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.down")
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .background(Theme.pageBackground)
+                .foregroundStyle(Theme.primaryText)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(Theme.border, lineWidth: 1))
+                .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+        }
+        .accessibilityLabel("Jump to latest")
+        .padding(.trailing, 16)
+        .padding(.bottom, 16)
     }
 }

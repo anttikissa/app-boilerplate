@@ -44,7 +44,6 @@ export const copy = {
 	pickChannel: 'Pick a channel, or create one.',
 	noMessages: 'No messages yet.',
 	loadOlder: 'Load older messages',
-	jumpToNewest: 'Jump to newest',
 	searchPlaceholder: 'Search messages',
 	resultsFor: 'Results for: ',
 	searchCount: (n: number) => (n === 1 ? '1 result' : `${n} results`),

@@ -56,7 +56,14 @@ import {
 } from './state'
 import { settingsView } from './settings'
 import { bindProfileTrigger, profilePane } from './profile'
-import { broadcastBannerView, chevronLeftIcon, hoverBarView, threadPaneView, threadStripView } from './threads'
+import {
+	broadcastBannerView,
+	chevronLeftIcon,
+	hoverBarView,
+	jumpLatestButton,
+	threadPaneView,
+	threadStripView,
+} from './threads'
 import { openViewer } from './viewer'
 import { mountSearch, searchButton, searching, searchInput, searchView } from './search'
 
@@ -822,18 +829,19 @@ function channelView(id: string) {
 	const body = h('div', { class: 'timeline-body' })
 	const start = h('div', { class: 'timeline-start' })
 	const items = h('div', { role: 'log', 'aria-live': 'polite' })
-	const newest = h('button', { type: 'button', class: 'jump-newest' }, copy.jumpToNewest)
-	newest.addEventListener('click', async () => {
-		await loadLatest(id).catch((e) => toast(e.message))
+	const jumpLatest = jumpLatestButton()
+	const updateJumpButton = () =>
+		(jumpLatest.hidden =
+			!state.timelines[id]?.after && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140)
+	jumpLatest.addEventListener('click', async () => {
+		if (state.timelines[id]?.after) await loadLatest(id).catch((e) => toast(e.message))
 		atBottom = true
-		scroller.scrollTop = scroller.scrollHeight
+		scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })
 	})
-	bind(
-		() => !state.timelines[id]?.after,
-		(live) => (newest.hidden = live),
-	)
-	body.append(start, items, newest)
+	bind(() => !!state.timelines[id]?.after, updateJumpButton)
+	body.append(start, items)
 	scroller.append(body)
+	const timeline = h('div', { class: 'scroll-wrap' }, scroller, jumpLatest)
 	list(
 		items,
 		() => state.timelines[id]?.ids ?? [],
@@ -918,6 +926,7 @@ function channelView(id: string) {
 		anchor = first
 			? { el: first, next: first.nextElementSibling, top: (first as HTMLElement).offsetTop - scroller.scrollTop }
 			: null
+		updateJumpButton()
 		scheduleAutoRead()
 		if (scroller.scrollTop < 200 && state.timelines[id]?.before) loadOlder(id)
 		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 200 && state.timelines[id]?.after)
@@ -930,6 +939,7 @@ function channelView(id: string) {
 			const target = anchor.el.isConnected ? anchor.el : anchor.next?.isConnected ? anchor.next : null
 			if (target) scroller.scrollTop = (target as HTMLElement).offsetTop - anchor.top
 		}
+		updateJumpButton()
 		scheduleAutoRead()
 	}).observe(items, {
 		childList: true,
@@ -993,7 +1003,7 @@ function channelView(id: string) {
 						searchButton(),
 					),
 				),
-				scroller,
+				timeline,
 				guestBar,
 			),
 			stick: () => {
@@ -1040,7 +1050,7 @@ function channelView(id: string) {
 				headerActions,
 			),
 			unreadBar,
-			scroller,
+			timeline,
 			joinBar,
 			composer,
 		),

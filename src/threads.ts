@@ -41,7 +41,13 @@ function svgIcon(paths: string[], size = 16) {
 
 const chevronRightIcon = () => svgIcon(['M6 4.25 9.75 8 6 11.75'], 14)
 export const chevronLeftIcon = () => svgIcon(['M10 3.75 5.75 8 10 12.25'], 18)
-const arrowDownIcon = () => svgIcon(['M8 3.25v9.5', 'M4.25 9 8 12.75 11.75 9'], 16)
+// The round button over a timeline that scrolls to the latest message.
+export const jumpLatestButton = () =>
+	h(
+		'button',
+		{ type: 'button', class: 'jump-latest', 'aria-label': copy.jumpToLatest, title: copy.jumpToLatest, hidden: true },
+		svgIcon(['M8 3.25v9.5', 'M4.25 9 8 12.75 11.75 9'], 20),
+	)
 const broadcastIcon = () => svgIcon(['M6.25 4.25 3 7.5l3.25 3.25', 'M3.5 7.5H9.5a3.5 3.5 0 0 1 3.5 3.5v1'], 13)
 const threadReplyIcon = () =>
 	svgIcon(
@@ -411,17 +417,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 	const olderSlot = h('div', { class: 'thread-older-slot' })
 	const repliesEl = h('div', { class: 'thread-replies', role: 'log', 'aria-live': 'polite' })
 	const composerSlot = h('div', { class: 'thread-composer-wrap' })
-	const jumpLatest = h(
-		'button',
-		{
-			type: 'button',
-			class: 'thread-jump-latest',
-			'aria-label': copy.jumpToLatest,
-			title: copy.jumpToLatest,
-			hidden: true,
-		},
-		arrowDownIcon(),
-	)
+	const jumpLatest = jumpLatestButton()
 	const unreadBarText = h('span', { class: 'unread-bar-text' })
 	const unreadBarBtn = h(
 		'button',
@@ -438,7 +434,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 	const unreadBar = h('div', { class: 'unread-bar', hidden: true }, unreadBarText, unreadBarBtn)
 	inner.append(parentSlot, dividerSlot, olderSlot, repliesEl)
 	scroller.append(inner)
-	pane.append(head, unreadBar, scroller, composerSlot, jumpLatest)
+	pane.append(head, unreadBar, h('div', { class: 'scroll-wrap' }, scroller, jumpLatest), composerSlot)
 
 	const activeThreadId = () => threadOf(state.path)
 	const activeChannelId = () => channelOf(state.path)

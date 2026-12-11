@@ -140,7 +140,7 @@ obvious.
   or pinned message) fetches a window around that message via
   `GET /api/channels/:id/messages?around=<id>` with `before` and `after`
   cursors so deep history opens directly; while viewing an older window,
-  live messages are not appended below it, `Jump to newest` or sending a
+  live messages are not appended below it, the round jump-to-latest button or sending a
   message returns to the latest page, and iOS does not save older
   windows to its offline cache. On web, search lives in the URL at
   `/search?q=<text>` (the server serves the app shell at `/search` with

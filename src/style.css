@@ -914,6 +914,43 @@ button.back {
 .search-back {
 	display: inline-flex;
 }
+/* Holds a timeline and its jump-to-latest button in one grid cell, so the button floats over the timeline's
+   bottom right corner. It is not positioned, so message offsetTop stays measured from the same ancestor. */
+.scroll-wrap {
+	flex: 1 1 0;
+	min-height: 0;
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.scroll-wrap > * {
+	grid-area: 1 / 1;
+}
+.jump-latest {
+	align-self: end;
+	justify-self: end;
+	margin: var(--space-4);
+	z-index: 6;
+	width: 44px;
+	height: 44px;
+	min-height: 44px;
+	padding: 0;
+	border-radius: 50%;
+	border: 1px solid var(--divider);
+	background-color: var(--bg);
+	background-image: none;
+	box-shadow: var(--bar-shadow);
+	color: var(--fg);
+	display: grid;
+	place-items: center;
+}
+.jump-latest:active:not(:disabled) {
+	background-color: var(--surface-active);
+}
+@media (hover: hover) {
+	.jump-latest:hover:not(:disabled) {
+		background-color: var(--surface);
+	}
+}
 .timeline {
 	flex: 1 1 0;
 	min-height: 0;
@@ -2863,17 +2900,6 @@ dialog.quick-search::backdrop {
 		flex: 1;
 	}
 }
-.jump-newest {
-	position: sticky;
-	bottom: var(--space-2);
-	align-self: center;
-	flex-shrink: 0;
-	border-radius: var(--radius-bar);
-	box-shadow: var(--bar-shadow);
-}
-.jump-newest[hidden] {
-	display: none;
-}
 @media (max-width: 40em) {
 	.header-actions .search-button {
 		display: inline-flex;
@@ -3711,30 +3737,6 @@ button.quiet.thread-close {
 	font-size: 0.8125rem;
 	color: var(--muted);
 	margin-top: 2px;
-}
-.thread-jump-latest {
-	position: absolute;
-	right: var(--space-4);
-	bottom: 92px;
-	z-index: 6;
-	width: 36px;
-	height: 36px;
-	min-height: 36px;
-	padding: 0;
-	border-radius: 999px;
-	border: 1px solid var(--divider);
-	background-color: var(--bg);
-	background-image: none;
-	box-shadow: var(--bar-shadow);
-	color: var(--fg);
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-}
-@media (hover: hover) {
-	.thread-jump-latest:hover:not(:disabled) {
-		background-color: var(--surface);
-	}
 }
 @media (max-width: 70em) {
 	.app:has(.profile-pane:not([hidden])) .thread-pane,
