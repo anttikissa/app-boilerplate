@@ -6,7 +6,7 @@ import { parse, stringify } from '../shared/ason'
 import type { Attachment, Preview } from '../shared/chat'
 import { customEmojiNamePattern } from '../shared/rules'
 import { tidAt } from '../shared/tid'
-import { saveMentions } from './chat'
+import { readListeners, saveMentions } from './chat'
 import { db } from './db'
 import { saveEmojiImage, saveFile } from './files'
 import { record } from './sync'
@@ -103,6 +103,40 @@ export function mirror(source: string) {
 				record('message', id, m.channel_id)
 				if (m.thread_id) record('message', m.thread_id, m.channel_id)
 			})()
+		},
+
+		// Calls back with outside ids when a mirrored person reads a mirrored channel here; the message is the
+		// newest one they have read.
+		onRead(f: (channel: string, user: string, message: string) => void) {
+			const outside = (localId: string) =>
+				db
+					.query<{ external_id: string }, [string, string]>(
+						'SELECT external_id FROM mirror_ids WHERE source = ? AND local_id = ?',
+					)
+					.get(source, localId)?.external_id
+			readListeners.push((channelId, userId, lastReadId) => {
+				const [channel, user, message] = [outside(channelId), outside(userId), lastReadId && outside(lastReadId)]
+				if (channel && user && message) f(channel, user, message)
+			})
+		},
+
+		// Sets a person's read position in a channel to its newest message sent at or before a time.
+		setRead(channel: string, user: string, at: number) {
+			const channelId = need(channel)
+			const userId = need(user)
+			const readId = db
+				.query<{ id: string }, [string, number]>(
+					`SELECT coalesce(max(id), '') AS id FROM messages
+					WHERE channel_id = ? AND (thread_id IS NULL OR also_send = 1) AND created_at <= ?`,
+				)
+				.get(channelId, at)!.id
+			const changed = db
+				.query(
+					`UPDATE members SET last_read_id = ?1, marked_unread = 0 WHERE channel_id = ?2 AND user_id = ?3
+					AND (last_read_id IS NOT ?1 OR marked_unread != 0)`,
+				)
+				.run(readId, channelId, userId).changes
+			if (changed) record('member', channelId, channelId, userId)
 		},
 
 		// The attachment already saved for an outside file id, or null.

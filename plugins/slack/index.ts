@@ -543,6 +543,10 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		if (joinNow) mirror.member(c.id, me, true)
 		const count = await history(c.id)
 		if (!joinNow) mirror.member(c.id, me, true)
+		const info = await call<{ channel: { last_read?: string } }>('conversations.info', { channel: c.id }).catch(
+			() => null,
+		)
+		if (info?.channel.last_read) mirror.setRead(c.id, me, ms(info.channel.last_read))
 		return count
 	}
 
@@ -771,6 +775,11 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		} else if (e.type === 'channel_rename' && following(e.channel.id)) {
 			channelNames.set(e.channel.id, e.channel.name)
 			mirror.channel({ id: e.channel.id, name: e.channel.name, createdAt: e.channel.created * 1000 })
+		} else if (
+			(e.type === 'channel_marked' || e.type === 'group_marked' || e.type === 'im_marked') &&
+			following(e.channel)
+		) {
+			mirror.setRead(e.channel, me, ms(e.ts))
 		} else if (e.type === 'user_change' && mirror.find(e.user.id)) {
 			people.set(e.user.id, e.user)
 			await user(e.user.id)
@@ -821,5 +830,13 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 	}
 
 	repairLocal()
+	mirror.onRead((channel, who, message) => {
+		if (who !== me) return
+		const ts = message.split('/')[1]
+		if (ts)
+			call('conversations.mark', { channel, ts }).catch((e) =>
+				log(`marking ${channel} read failed: ${e instanceof Error ? e.message : e}`),
+			)
+	})
 	void connect()
 }
