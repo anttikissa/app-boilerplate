@@ -715,10 +715,12 @@ button.quiet.new-channel-btn {
 	min-width: 0;
 	padding: 0 var(--space-3);
 }
-.channel-list a:hover,
-.settings-link:hover {
-	text-decoration: none;
-	background-color: var(--surface);
+@media (hover: hover) {
+	.channel-list a:hover,
+	.settings-link:hover {
+		text-decoration: none;
+		background-color: var(--surface);
+	}
 }
 .channel-list a[aria-current],
 .settings-link[aria-current] {
@@ -726,9 +728,11 @@ button.quiet.new-channel-btn {
 	color: var(--accent);
 	font-weight: var(--fw-semibold);
 }
-.channel-list a[aria-current]:hover,
-.settings-link[aria-current]:hover {
-	background-color: var(--accent-tint-hover);
+@media (hover: hover) {
+	.channel-list a[aria-current]:hover,
+	.settings-link[aria-current]:hover {
+		background-color: var(--accent-tint-hover);
+	}
 }
 .channel-list a[aria-current] .ch-prefix {
 	color: var(--accent);
@@ -737,8 +741,10 @@ button.quiet.new-channel-btn {
 .channel-list.other a {
 	color: var(--muted);
 }
-.channel-list.other a:hover {
-	color: var(--fg);
+@media (hover: hover) {
+	.channel-list.other a:hover {
+		color: var(--fg);
+	}
 }
 /* The lock before a private channel's name, in place of its "#". */
 svg.lock {

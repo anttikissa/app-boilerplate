@@ -237,7 +237,10 @@ offset `box-shadow` as a drag insertion indicator on rounded elements
 or `absolute` element centered with `left: 50%` and a `-50%` translate
 `width: max-content` and a `max-width` that fits the viewport, because
 its shrink-to-fit width otherwise stops at the right edge and wraps
-text at half the screen width. Keep adjacent
+text at half the screen width. Put every `:hover` style inside
+`@media (hover: hover)`, because iOS applies `:hover` to whatever a
+finger touches, including at the start of a scroll, and keeps it
+until the next tap elsewhere. Keep adjacent
 pane headers and footers full-bleed at matching heights so horizontal
 dividers meet the vertical seam cleanly.
 
