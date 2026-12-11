@@ -1,6 +1,7 @@
 // The example app: channels, membership, messages, replies and reactions. Every write adds to the change log.
 import {
 	type Attachment,
+	type Preview,
 	type Channel,
 	type CustomEmoji,
 	type Message,
@@ -231,6 +232,7 @@ type MessageRow = StatusRow & {
 	kind: MessageKind | null
 	text: string
 	files: string | null
+	previews: string | null
 	created_at: number
 	edited_at: number | null
 	deleted_at: number | null
@@ -249,7 +251,7 @@ type MessageRow = StatusRow & {
 	parent_deleted_at: number | null
 }
 
-const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, u.photo, u.status_text, u.status_emoji, u.status_expires_at, m.kind, m.text, m.files, m.created_at,
+const messageSql = `SELECT m.id, m.channel_id, m.user_id, u.username, u.display_name, u.photo, u.status_text, u.status_emoji, u.status_expires_at, m.kind, m.text, m.files, m.previews, m.created_at,
 	m.edited_at, m.deleted_at, m.pinned_at, m.pinned_by, pu.username AS pinned_username, pu.display_name AS pinned_display_name,
 	m.thread_id, m.also_send,
 	p.user_id AS parent_user_id, paru.username AS parent_username, paru.display_name AS parent_display_name, paru.photo AS parent_photo,
@@ -342,6 +344,7 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 			kind: m.kind,
 			text: m.deleted_at ? '' : m.text,
 			files: m.deleted_at || !m.files ? [] : (parse(m.files) as Attachment[]),
+			...(!m.deleted_at && m.previews && { previews: parse(m.previews) as Preview[] }),
 			createdAt: iso(m.created_at),
 			editedAt: m.edited_at ? iso(m.edited_at) : null,
 			deletedAt: m.deleted_at ? iso(m.deleted_at) : null,

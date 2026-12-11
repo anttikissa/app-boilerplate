@@ -174,6 +174,9 @@ export function systemText(kind: MessageKind, text: string) {
 // A file attached to a message, at /files/<file>. Images have their size in pixels.
 export type Attachment = { file: string; name: string; size: number; w?: number; h?: number }
 
+// A card for a link in a message: the page's title, site and summary, with its image saved as a file here.
+export type Preview = { url: string; title?: string; site?: string; text?: string; image?: Attachment }
+
 // The text a message stands for where only text fits (a thread excerpt, a push): its text, else its file names.
 export const summaryOf = (m: { text: string; files: Attachment[] }) =>
 	m.text || m.files.map((f) => `📎 ${f.name}`).join(' ')
@@ -224,6 +227,7 @@ export type Message = {
 	kind: MessageKind | null
 	text: string
 	files: Attachment[]
+	previews?: Preview[]
 	createdAt: string
 	editedAt: string | null
 	deletedAt: string | null

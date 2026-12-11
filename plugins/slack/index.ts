@@ -2,8 +2,8 @@
 // over Slack's real-time WebSocket. It signs in as that person with their web session (SLACK_TOKEN, an
 // xoxc- token, and the d and dbd cookies SLACK_COOKIE and SLACK_DBD), as their own browser does.
 import { existsSync, readFileSync } from 'node:fs'
-import { maxEmojiBytes, maxFileBytes } from '../../server/files'
-import type { Attachment } from '../../shared/chat'
+import { imageInfo, maxEmojiBytes, maxFileBytes } from '../../server/files'
+import type { Attachment, Preview } from '../../shared/chat'
 import type { Plugin } from '../../server/plugins'
 import { customEmojiNamePattern } from '../../shared/rules'
 import { refreshSessionInBrowser } from './browser'
@@ -35,11 +35,22 @@ type SlackMessage = {
 	username?: string
 	text?: string
 	files?: SlackFile[]
+	attachments?: SlackUnfurl[]
 	edited?: { ts: string }
 	reactions?: { name: string; users: string[] }[]
 	reply_count?: number
 }
 type SlackChannel = { id: string; name: string; created: number; is_archived?: boolean }
+type SlackUnfurl = {
+	from_url?: string
+	original_url?: string
+	title?: string
+	title_link?: string
+	service_name?: string
+	text?: string
+	image_url?: string
+	thumb_url?: string
+}
 type SlackFile = { id?: string; name?: string; title?: string; size?: number; mode?: string; url_private?: string }
 
 const week = 7 * 24 * 3600 * 1000
@@ -416,6 +427,47 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		return { saved, missing }
 	}
 
+	// Downloads a preview image through Slack's image proxy, as Slack's own clients do, so this server never
+	// fetches an address a web page chose. Null when over 2 MB or not an image.
+	async function downloadPreviewImage(url: string) {
+		if (!/^https?:\/\//.test(url)) return null
+		const proxied = `https://slack-imgs.com/?c=1&o1=ro&url=${encodeURIComponent(url)}`
+		const res = await fetch(proxied, {
+			redirect: 'error',
+			headers: { 'user-agent': userAgent },
+			signal: AbortSignal.timeout(15_000),
+		})
+		if (!res.ok || Number(res.headers.get('content-length') ?? 0) > maxEmojiBytes) return null
+		const data = new Uint8Array(await res.arrayBuffer())
+		return data.length <= maxEmojiBytes && imageInfo(data) ? data : null
+	}
+
+	// Slack's link previews (unfurls) as cards, each image saved here once per image URL.
+	async function previews(channel: string, author: string, m: SlackMessage) {
+		const out: Preview[] = []
+		for (const a of m.attachments ?? []) {
+			const url = a.from_url || a.original_url || a.title_link
+			if (!url || !/^https?:/.test(url) || (!a.title && !a.text)) continue
+			const imageUrl = a.image_url || a.thumb_url
+			const key = `preview/${channel}/${imageUrl}`
+			let image = imageUrl ? mirror.savedFile(key) : null
+			if (!image && imageUrl) {
+				const data = await downloadPreviewImage(imageUrl).catch(() => null)
+				if (data) image = mirror.file(key, { name: 'preview', data, user: author, channel })
+			}
+			const plain = (s: string, max: number) =>
+				s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').slice(0, max)
+			out.push({
+				url,
+				...(a.title && { title: plain(a.title, 300) }),
+				...(a.service_name && { site: plain(a.service_name, 100) }),
+				...(a.text && { text: plain(a.text, 500) }),
+				...(image && { image }),
+			})
+		}
+		return out
+	}
+
 	// Slack markup as plain text, resolving referenced people and channels first.
 	async function text(m: SlackMessage, missingFiles: SlackFile[] = m.files ?? []) {
 		const raw = m.text ?? ''
@@ -454,6 +506,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			user: author,
 			text: await text(m, missing),
 			files: saved,
+			previews: await previews(channel, author, m),
 			createdAt: ms(m.ts),
 			thread: reply && `${channel}/${reply}`,
 			alsoSend: m.subtype === 'thread_broadcast',
@@ -554,7 +607,29 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			if (!mirror.messagesMatching('*📎*').some((x) => x.id === m.id)) fixed++
 		}
 		if (fixed) log(`saved files for ${fixed} messages`)
+		if (!previewsBackfilled) {
+			previewsBackfilled = true
+			const oldest = String((Date.now() - week) / 1000)
+			let n = 0
+			for (const channel of mirror.ids('c')) {
+				if (!channelNames.has(channel)) continue
+				for (const m of await all<SlackMessage>('conversations.history', 'messages', { channel, oldest })) {
+					if (m.attachments?.length) {
+						await message(channel, m)
+						n++
+					}
+					if (m.reply_count)
+						for (const r of await all<SlackMessage>('conversations.replies', 'messages', { channel, ts: m.ts }))
+							if (r.ts !== m.ts && r.attachments?.length) {
+								await message(channel, r)
+								n++
+							}
+				}
+			}
+			log(`checked link previews on ${n} messages`)
+		}
 	}
+	let previewsBackfilled = false
 
 	// Loads Slack's custom emoji catalog; keeps the previous catalog on failure so chat never stalls.
 	async function loadEmojiCatalog() {

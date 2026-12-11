@@ -1,6 +1,6 @@
 // The web client's screens: login, the channel list, a channel's timeline and composer, and the update pill.
 // Settings live in settings.ts.
-import { type Attachment, type Message, nameOf, summaryOf, systemText } from '../shared/chat'
+import { type Attachment, type Message, nameOf, type Preview, summaryOf, systemText } from '../shared/chat'
 import {
 	channelNameProblem,
 	customEmojiNameOf,
@@ -1654,6 +1654,7 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 	const bodyEl = h('p', { class: 'text' })
 	const editSlot = h('div', { class: 'edit-slot', hidden: true })
 	const filesEl = h('div', { class: 'files', hidden: true })
+	const previewsEl = h('div', { class: 'previews', hidden: true })
 	const reactionsEl = h('div', { class: 'reactions', hidden: true })
 	const threadStrip = inThread ? null : threadStripView(id)
 
@@ -1674,6 +1675,7 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 				bodyEl,
 				editSlot,
 				filesEl,
+				previewsEl,
 				reactionsEl,
 				threadStrip,
 			),
@@ -1817,6 +1819,14 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 		},
 	)
 	bind(
+		() => JSON.stringify(state.messages[id]?.previews ?? []),
+		() => {
+			const previews = state.messages[id]?.previews ?? []
+			previewsEl.hidden = !previews.length
+			previewsEl.replaceChildren(...previews.map(previewView))
+		},
+	)
+	bind(
 		() => state.editing === id,
 		(editing) => {
 			bodyEl.hidden = editing
@@ -1902,6 +1912,25 @@ function fileView(id: string, f: Attachment) {
 		menuIcon(fileIconPaths),
 		h('span', { class: 'file-name' }, f.name),
 		h('span', { class: 'file-size' }, sizeText(f.size)),
+	)
+}
+
+// A link's card: site, linked title, a short summary, and its image.
+function previewView(p: Preview) {
+	const link = { href: p.url, target: '_blank', rel: 'noopener noreferrer' }
+	return h(
+		'div',
+		{ class: 'preview' },
+		p.site ? h('div', { class: 'preview-site' }, p.site) : null,
+		p.title ? h('a', { class: 'preview-title', ...link }, p.title) : null,
+		p.text ? h('p', { class: 'preview-text' }, p.text) : null,
+		p.image?.w && p.image.h
+			? h(
+					'a',
+					{ class: 'preview-image', ...link, tabindex: -1 },
+					h('img', { src: `/files/${p.image.file}`, alt: '', width: p.image.w, height: p.image.h, loading: 'lazy' }),
+				)
+			: null,
 	)
 }
 
