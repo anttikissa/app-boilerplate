@@ -852,14 +852,25 @@ main {
 }
 .back {
 	display: none;
-	padding: var(--space-1) var(--space-2);
-	margin-left: calc(var(--space-2) * -1);
+	min-width: 34px;
+	min-height: 34px;
+	padding: 0;
+	margin-left: -8px;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
 	border-radius: var(--radius-sm);
-	font-weight: var(--fw-medium);
+	color: var(--muted);
 }
 .back:hover {
-	text-decoration: none;
+	color: var(--fg);
 	background: var(--surface);
+}
+button.back {
+	padding: 0;
+}
+.search-back {
+	display: inline-flex;
 }
 .timeline {
 	flex: 1 1 0;

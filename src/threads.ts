@@ -40,7 +40,7 @@ function svgIcon(paths: string[], size = 16) {
 }
 
 const chevronRightIcon = () => svgIcon(['M6 4.25 9.75 8 6 11.75'], 14)
-const chevronLeftIcon = () => svgIcon(['M10 3.75 5.75 8 10 12.25'], 18)
+export const chevronLeftIcon = () => svgIcon(['M10 3.75 5.75 8 10 12.25'], 18)
 const arrowDownIcon = () => svgIcon(['M8 3.25v9.5', 'M4.25 9 8 12.75 11.75 9'], 16)
 const broadcastIcon = () => svgIcon(['M6.25 4.25 3 7.5l3.25 3.25', 'M3.5 7.5H9.5a3.5 3.5 0 0 1 3.5 3.5v1'], 13)
 const threadReplyIcon = () =>

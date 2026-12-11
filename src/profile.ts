@@ -13,6 +13,7 @@ import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { bind, dialog, h, scope, toast } from './dom'
 import { field, form } from './form'
+import { chevronLeftIcon } from './threads'
 import { type Clock, closeProfile, loadProfile, openProfile, shownStatus, state, updateProfile } from './state'
 
 type BasicUser = {
@@ -469,7 +470,11 @@ export function bindProfileTrigger(
 
 export function profilePane(onSetStatus: () => void) {
 	openStatusModal = onSetStatus
-	const back = h('button', { type: 'button', class: 'back quiet', onclick: closeProfile }, copy.back)
+	const back = h(
+		'button',
+		{ type: 'button', class: 'back quiet', 'aria-label': copy.back, onclick: closeProfile },
+		chevronLeftIcon(),
+	)
 	const close = h(
 		'button',
 		{

@@ -12,6 +12,7 @@ import { cropPhoto } from './crop'
 import { openEditProfile } from './profile'
 import { buildVersion, type Clock, openProfile, removePhoto, setClock, setPhoto, setState, state } from './state'
 import { showChangelog } from './views'
+import { chevronLeftIcon } from './threads'
 
 const when = (iso: string) =>
 	new Intl.DateTimeFormat(undefined, {
@@ -165,7 +166,12 @@ export function settingsView() {
 		h('section', { class: 'settings-section' }, h('h2', {}, title), ...children)
 
 	el.append(
-		h('header', {}, h('a', { href: '/', class: 'back' }, copy.back), h('h1', {}, copy.settings)),
+		h(
+			'header',
+			{},
+			h('a', { href: '/', class: 'back', 'aria-label': copy.back }, chevronLeftIcon()),
+			h('h1', {}, copy.settings),
+		),
 		h(
 			'div',
 			{ class: 'settings-body' },

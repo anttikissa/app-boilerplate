@@ -128,6 +128,7 @@ export const copy = {
 	statusLabel: (text: string) => `Status: ${text}`,
 	settings: 'Settings',
 	back: 'Back',
+	backToChannels: 'Back to channels',
 	updateApp: 'Update app',
 	whatsNew: "What's new?",
 	close: 'Close',

@@ -5,6 +5,7 @@ import { api } from './api'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { bind, h } from './dom'
+import { chevronLeftIcon } from './threads'
 import { channelOf, navigate, openProfile, setState, showMessage, state } from './state'
 
 export const searching = () => state.path === '/search'
@@ -392,7 +393,16 @@ export function searchView() {
 	return h(
 		'section',
 		{ class: 'search-view' },
-		h('header', {}, h('button', { type: 'button', class: 'quiet', onclick: leave }, copy.back), searchInput),
+		h(
+			'header',
+			{},
+			h(
+				'button',
+				{ type: 'button', class: 'quiet back search-back', 'aria-label': copy.back, onclick: leave },
+				chevronLeftIcon(),
+			),
+			searchInput,
+		),
 		h('div', { class: 'search-summary' }, title, count),
 		scroller,
 	)

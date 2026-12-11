@@ -6,7 +6,7 @@ This spec describes account settings, device management, push notifications, and
 
 ## Layout and navigation
 
-- **Structured sections:** Each settings group sits inside its own divided section in a bounded reading column, with a fixed header at the top and a `Back` link on narrow web viewports to return to the channel list.
+- **Structured sections:** Each settings group sits inside its own divided section in a bounded reading column, with a fixed header at the top and a back chevron (`<`) on narrow web viewports to return to the channel list.
 - **Control spacing:** Form controls stack cleanly with labels paired above their fields, and related buttons (such as `Log out` and `Delete account`, or `Update app` and `What's new?`) sit inside explicit action rows with clear separation.
 
 ## Preferences

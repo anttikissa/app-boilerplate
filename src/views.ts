@@ -55,7 +55,7 @@ import {
 } from './state'
 import { settingsView } from './settings'
 import { bindProfileTrigger, profilePane } from './profile'
-import { broadcastBannerView, hoverBarView, threadPaneView, threadStripView } from './threads'
+import { broadcastBannerView, chevronLeftIcon, hoverBarView, threadPaneView, threadStripView } from './threads'
 import { openViewer } from './viewer'
 import { mountSearch, searchButton, searching, searchInput, searchView } from './search'
 
@@ -981,7 +981,7 @@ function channelView(id: string) {
 				h(
 					'header',
 					{},
-					h('a', { href: '/', class: 'back' }, copy.back),
+					h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, chevronLeftIcon()),
 					title,
 					pinsButton,
 					members,
@@ -1029,7 +1029,14 @@ function channelView(id: string) {
 		el: h(
 			'section',
 			{ class: 'channel' },
-			h('header', {}, h('a', { href: '/', class: 'back' }, copy.back), title, pinsButton, headerActions),
+			h(
+				'header',
+				{},
+				h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, chevronLeftIcon()),
+				title,
+				pinsButton,
+				headerActions,
+			),
 			unreadBar,
 			scroller,
 			joinBar,
