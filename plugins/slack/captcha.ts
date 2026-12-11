@@ -8,7 +8,7 @@ const page = (key: string) => `<!doctype html>
 <style>
 body { margin: 0; font: 15px system-ui; background: #111; color: #eee; }
 p { margin: 8px 12px; }
-img { display: block; max-width: 100%; cursor: crosshair; touch-action: none; user-select: none; }
+img { display: block; max-width: 100%; cursor: crosshair; touch-action: pinch-zoom; user-select: none; }
 form { display: flex; gap: 8px; margin: 8px 12px; }
 input { flex: 1; font-size: 16px; }
 </style>
@@ -50,6 +50,7 @@ export async function serveCaptcha(
 		`document.querySelector('iframe[src*="captcha"], iframe[src*="turnstile"], iframe[src*="arkose"], .g-recaptcha, [data-sitekey]')?.scrollIntoView({ block: 'center' })`,
 	)
 	let solved = false
+	let shot: Promise<Blob> | undefined
 	const mouse = (type: string, x: number, y: number) =>
 		browser.cdp(
 			'Input.dispatchMouseEvent',
@@ -59,14 +60,23 @@ export async function serveCaptcha(
 	const server = Bun.serve({
 		hostname: '127.0.0.1',
 		port,
+		idleTimeout: 60,
 		async fetch(req) {
 			const path = new URL(req.url).pathname
 			if (path === `/${key}`) return new Response(page(key), { headers: { 'content-type': 'text/html' } })
 			if (path === `/${key}/shot`) {
 				if (solved) return new Response(null, { status: 410 })
-				const { data } = await browser.cdp('Page.captureScreenshot', { format: 'png' }, browser.sessionId)
-				return new Response(Buffer.from(data, 'base64'), {
-					headers: { 'content-type': 'image/png', 'cache-control': 'no-store' },
+				// Overlapping captures hang Chromium, so requests share the one in flight.
+				shot ??= (async () => {
+					const { data } = await browser.cdp(
+						'Page.captureScreenshot',
+						{ format: 'jpeg', quality: 90 },
+						browser.sessionId,
+					)
+					return new Blob([Buffer.from(data, 'base64')], { type: 'image/jpeg' })
+				})().finally(() => (shot = undefined))
+				return new Response(await shot, {
+					headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store' },
 				})
 			}
 			if (path === `/${key}/input` && req.method === 'POST') {
