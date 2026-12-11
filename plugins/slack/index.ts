@@ -2,7 +2,8 @@
 // over Slack's real-time WebSocket. It signs in as that person with their web session (SLACK_TOKEN, an
 // xoxc- token, and the d and dbd cookies SLACK_COOKIE and SLACK_DBD), as their own browser does.
 import { existsSync, readFileSync } from 'node:fs'
-import { maxEmojiBytes } from '../../server/files'
+import { maxEmojiBytes, maxFileBytes } from '../../server/files'
+import type { Attachment } from '../../shared/chat'
 import type { Plugin } from '../../server/plugins'
 import { customEmojiNamePattern } from '../../shared/rules'
 import { refreshSessionInBrowser } from './browser'
@@ -33,12 +34,13 @@ type SlackMessage = {
 	bot_id?: string
 	username?: string
 	text?: string
-	files?: { name?: string; title?: string }[]
+	files?: SlackFile[]
 	edited?: { ts: string }
 	reactions?: { name: string; users: string[] }[]
 	reply_count?: number
 }
 type SlackChannel = { id: string; name: string; created: number; is_archived?: boolean }
+type SlackFile = { id?: string; name?: string; title?: string; size?: number; mode?: string; url_private?: string }
 
 const week = 7 * 24 * 3600 * 1000
 const userAgent = slackUserAgent
@@ -385,8 +387,37 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		return r.kind === 'unicode' ? r.value : `:${r.name}:`
 	}
 
+	// Downloads a Slack file with the session, or null when it is too large, gone, or Slack answers with a page.
+	async function downloadFile(f: SlackFile) {
+		if (!f.url_private || new URL(f.url_private).hostname !== 'files.slack.com' || (f.size ?? 0) > maxFileBytes)
+			return null
+		const res = await fetch(f.url_private, {
+			headers: { cookie: cookieHeader(), authorization: `Bearer ${session.token}`, 'user-agent': userAgent },
+			signal: AbortSignal.timeout(60_000),
+		})
+		if (!res.ok || res.headers.get('content-type')?.startsWith('text/html')) return null
+		const data = new Uint8Array(await res.arrayBuffer())
+		return data.length && data.length <= maxFileBytes ? data : null
+	}
+
+	// The message's files saved in this app, and the ones it could not save (shown as names in the text).
+	async function files(channel: string, author: string, m: SlackMessage) {
+		const saved: Attachment[] = []
+		const missing: SlackFile[] = []
+		for (const f of m.files ?? []) {
+			let a = f.id ? mirror.savedFile(f.id) : null
+			if (!a && f.id && f.mode !== 'tombstone') {
+				const data = await downloadFile(f).catch(() => null)
+				if (data) a = mirror.file(f.id, { name: f.name || f.title || 'file', data, user: author, channel })
+			}
+			if (a) saved.push(a)
+			else missing.push(f)
+		}
+		return { saved, missing }
+	}
+
 	// Slack markup as plain text, resolving referenced people and channels first.
-	async function text(m: SlackMessage) {
+	async function text(m: SlackMessage, missingFiles: SlackFile[] = m.files ?? []) {
 		const raw = m.text ?? ''
 		const userIds = new Set([...raw.matchAll(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g)].map((x) => x[1]))
 		for (const id of userIds) await user(id)
@@ -396,7 +427,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			user: (id) => mirror.name(id),
 			channel: (id) => mirror.name(id) || channelNames.get(id) || null,
 			emoji: unicodeEmoji,
-			files: m.files,
+			files: missingFiles,
 		})
 	}
 
@@ -416,11 +447,13 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		}
 		const reply = m.thread_ts && m.thread_ts !== m.ts ? m.thread_ts : null
 		if (reply && !mirror.find(`${channel}/${reply}`)) return thread(channel, reply)
+		const { saved, missing } = await files(channel, author, m)
 		mirror.message({
 			id: `${channel}/${m.ts}`,
 			channel,
 			user: author,
-			text: await text(m),
+			text: await text(m, missing),
+			files: saved,
 			createdAt: ms(m.ts),
 			thread: reply && `${channel}/${reply}`,
 			alsoSend: m.subtype === 'thread_broadcast',
@@ -500,6 +533,27 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			}
 		}
 		if (refs) log(`repaired ${refs} channel refs from Slack`)
+		let fixed = 0
+		for (const m of mirror.messagesMatching('*📎*')) {
+			const [channel, ts] = m.id.split('/')
+			const lookup = (method: string) =>
+				call<{ messages: SlackMessage[] }>(method, {
+					channel,
+					ts,
+					latest: ts,
+					oldest: ts,
+					inclusive: 'true',
+					limit: 1,
+				}).then(
+					(r) => r.messages.find((x) => x.ts === ts),
+					() => undefined,
+				)
+			const found = (await lookup('conversations.history')) ?? (await lookup('conversations.replies'))
+			if (!found?.files?.length) continue
+			await message(channel, found)
+			if (!mirror.messagesMatching('*📎*').some((x) => x.id === m.id)) fixed++
+		}
+		if (fixed) log(`saved files for ${fixed} messages`)
 	}
 
 	// Loads Slack's custom emoji catalog; keeps the previous catalog on failure so chat never stalls.

@@ -2,6 +2,8 @@
 // its channels as read-only channels, and its messages, threads and reactions with their original times.
 // Each write is idempotent by the outside id and adds to the change log only when something changed, so a
 // plugin can sync the same history again after a reconnect.
+import { parse, stringify } from '../shared/ason'
+import type { Attachment } from '../shared/chat'
 import { customEmojiNamePattern } from '../shared/rules'
 import { tidAt } from '../shared/tid'
 import { saveMentions } from './chat'
@@ -101,6 +103,19 @@ export function mirror(source: string) {
 				record('message', id, m.channel_id)
 				if (m.thread_id) record('message', m.thread_id, m.channel_id)
 			})()
+		},
+
+		// The attachment already saved for an outside file id, or null.
+		savedFile: (externalId: string) => {
+			const meta = row(`file/${externalId}`)?.meta
+			return meta ? (parse(meta) as Attachment) : null
+		},
+
+		// Saves an outside file once, opened by whoever may see the channel it was sent in.
+		file(externalId: string, f: { name: string; data: Uint8Array; user: string; channel: string }) {
+			const a = saveFile(f.data, f.name, need(f.user), need(f.channel))
+			map(`file/${externalId}`, `f/${a.file}`, stringify(a, 'short'))
+			return a
 		},
 
 		// Adds or updates a person. A new one gets a free username from the first usable name; it has no password,
@@ -203,6 +218,7 @@ export function mirror(source: string) {
 			alsoSend?: boolean
 			editedAt?: number | null
 			deleted?: boolean
+			files?: Attachment[]
 			reactions?: { emoji: string; users: string[] }[]
 			meta?: string | null
 		}) {
@@ -218,19 +234,21 @@ export function mirror(source: string) {
 			return db.transaction(() => {
 				const existing = row(m.id)
 				const text = m.deleted ? '' : m.text
+				const files = !m.deleted && m.files?.length ? stringify(m.files, 'short') : null
 				const deletedAt = m.deleted ? (m.editedAt ?? m.createdAt) : null
 				let id = existing?.local_id
 				let changed = false
 				if (!id) {
 					id = tidAt('m', m.createdAt, 4)
 					db.query(
-						`INSERT INTO messages (id, channel_id, user_id, text, thread_id, also_send, nonce, created_at, edited_at, deleted_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO messages (id, channel_id, user_id, text, files, thread_id, also_send, nonce, created_at, edited_at, deleted_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					).run(
 						id,
 						channelId,
 						userId,
 						text,
+						files,
 						threadId,
 						threadId && m.alsoSend ? 1 : 0,
 						id,
@@ -251,10 +269,10 @@ export function mirror(source: string) {
 				} else {
 					changed = !!db
 						.query(
-							`UPDATE messages SET text = ?1, edited_at = ?2, deleted_at = ?3 WHERE id = ?4
-							AND (text IS NOT ?1 OR edited_at IS NOT ?2 OR deleted_at IS NOT ?3)`,
+							`UPDATE messages SET text = ?1, edited_at = ?2, deleted_at = ?3, files = ?5 WHERE id = ?4
+							AND (text IS NOT ?1 OR edited_at IS NOT ?2 OR deleted_at IS NOT ?3 OR files IS NOT ?5)`,
 						)
-						.run(text, m.editedAt ?? null, deletedAt, id).changes
+						.run(text, m.editedAt ?? null, deletedAt, id, files).changes
 				}
 				if (changed) saveMentions(id, text)
 				const before = db
