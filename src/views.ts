@@ -63,7 +63,6 @@ import {
 	showMessage,
 	state,
 	readOnly,
-	readerAtBottom,
 	threadOf,
 	toggleReaction,
 	unpinMessage,
@@ -893,13 +892,13 @@ function channelView(id: string) {
 	jumpLatest.addEventListener('click', async () => {
 		if (state.timelines[id]?.after) await loadLatest(id).catch((e) => toast(e.message))
 		atBottom = true
+		forward()
 		scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })
 	})
 	bind(() => !!state.timelines[id]?.after, updateJumpButton)
 	body.append(start, items)
 	scroller.append(body)
 	const timeline = h('div', { class: 'scroll-wrap' }, scroller, jumpLatest)
-	// The unread line sits before the first unread message while anything is unread or marked unread.
 	let lineTarget: string | null = null
 	let lineDock: HTMLElement | null = null
 	let entering = false
@@ -961,7 +960,8 @@ function channelView(id: string) {
 	// A hidden timeline (detached, or covered by the thread on phones) has no layout: every distance reads 0, as if
 	// the reader were at the bottom, so it neither reads, nor records, nor moves the reader's place.
 	const laidOut = () => scroller.clientHeight > 0
-	const places = () => new Map([...items.children].map((el) => [el.id, el.getBoundingClientRect().top]))
+	const edge = (r: DOMRect) => (atBottom ? r.bottom : r.top)
+	const places = () => new Map([...items.children].map((el) => [el.id, edge(el.getBoundingClientRect())]))
 	// Slides each visible message from where it was to its new place, so adding or removing the line never jumps.
 	const slide = (was: Map<string, number>) => {
 		if (stillMotion()) return
@@ -969,7 +969,7 @@ function channelView(id: string) {
 		for (const el of items.children) {
 			if (!el.id) continue
 			const r = el.getBoundingClientRect()
-			const dy = (was.get(el.id) ?? r.top) - r.top
+			const dy = (was.get(el.id) ?? edge(r)) - edge(r)
 			if (dy && r.bottom > view.top && r.top < view.bottom)
 				el.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 250, easing: EASE_OUT })
 		}
@@ -988,6 +988,9 @@ function channelView(id: string) {
 		const line = h('div', { class: 'unread-line', role: 'separator' })
 		const dock = (lineDock = h('div', { class: 'unread-dock' }, pill))
 		go.addEventListener('click', () => scroller.scrollTo({ top: lineTop(line) - 64, behavior: 'smooth' }))
+		line.addEventListener('transitionend', (e) => {
+			if (e.propertyName === 'opacity' && line.classList.contains('fading')) clearLocalDivider(id, null)
+		})
 		read.addEventListener('click', () => markChannelRead(id).catch((e) => toast(e.message)))
 		if (drawLineFor === id && scroller.isConnected) {
 			drawLineFor = null
@@ -1013,8 +1016,12 @@ function channelView(id: string) {
 			const pr = pill.getBoundingClientRect()
 			const next = dock.nextElementSibling
 			// A line out of view keeps the message on screen in place, so nothing visible moves.
-			if (next && lr.top >= view.top && lr.bottom <= view.bottom) keepAt(next)
+			if (!atBottom && next && lr.top >= view.top && lr.bottom <= view.bottom) keepAt(next)
 			const was = places()
+			if (line.classList.contains('fading')) {
+				requestAnimationFrame(() => slide(was))
+				return
+			}
 			// The list removes the line and dock themselves, so copies held in place play the exit.
 			const box = body.getBoundingClientRect()
 			const ghostLine = line.cloneNode() as HTMLElement
@@ -1047,14 +1054,71 @@ function channelView(id: string) {
 	}
 
 	const read = timelineReader(scroller, id, false)
-	const readSeen = () => {
-		if (!pendingOpen && channelOf(state.path) === id) read()
+	let movingForward = false
+	let touchY: number | undefined
+	let settle: number
+	const reachedEnd = () => distance() <= 1 && !state.timelines[id]?.after
+	function stopReading() {
+		movingForward = false
+		clearTimeout(settle)
 	}
-	const onVis = () => readSeen()
-	document.addEventListener('visibilitychange', onVis)
-	onCleanup(() => document.removeEventListener('visibilitychange', onVis))
-	readerAtBottom.set(id, () => laidOut() && distance() < 40 && !state.timelines[id]?.after)
-	onCleanup(() => readerAtBottom.delete(id))
+	function progress() {
+		if (!movingForward || pendingOpen || !laidOut() || channelOf(state.path) !== id) return
+		read()
+		clearTimeout(settle)
+		if (touchY !== undefined) return
+		settle = window.setTimeout(() => {
+			movingForward = false
+			const line = items.querySelector<HTMLElement>(':scope > .unread-line')
+			const ch = state.channels[id]
+			if (!line || !ch || ch.unreadCount || ch.markedUnread || !reachedEnd() || !laidOut()) return
+			line.classList.add('fading')
+		}, 500)
+	}
+	function forward() {
+		movingForward = true
+		readPause.delete(id)
+		progress()
+	}
+	scroller.addEventListener(
+		'wheel',
+		(e) => {
+			if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
+			if (e.deltaY > 0) forward()
+			else stopReading()
+		},
+		{ passive: true },
+	)
+	scroller.addEventListener(
+		'touchstart',
+		(e) => {
+			stopReading()
+			touchY = e.touches[0].clientY
+		},
+		{ passive: true },
+	)
+	scroller.addEventListener(
+		'touchmove',
+		(e) => {
+			if (touchY === undefined || e.touches.length !== 1) return
+			const dy = touchY - e.touches[0].clientY
+			if (dy >= 24) forward()
+			else if (dy < 0) stopReading()
+		},
+		{ passive: true },
+	)
+	scroller.addEventListener(
+		'touchend',
+		() => {
+			touchY = undefined
+			progress()
+		},
+		{ passive: true },
+	)
+	scroller.addEventListener('touchcancel', () => {
+		touchY = undefined
+		stopReading()
+	})
 
 	// On open: the reader's place if they left under 10 minutes ago, else the unread line, else the bottom.
 	let jumped = false
@@ -1110,7 +1174,7 @@ function channelView(id: string) {
 			: null
 		updateJumpButton()
 		syncLine()
-		readSeen()
+		progress()
 		if (scroller.scrollTop < 200 && state.timelines[id]?.before) loadOlder(id)
 		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 200 && state.timelines[id]?.after)
 			loadNewer(id)
@@ -1133,10 +1197,10 @@ function channelView(id: string) {
 		entering = false
 		updateJumpButton()
 		syncLine()
-		readSeen()
 	}
 	// Remembers the reader's place when the channel goes out of view, and picks where it opens when it comes back.
 	const leaveView = () => {
+		stopReading()
 		if (!laidOut()) return
 		const first = [...items.children].find(
 			(el) => el.id && (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,
@@ -1275,7 +1339,6 @@ function channelView(id: string) {
 		),
 		stick: () => {
 			if (atBottom && !state.timelines[id]?.after) scroller.scrollTop = scroller.scrollHeight
-			readSeen()
 		},
 		leaveView,
 		enterView,

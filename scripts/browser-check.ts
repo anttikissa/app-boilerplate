@@ -494,14 +494,17 @@ try {
 	await bob.until(`location.pathname === '/'`, 'channel list')
 	const channelLink = `document.querySelector('.sidebar a[href="/c/${longChannel}"]')`
 	await bob.evaluate(`${channelLink}.click()`)
-	await bob.until(`${newest} && !${channelLink}.querySelector('.unread-badge')`, 'reopened channel is read')
+	await bob.until(`${newest} && ${channelLink}.querySelector('.unread-badge')`, 'reopened channel stays unread')
 	assert.ok(
 		await bob.evaluate(`${newest}.previousElementSibling.classList.contains('unread-dock')`),
 		'the line stays above the last message',
 	)
 	assert.equal(await bob.evaluate(bottomPixel), bottom, 'reopening keeps the last message in view')
-	await bob.evaluate(`document.querySelector('.timeline .unread-read').click()`)
+	await bob.evaluate(`document.querySelector('.timeline').dispatchEvent(new WheelEvent('wheel', {deltaY: 40}))`)
+	await bob.until(`!${channelLink}.querySelector('.unread-badge')`, 'scrolling at the bottom reads the channel')
+	await bob.until(`document.querySelector('.timeline .unread-line.fading')`, 'the line fades after scrolling')
 	await bob.until(`!document.querySelector('.timeline .unread-line')`, 'dismiss the line')
+	assert.equal(await bob.evaluate(bottomPixel), bottom, 'the last message stays in place after the fade')
 
 	// Scroll Bob to message #400, stamp every DOM node, and watch mutations across all 1,000 rows.
 	const topBefore = await bob.evaluate(`(async () => {

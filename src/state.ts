@@ -428,11 +428,8 @@ function applyDraft(s: State, c: Change) {
 			if (ch?.joined && ch.lastReadId !== null && m.id > ch.lastReadId) {
 				if (!existed && !m.deletedAt && m.author.id !== s.me?.id) {
 					ch.unreadCount++
-					// A reader at the bottom sees the message arrive; one who is scrolled up or away gets the line
-					// before it unless the current visit already has a line.
 					if (channelOf(s.path) === m.channelId && s.channelDividers[m.channelId] == null) {
-						const watching = !document.hidden && !!readerAtBottom.get(m.channelId)?.()
-						s.channelDividers[m.channelId] = watching ? null : ch.lastReadId
+						s.channelDividers[m.channelId] = ch.lastReadId
 					}
 				} else if (existed && !wasDeleted && m.deletedAt) {
 					ch.unreadCount = Math.max(0, ch.unreadCount - 1)
@@ -948,9 +945,6 @@ export function openInChannel(channelId: string, id: string) {
 }
 
 // --- Read positions ---
-
-// Whether the reader of each open channel view sees its bottom; the channel view registers itself.
-export const readerAtBottom = new Map<string, () => boolean>()
 
 // First non-deleted, non-system message after dividerAfterId in a timeline; null when there is no divider.
 export function firstUnreadId(ids: string[], dividerAfterId: string | null | undefined) {

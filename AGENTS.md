@@ -342,8 +342,9 @@ Queue only forward progress and discard queued reads on a manual pause so
 an earlier automatic read cannot undo a later manual mark.
 When inserting an unread line at the bottom of a fully loaded timeline,
 keep the bottom anchored so the line cannot push the last message out of view.
-Keep the channel's New line independent of the unread count. Check that
-it stays above the last message after Back, reopen and automatic reading.
+Only forward gestures advance automatic channel reads. Opening, resizing
+and receiving messages do not. Measure the anchored edge during divider
+animations because regrouping can change a message's header height.
 
 Read-as-you-go must treat reaching the bottom of a fully loaded timeline
 as reading everything, never rely only on per-message visibility

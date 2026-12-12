@@ -128,9 +128,12 @@ obvious.
   is below the screen: it goes to where reading starts, while the down
   button goes to the newest message. The unread color is blue
   (`light-dark(#2a75dc, #5a9ef5)`); red reads as danger and unread is
-  not. `Mark as unread` pauses reading until the reader scrolls on to
-  newer messages (more than 40 px) or opens the channel again. The
-  scroll place is remembered for 10 minutes, in memory only. At the
+  not. Opening a channel alone leaves it unread. A forward scroll,
+  a 24 px upward swipe at the bottom, or a downward wheel gesture
+  advances reading. At the bottom the line waits 500 ms after scrolling
+  stops and fades over 800 ms so passive feedback feels quieter than
+  an explicit dismissal. The scroll place is remembered for 10 minutes,
+  in memory only. At the
   bottom, marking a message unread moves older messages up so the last
   message stays in view. Motion:
   only the messages between the old and new line positions slide
@@ -140,8 +143,7 @@ obvious.
   `New messages` means something different after reading some, leaving,
   and coming back (the line then marks a later place); and it jumps to
   the first unread message even after reading 95 of 100, since the
-  pill marks where reading started. The channel line stays until the
-  reader leaves or dismisses it, even after the count reaches zero.
+  pill marks where reading started.
   Counts are computed per request in SQL (no stored
   counters to drift); the change log carries `member` and
   `thread_read` changes only to the reader.
