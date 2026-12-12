@@ -66,7 +66,7 @@ export function timelineReader(scroller: HTMLElement, id: string, thread: boolea
 				reading = wantRead = null
 			}
 			const now = position()
-			if (now && now.unreadCount === 0 && !now.markedUnread) clearLocalDivider(thread ? null : id, thread ? id : null)
+			if (thread && now && now.unreadCount === 0 && !now.markedUnread) clearLocalDivider(null, id)
 		})()
 	}
 }

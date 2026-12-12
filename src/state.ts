@@ -427,11 +427,10 @@ function applyDraft(s: State, c: Change) {
 			const ch = s.channels[m.channelId]
 			if (ch?.joined && ch.lastReadId !== null && m.id > ch.lastReadId) {
 				if (!existed && !m.deletedAt && m.author.id !== s.me?.id) {
-					const wasRead = ch.unreadCount === 0 && !ch.markedUnread
 					ch.unreadCount++
 					// A reader at the bottom sees the message arrive; one who is scrolled up or away gets the line
-					// before it. When everything was read, an older line would count read messages, so it moves.
-					if (channelOf(s.path) === m.channelId && (wasRead || s.channelDividers[m.channelId] == null)) {
+					// before it unless the current visit already has a line.
+					if (channelOf(s.path) === m.channelId && s.channelDividers[m.channelId] == null) {
 						const watching = !document.hidden && !!readerAtBottom.get(m.channelId)?.()
 						s.channelDividers[m.channelId] = watching ? null : ch.lastReadId
 					}
@@ -761,7 +760,6 @@ function confirmSend(s: State, m: Message, nonce: string) {
 			ch.unreadCount = 0
 			ch.markedUnread = false
 		}
-		s.channelDividers[m.channelId] = null
 	}
 	if (m.threadId) s.threadDividers[m.threadId] = null
 }

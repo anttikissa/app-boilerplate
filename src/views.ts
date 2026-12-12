@@ -913,8 +913,7 @@ function channelView(id: string) {
 			const ch = state.channels[id]
 			const after = state.channelDividers[id]
 			// The line shows only when the read position is inside the loaded messages.
-			const active =
-				!!state.me && !!ch?.joined && (ch.unreadCount > 0 || ch.markedUnread) && after != null && !!ids.length
+			const active = !!state.me && !!ch?.joined && after != null && !!ids.length
 			lineTarget = active && (t!.before === null || ids[0] <= after!) ? firstUnreadId(ids, after) : null
 			const keys = [...ids, ...pendingIds(id, null)]
 			if (lineTarget) keys.splice(keys.indexOf(lineTarget), 0, 'line:' + lineTarget, 'pill:' + lineTarget)

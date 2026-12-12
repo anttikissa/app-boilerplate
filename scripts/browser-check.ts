@@ -490,6 +490,16 @@ try {
 		`Promise.all(document.querySelector('.timeline').getAnimations({subtree:true}).map(a=>a.finished)).then(()=>true)`,
 	)
 	assert.equal(await bob.evaluate(bottomPixel), bottom, 'marking unread keeps the last message in view')
+	await bob.evaluate(`document.querySelector('.channel .back').click()`)
+	await bob.until(`location.pathname === '/'`, 'channel list')
+	const channelLink = `document.querySelector('.sidebar a[href="/c/${longChannel}"]')`
+	await bob.evaluate(`${channelLink}.click()`)
+	await bob.until(`${newest} && !${channelLink}.querySelector('.unread-badge')`, 'reopened channel is read')
+	assert.ok(
+		await bob.evaluate(`${newest}.previousElementSibling.classList.contains('unread-dock')`),
+		'the line stays above the last message',
+	)
+	assert.equal(await bob.evaluate(bottomPixel), bottom, 'reopening keeps the last message in view')
 	await bob.evaluate(`document.querySelector('.timeline .unread-read').click()`)
 	await bob.until(`!document.querySelector('.timeline .unread-line')`, 'dismiss the line')
 

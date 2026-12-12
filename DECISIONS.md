@@ -140,7 +140,9 @@ obvious.
   `New messages` means something different after reading some, leaving,
   and coming back (the line then marks a later place); and it jumps to
   the first unread message even after reading 95 of 100, since the
-  pill only goes away at the bottom. Counts are computed per request in SQL (no stored
+  pill marks where reading started. The channel line stays until the
+  reader leaves or dismisses it, even after the count reaches zero.
+  Counts are computed per request in SQL (no stored
   counters to drift); the change log carries `member` and
   `thread_read` changes only to the reader.
 - Authors can edit or delete their own messages, and members can rename
