@@ -131,16 +131,15 @@ obvious.
   not. Opening a channel alone leaves it unread. A forward scroll,
   a 24 px upward swipe at the bottom, or a downward wheel gesture
   advances reading. At the bottom the line waits 500 ms after scrolling
-  stops and fades over 800 ms so passive feedback feels quieter than
-  an explicit dismissal. The scroll place is remembered for 10 minutes,
+  stops and fades over 200 ms. The scroll place is remembered for 10 minutes,
   in memory only. At the
   bottom, marking a message unread moves older messages up so the last
   message stays in view. Motion:
   only the messages between the old and new line positions slide
-  (250 ms). When the reader moves the line or taps Mark read, the old
+  (200 ms). When the reader moves the line or taps Mark read, the old
   line retracts into the fading pill (150 ms) as the messages start
   sliding. A replacement line draws outward at the same time. The label
-  fades in and out over 500 ms each way. Newer text stays still.
+  fades in and out evenly over 200 ms each way. Newer text stays still.
   Reduced motion keeps only fades.
 - Open questions about the unread line, noted for later: tapping
   `New messages` means something different after reading some, leaving,

@@ -3492,7 +3492,7 @@ dialog.dialog-profile[open] {
 	transition:
 		border-color 200ms var(--ease-out),
 		box-shadow 200ms var(--ease-out),
-		opacity 500ms var(--ease-out),
+		opacity 200ms linear,
 		scale 200ms var(--ease-out);
 }
 @starting-style {
@@ -3575,7 +3575,7 @@ dialog.dialog-profile[open] {
 .unread-line.fading,
 .unread-line.fading + .unread-dock {
 	opacity: 0;
-	transition: opacity 800ms var(--ease-out);
+	transition: opacity 200ms linear;
 }
 /* Read: the reverse. Copies held where the line was retract it into the fading pill while the messages close the gap. */
 .unread-exit {
@@ -3590,7 +3590,7 @@ dialog.dialog-profile[open] {
 }
 .unread-dock.leaving .unread-pill {
 	transition: none;
-	animation: unread-dismiss 500ms var(--ease-out) forwards;
+	animation: unread-dismiss 200ms linear forwards;
 }
 @keyframes unread-dismiss {
 	to {
@@ -3715,7 +3715,7 @@ dialog.dialog-profile[open] {
 @media (prefers-reduced-motion: reduce) {
 	.unread-line.drawn::before,
 	.unread-line.drawn::after {
-		animation: fade-in 250ms var(--ease-out);
+		animation: fade-in 200ms var(--ease-out);
 	}
 	.unread-line::before,
 	.unread-line::after {

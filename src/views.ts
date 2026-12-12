@@ -971,7 +971,7 @@ function channelView(id: string) {
 			const r = el.getBoundingClientRect()
 			const dy = (was.get(el.id) ?? r.bottom) - r.bottom
 			if (dy && r.bottom > view.top && r.top < view.bottom)
-				el.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 250, easing: EASE_OUT })
+				el.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 200, easing: EASE_OUT })
 		}
 	}
 	const anchorEdge = (el: HTMLElement, bottom = false) => el.offsetTop + (bottom ? el.offsetHeight : 0)
