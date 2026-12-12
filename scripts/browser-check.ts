@@ -502,6 +502,11 @@ try {
 	assert.equal(await bob.evaluate(bottomPixel), bottom, 'reopening keeps the last message in view')
 	await bob.evaluate(`document.querySelector('.timeline').dispatchEvent(new WheelEvent('wheel', {deltaY: 40}))`)
 	await bob.until(`!${channelLink}.querySelector('.unread-badge')`, 'scrolling at the bottom reads the channel')
+	await bob.evaluate(`{
+		const t = document.querySelector('.timeline')
+		t.dispatchEvent(Object.assign(new Event('touchstart'), { touches: [{ clientY: 300 }] }))
+		t.dispatchEvent(new Event('touchend'))
+	}`)
 	await bob.until(`document.querySelector('.timeline .unread-line.fading')`, 'the line fades after scrolling')
 	await bob.until(`!document.querySelector('.timeline .unread-line')`, 'dismiss the line')
 	assert.equal(await bob.evaluate(bottomPixel), bottom, 'the last message stays in place after the fade')

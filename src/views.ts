@@ -74,6 +74,7 @@ import {
 	chevronLeftIcon,
 	hoverBarView,
 	jumpLatestButton,
+	atReadEnd,
 	readInteractions,
 	readPause,
 	timelineReader,
@@ -1054,24 +1055,29 @@ function channelView(id: string) {
 	let movingForward = false
 	let touchY: number | undefined
 	let settle: number
-	const reachedEnd = () => distance() <= 1 && !state.timelines[id]?.after
+	const fullyRead = () => {
+		const ch = state.channels[id]
+		return !!ch && !ch.unreadCount && !ch.markedUnread
+	}
 	function stopReading() {
 		movingForward = false
-		clearTimeout(settle)
 	}
 	function progress() {
-		if (!movingForward || pendingOpen || !laidOut() || channelOf(state.path) !== id) return
-		read()
+		if (pendingOpen || !laidOut() || channelOf(state.path) !== id) return
+		if (movingForward) read()
+		settleLine()
+	}
+	function settleLine() {
 		clearTimeout(settle)
-		if (touchY !== undefined) return
+		if (touchY !== undefined || (!movingForward && !lineTarget)) return
 		settle = window.setTimeout(() => {
 			movingForward = false
 			const line = items.querySelector<HTMLElement>(':scope > .unread-line')
-			const ch = state.channels[id]
-			if (!line || !ch || ch.unreadCount || ch.markedUnread || !reachedEnd() || !laidOut()) return
+			if (!line || !fullyRead() || !laidOut() || !atReadEnd(scroller) || state.timelines[id]?.after) return
 			line.classList.add('fading')
 		}, 500)
 	}
+	bind(fullyRead, settleLine)
 	function forward() {
 		movingForward = true
 		progress()
@@ -1090,6 +1096,7 @@ function channelView(id: string) {
 		(e) => {
 			stopReading()
 			touchY = e.touches[0].clientY
+			clearTimeout(settle)
 		},
 		{ passive: true },
 	)
@@ -1114,6 +1121,7 @@ function channelView(id: string) {
 	scroller.addEventListener('touchcancel', () => {
 		touchY = undefined
 		stopReading()
+		settleLine()
 	})
 
 	// On open: the reader's place if they left under 10 minutes ago, else the unread line, else the bottom.
@@ -1197,6 +1205,7 @@ function channelView(id: string) {
 	// Remembers the reader's place when the channel goes out of view, and picks where it opens when it comes back.
 	const leaveView = () => {
 		stopReading()
+		clearTimeout(settle)
 		if (!laidOut()) return
 		const first = [...items.children].find(
 			(el) => el.id && (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,

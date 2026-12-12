@@ -37,6 +37,10 @@ export function readInteractions(container: HTMLElement, read: (message: string,
 	container.addEventListener('message-menu', interact)
 }
 
+export function atReadEnd(scroller: HTMLElement) {
+	return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40
+}
+
 export function timelineReader(scroller: HTMLElement, id: string, thread: boolean) {
 	const position = () => (thread ? state.threadReads[id] : state.channels[id])
 	const mark = thread ? markThreadRead : markChannelRead
@@ -60,8 +64,7 @@ export function timelineReader(scroller: HTMLElement, id: string, thread: boolea
 		if (thread && !message && touchedAt !== undefined && scroller.scrollTop <= touchedAt) return
 		touchedAt = message ? scroller.scrollTop : undefined
 		let seen = message
-		if (!seen && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40 && !t.after)
-			seen = t.ids.at(-1)
+		if (!seen && atReadEnd(scroller) && !t.after) seen = t.ids.at(-1)
 		else if (!seen) {
 			const limit = scroller.getBoundingClientRect().bottom + 2
 			for (let i = t.ids.length - 1; i >= 0 && !seen; i--) {
