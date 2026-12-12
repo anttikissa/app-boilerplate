@@ -3599,19 +3599,19 @@ dialog.dialog-profile[open] {
 	}
 }
 .unread-line.leaving::before {
-	animation: unread-undraw-l 150ms var(--ease-out) forwards;
+	animation: unread-undraw-l 200ms linear forwards;
 }
 .unread-line.leaving::after {
-	animation: unread-undraw-r 150ms var(--ease-out) forwards;
+	animation: unread-undraw-r 200ms linear forwards;
 }
 @keyframes unread-undraw-l {
 	to {
-		clip-path: inset(0 var(--gap, 0px) 0 100%);
+		clip-path: inset(0 var(--gap, 0px) 0 calc(100% - var(--gap, 0px)));
 	}
 }
 @keyframes unread-undraw-r {
 	to {
-		clip-path: inset(0 100% 0 var(--gap, 0px));
+		clip-path: inset(0 calc(100% - var(--gap, 0px)) 0 var(--gap, 0px));
 	}
 }
 /* A new message rises in and glows faintly in the unread color. */

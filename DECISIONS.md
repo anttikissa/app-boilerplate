@@ -137,7 +137,7 @@ obvious.
   message stays in view. Motion:
   only the messages between the old and new line positions slide
   (200 ms). When the reader moves the line or taps Mark read, the old
-  line retracts into the fading pill (150 ms) as the messages start
+  line retracts evenly to the label edges (200 ms) as the messages start
   sliding. A replacement line draws outward at the same time. The label
   fades in and out evenly over 200 ms each way. Newer text stays still.
   Reduced motion keeps only fades.
