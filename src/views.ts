@@ -75,6 +75,8 @@ import {
 	chevronLeftIcon,
 	hoverBarView,
 	jumpLatestButton,
+	readPause,
+	timelineReader,
 	threadPaneView,
 	threadStripView,
 } from './threads'
@@ -1047,48 +1049,9 @@ function channelView(id: string) {
 		line.classList.toggle('away', away)
 	}
 
-	// Reading as you go: a message is read once all of it has been on screen, and the bottom reads everything.
-	let reading = false
-	let wantRead: string | null = null
+	const read = timelineReader(scroller, id, false)
 	const readSeen = () => {
-		if (pendingOpen || !state.me || document.hidden || channelOf(state.path) !== id || !laidOut()) return
-		const ch = state.channels[id]
-		const t = state.timelines[id]
-		if (!ch?.joined || !t || (ch.unreadCount <= 0 && !ch.markedUnread)) return
-		if (readPause.has(id)) {
-			const at = readPause.get(id)
-			if (at == null) readPause.set(id, scroller.scrollTop)
-			else if (scroller.scrollTop > at + 40) readPause.delete(id)
-			if (readPause.has(id)) return
-		}
-		let seen: string | undefined
-		if (distance() < 40 && !t.after) seen = t.ids.at(-1)
-		else {
-			const limit = scroller.getBoundingClientRect().bottom + 2
-			for (let i = t.ids.length - 1; i >= 0 && !seen; i--) {
-				const el = document.getElementById('m-' + t.ids[i])
-				if (el && el.getBoundingClientRect().bottom <= limit) seen = t.ids[i]
-			}
-		}
-		if (!seen || (ch.lastReadId !== null && seen <= ch.lastReadId && !ch.markedUnread)) return
-		wantRead = seen
-		if (reading) return
-		reading = true
-		void (async () => {
-			try {
-				while (wantRead) {
-					const mid = wantRead
-					wantRead = null
-					await markChannelRead(id, { messageId: mid, keepDivider: true })
-				}
-			} catch (e) {
-				toast((e as Error).message)
-			} finally {
-				reading = false
-			}
-			const now = state.channels[id]
-			if (now && now.unreadCount === 0 && !now.markedUnread) clearLocalDivider(id, null)
-		})()
+		if (!pendingOpen && channelOf(state.path) === id) read()
 	}
 	const onVis = () => readSeen()
 	document.addEventListener('visibilitychange', onVis)
@@ -1326,9 +1289,6 @@ function channelView(id: string) {
 const places_ = new Map<string, { at: number; el: string | null; off: number }>()
 // Mark as unread names the channel whose new line draws itself in.
 let drawLineFor: string | null = null
-// Mark as unread pauses reading in a channel until the reader scrolls on to newer messages (more than 40 px past
-// the scroll position at the mark) or opens the channel again; null until the view records that position.
-const readPause = new Map<string, number | null>()
 const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)'
 const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -1371,10 +1331,8 @@ const unreadIcon = () =>
 	])
 
 function markUnreadFor(m: Message, inThread: boolean) {
-	if (!inThread || !m.threadId) {
-		drawLineFor = m.channelId
-		readPause.set(m.channelId, null)
-	}
+	if (!inThread || !m.threadId) drawLineFor = m.channelId
+	readPause.set(inThread && m.threadId ? m.threadId : m.channelId, null)
 	const p =
 		inThread && m.threadId
 			? markThreadRead(m.threadId, { unreadFrom: m.id })

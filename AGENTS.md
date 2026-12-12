@@ -336,6 +336,10 @@ recording reads. Never show the newest page first: doing so marks unseen
 messages as read. Start the highlight timer on the rendered frame so a
 slow render cannot consume the highlight interval.
 
+Web channels and threads must share `timelineReader` so a manual unread
+mark pauses reading only until the reader scrolls forward or reopens the view.
+Queue only forward progress and discard queued reads on a manual pause so
+an earlier automatic read cannot undo a later manual mark.
 Read-as-you-go must treat reaching the bottom of a fully loaded timeline
 as reading everything, never rely only on per-message visibility
 (fractional pixels can leave the last message "unseen" forever). A

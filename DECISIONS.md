@@ -113,8 +113,10 @@ obvious.
   `@mentioned` users, and anyone who marked a reply unread), so busy
   channels do not flood readers with thread noise. `Mark as unread` is
   the feature Antti relies on most, so it sets a sticky `marked_unread`
-  flag that blocks automatic read marking until an explicit `Mark as
-  read`, `Escape` on web, or a post there. Clients pin the `New`
+  flag. On web, channels and threads share the same reading rules:
+  both resume after scrolling forward more than 40 px or reopening.
+  On native iOS, the flag blocks automatic reading until the reader
+  marks the conversation read or posts there. Clients pin the `New`
   line at the read position on entering a channel or thread.
 - The web channel unread line (decided with Antti in a clickable
   simulator, 2026-12-11): a channel is read as you go (each fully seen

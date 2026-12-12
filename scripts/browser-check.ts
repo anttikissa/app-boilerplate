@@ -408,6 +408,15 @@ try {
 		`document.querySelector('.thread-replies .highlight .text')?.textContent === 'Thread note'`,
 		'activity highlights the first unread reply',
 	)
+	await alice.until('window.badgeCount === 0', 'reading the visible replies clears the badge')
+	await alice.evaluate(
+		`document.querySelector('.thread-replies .message .text').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true }))`,
+	)
+	await alice.until('window.badgeCount === 2', 'marking a reply unread pauses thread reading')
+	await alice.evaluate(`document.querySelector('.thread-back').click()`)
+	await alice.until(`document.querySelector('.activity-item.unread') !== null`, 'the thread stays unread in Activity')
+	await alice.evaluate(`document.querySelector('.activity-item.unread').click()`)
+	await alice.until('window.badgeCount === 0', 'reopening the thread resumes reading')
 	await alice.evaluate(`document.querySelector('.thread-back').click()`)
 	await alice.until(
 		`location.search === '?unread=1' && document.querySelector('.activity') !== null`,

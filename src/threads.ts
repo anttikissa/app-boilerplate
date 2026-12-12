@@ -4,10 +4,12 @@ import { type Message, type User, nameOf } from '../shared/chat'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { getOwner, onCleanup } from 'solid-js'
-import { append, bind, h, list, scope } from './dom'
+import { append, bind, h, list, scope, toast } from './dom'
 import {
 	channelOf,
+	clearLocalDivider,
 	closeThread,
+	markChannelRead,
 	loadNewerThread,
 	loadOlderThread,
 	markThreadRead,
@@ -18,6 +20,56 @@ import {
 	state,
 	threadOf,
 } from './state'
+
+export const readPause = new Map<string, number | null>()
+
+export function timelineReader(scroller: HTMLElement, id: string, thread: boolean) {
+	const position = () => (thread ? state.threadReads[id] : state.channels[id])
+	const mark = thread ? markThreadRead : markChannelRead
+	let reading: string | null = null
+	let wantRead: string | null = null
+	return () => {
+		if (!state.me || document.hidden || !scroller.clientHeight) return
+		const ch = position()
+		const t = thread ? state.threads[id] : state.timelines[id]
+		if (!ch || (!thread && !state.channels[id]?.joined) || !t || (ch.unreadCount <= 0 && !ch.markedUnread)) return
+		if (readPause.has(id)) {
+			const at = readPause.get(id)
+			if (at == null) readPause.set(id, scroller.scrollTop)
+			else if (scroller.scrollTop > at + 40) readPause.delete(id)
+			if (readPause.has(id)) return
+		}
+		let seen: string | undefined
+		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40 && !t.after) seen = t.ids.at(-1)
+		else {
+			const limit = scroller.getBoundingClientRect().bottom + 2
+			for (let i = t.ids.length - 1; i >= 0 && !seen; i--) {
+				const el = document.getElementById((thread ? 'tm-' : 'm-') + t.ids[i])
+				if (el && el.getBoundingClientRect().bottom <= limit) seen = t.ids[i]
+			}
+		}
+		if (!seen || (ch.lastReadId !== null && seen <= ch.lastReadId && !ch.markedUnread)) return
+		const pending = wantRead ?? reading
+		if (pending && seen <= pending) return
+		wantRead = seen
+		if (reading) return
+		void (async () => {
+			try {
+				while (wantRead && !readPause.has(id)) {
+					reading = wantRead
+					wantRead = null
+					await mark(id, { messageId: reading, keepDivider: true })
+				}
+			} catch (e) {
+				toast((e as Error).message)
+			} finally {
+				reading = wantRead = null
+			}
+			const now = position()
+			if (now && now.unreadCount === 0 && !now.markedUnread) clearLocalDivider(thread ? null : id, thread ? id : null)
+		})()
+	}
+}
 
 const quickEmojis = ['👍', '🔥', '👀']
 
@@ -446,38 +498,14 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 
 	let atBottom = false
 	let anchor: { el: Element; next: Element | null; top: number } | null = null
-	let autoReadTimer: ReturnType<typeof setTimeout> | null = null
-	const cancelAutoRead = () => {
-		if (!autoReadTimer) return
-		clearTimeout(autoReadTimer)
-		autoReadTimer = null
-	}
-	const scheduleAutoRead = () => {
-		cancelAutoRead()
-		const tid = activeThreadId()
-		if (!tid || !state.me || document.hidden) return
-		const tr = state.threadReads[tid]
-		if (!tr || tr.unreadCount <= 0 || tr.markedUnread) return
-		if (state.threads[tid]?.after) return
-		const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60
-		if (!nearBottom) return
-		autoReadTimer = setTimeout(() => {
-			autoReadTimer = null
-			if (activeThreadId() !== tid || document.hidden) return
-			const latest = state.threadReads[tid]
-			if (!latest || latest.unreadCount <= 0 || latest.markedUnread) return
-			void markThreadRead(tid, { keepDivider: true })
-		}, 700)
-	}
-	const onVis = () => {
-		if (!document.hidden) scheduleAutoRead()
-		else cancelAutoRead()
-	}
-	document.addEventListener('visibilitychange', onVis)
-	onCleanup(() => {
-		cancelAutoRead()
-		document.removeEventListener('visibilitychange', onVis)
+	let readReplies: (() => void) | undefined
+	const readSeen = () => readReplies?.()
+	bind(activeThreadId, (tid) => {
+		readReplies = tid ? timelineReader(scroller, tid, true) : undefined
+		if (tid) readPause.delete(tid)
 	})
+	document.addEventListener('visibilitychange', readSeen)
+	onCleanup(() => document.removeEventListener('visibilitychange', readSeen))
 
 	bind(
 		() => {
@@ -489,9 +517,9 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 		},
 		(v) => {
 			unreadBar.hidden = !v
-			if (!v) return cancelAutoRead()
+			if (!v) return
 			unreadBarText.textContent = v[0] > 0 ? copy.unreadReplies(v[0]) : copy.markedAsUnread
-			if (!v[1]) requestAnimationFrame(scheduleAutoRead)
+			requestAnimationFrame(readSeen)
 		},
 	)
 
@@ -522,7 +550,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 			? { el: first, next: first.nextElementSibling, top: (first as HTMLElement).offsetTop - scroller.scrollTop }
 			: null
 		updateJumpButton()
-		scheduleAutoRead()
+		readSeen()
 		if (scroller.scrollTop < 160 && state.threads[tid]?.before) loadOlderThread(tid)
 		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160 && state.threads[tid]?.after)
 			loadNewerThread(tid)
@@ -537,7 +565,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 			if (target) scroller.scrollTop = (target as HTMLElement).offsetTop - anchor.top
 		}
 		updateJumpButton()
-		scheduleAutoRead()
+		readSeen()
 	}
 	// Images, link cards and videos change height when they load, without any DOM mutation; the scroller itself
 	// resizes when the browser's toolbars, the composer or the keyboard change the space around it.
