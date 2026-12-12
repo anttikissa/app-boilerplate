@@ -347,7 +347,8 @@ and receiving messages do not. Measure the anchored edge during divider
 animations because regrouping can change a message's header height.
 Check text positions from the first frame of a divider move or dismissal,
 both midway through the channel and at the bottom. Keep exit copies in
-stationary coordinates. Retract only the visible length of each line.
+stationary coordinates. Use the same visible span for drawing and retracting
+lines. With reduced motion, check both directions for fades without movement.
 Measure both line lengths and the rendered label in consecutive frames
 for both moving and dismissing the marker. Computed opacity alone does
 not show what reached the screen.

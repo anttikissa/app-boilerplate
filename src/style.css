@@ -3564,12 +3564,12 @@ dialog.dialog-profile[open] {
 }
 @keyframes unread-draw-l {
 	from {
-		clip-path: inset(0 var(--gap, 0px) 0 100%);
+		clip-path: inset(0 var(--gap, 0px) 0 calc(100% - var(--gap, 0px)));
 	}
 }
 @keyframes unread-draw-r {
 	from {
-		clip-path: inset(0 100% 0 var(--gap, 0px));
+		clip-path: inset(0 calc(100% - var(--gap, 0px)) 0 var(--gap, 0px));
 	}
 }
 .unread-line.fading,
@@ -3599,20 +3599,10 @@ dialog.dialog-profile[open] {
 	}
 }
 .unread-line.leaving::before {
-	animation: unread-undraw-l 200ms linear forwards;
+	animation: unread-draw-l 200ms linear reverse forwards;
 }
 .unread-line.leaving::after {
-	animation: unread-undraw-r 200ms linear forwards;
-}
-@keyframes unread-undraw-l {
-	to {
-		clip-path: inset(0 var(--gap, 0px) 0 calc(100% - var(--gap, 0px)));
-	}
-}
-@keyframes unread-undraw-r {
-	to {
-		clip-path: inset(0 calc(100% - var(--gap, 0px)) 0 var(--gap, 0px));
-	}
+	animation: unread-draw-r 200ms linear reverse forwards;
 }
 /* A new message rises in and glows faintly in the unread color. */
 .message.enter {
@@ -3716,6 +3706,14 @@ dialog.dialog-profile[open] {
 	.unread-line.drawn::before,
 	.unread-line.drawn::after {
 		animation: fade-in 200ms var(--ease-out);
+	}
+	.unread-line.leaving::before,
+	.unread-line.leaving::after,
+	.unread-dock.leaving .unread-pill {
+		animation: fade-in 200ms linear reverse forwards;
+	}
+	.unread-pill {
+		transition-property: border-color, box-shadow, opacity;
 	}
 	.unread-line::before,
 	.unread-line::after {

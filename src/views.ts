@@ -1011,7 +1011,7 @@ function channelView(id: string) {
 			line.addEventListener('animationend', () => line.classList.remove('drawn'), { once: true })
 		}
 		onCleanup(() => {
-			if (!laidOut() || channelOf(state.path) !== id || stillMotion()) return
+			if (!laidOut() || channelOf(state.path) !== id) return
 			const view = scroller.getBoundingClientRect()
 			const lr = line.getBoundingClientRect()
 			const pr = pill.getBoundingClientRect()
