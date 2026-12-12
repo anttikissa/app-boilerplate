@@ -426,7 +426,9 @@ export function appView() {
 	bind(
 		() => (searching() ? 'search' : state.path === '/settings' ? 'settings' : (channelId() ?? 'empty')),
 		(mode) => {
-			if (shown && shown !== mode) timelines.get(shown)?.leaveView()
+			// Opening or closing a thread keeps the channel mounted; remounting resets its scroll.
+			if (mode === shown) return
+			if (shown) timelines.get(shown)?.leaveView()
 			shown = null
 			content.replaceChildren()
 			if (mode === 'search') return mountSearch(content, results)
@@ -930,6 +932,9 @@ function channelView(id: string) {
 	let atBottom = true
 	let anchor: { el: Element; next: Element | null; top: number } | null = null
 	const distance = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+	// A hidden timeline (detached, or covered by the thread on phones) has no layout: every distance reads 0, as if
+	// the reader were at the bottom, so it neither reads, nor records, nor moves the reader's place.
+	const laidOut = () => scroller.clientHeight > 0
 	const places = () => new Map([...items.children].map((el) => [el.id, el.getBoundingClientRect().top]))
 	// Slides each visible message from where it was to its new place, so adding or removing the line never jumps.
 	const slide = (was: Map<string, number>) => {
@@ -1021,7 +1026,7 @@ function channelView(id: string) {
 	let reading = false
 	let wantRead: string | null = null
 	const readSeen = () => {
-		if (pendingOpen || !state.me || document.hidden || channelOf(state.path) !== id || !scroller.isConnected) return
+		if (pendingOpen || !state.me || document.hidden || channelOf(state.path) !== id || !laidOut()) return
 		const ch = state.channels[id]
 		const t = state.timelines[id]
 		if (!ch?.joined || !t || (ch.unreadCount <= 0 && !ch.markedUnread)) return
@@ -1063,13 +1068,13 @@ function channelView(id: string) {
 	const onVis = () => readSeen()
 	document.addEventListener('visibilitychange', onVis)
 	onCleanup(() => document.removeEventListener('visibilitychange', onVis))
-	readerAtBottom.set(id, () => scroller.isConnected && distance() < 40 && !state.timelines[id]?.after)
+	readerAtBottom.set(id, () => laidOut() && distance() < 40 && !state.timelines[id]?.after)
 	onCleanup(() => readerAtBottom.delete(id))
 
 	// On open: the reader's place if they left under 10 minutes ago, else the unread line, else the bottom.
 	let jumped = false
 	const tryOpen = () => {
-		if (!pendingOpen || !scroller.isConnected) return
+		if (!pendingOpen || !laidOut()) return
 		const t = state.timelines[id]
 		// Wait until the list has rendered the loaded messages.
 		if (!t || (t.ids.length && !document.getElementById('m-' + t.ids.at(-1)))) return
@@ -1108,6 +1113,7 @@ function channelView(id: string) {
 	}
 
 	const onScroll = () => {
+		if (!laidOut()) return
 		atBottom = distance() < 40 || performance.now() < glideUntil
 		const first = [...items.children].find(
 			(el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,
@@ -1124,6 +1130,7 @@ function channelView(id: string) {
 	}
 	scroller.addEventListener('scroll', onScroll)
 	const keepPlace = () => {
+		if (!laidOut()) return
 		if (pendingOpen) return tryOpen()
 		// A timeline opened far back has newer messages below that are not loaded yet, so it never sticks.
 		if (atBottom && !state.timelines[id]?.after) {
@@ -1143,6 +1150,7 @@ function channelView(id: string) {
 	}
 	// Remembers the reader's place when the channel goes out of view, and picks where it opens when it comes back.
 	const leaveView = () => {
+		if (!laidOut()) return
 		const first = [...items.children].find(
 			(el) => el.id && (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,
 		) as HTMLElement | undefined

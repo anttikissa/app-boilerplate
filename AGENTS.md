@@ -335,7 +335,11 @@ shown again (restored place, unread line, or bottom), because
 reattaching a DOM node resets its scroll. A scroller that holds a
 reading position (bottom or anchor) re-applies it whenever its content
 or the scroller itself changes size, because mobile browser toolbars,
-the composer and the keyboard resize it without any DOM change.
+the composer and the keyboard resize it without any DOM change. A
+hidden scroller (detached, or `display: none` under a covering view) has
+no layout and reads as "at the bottom" with height 0: scroll, resize and
+read handlers must ignore it, and a view change that keeps the same
+scroller (opening or closing a thread) must not remount it.
 
 In web and iOS client actions that update derived counts after an HTTP
 write, never compute a delta (`++`/`--`) from state captured before

@@ -506,6 +506,28 @@ try {
 		`message #400 scroll stayed pinned (before=${topBefore}, after=${syncResult.topAfter})`,
 	)
 
+	// On a phone the thread covers the channel; Back returns to the same place.
+	await bob.command('Emulation.setDeviceMetricsOverride', {
+		width: 390,
+		height: 844,
+		mobile: true,
+		deviceScaleFactor: 1,
+	})
+	await sleep(200)
+	const phoneTop = await bob.evaluate(`document.getElementById('m-${m400}').getBoundingClientRect().top`)
+	await bob.evaluate(`document.getElementById('m-${m400}').querySelector('.hover-bar button.hover-reply').click()`)
+	await bob.until(`!document.querySelector('.thread-pane').hidden`, 'phone thread opens')
+	await sleep(200)
+	await bob.evaluate(`document.querySelector('.thread-back').click()`)
+	await bob.until(`document.querySelector('.thread-pane').hidden`, 'phone thread closes')
+	await sleep(200)
+	const backTop = await bob.evaluate(`document.getElementById('m-${m400}').getBoundingClientRect().top`)
+	assert.ok(
+		Math.abs(backTop - phoneTop) <= 1,
+		`Back from a thread keeps the place (before=${phoneTop}, after=${backTop})`,
+	)
+	await bob.command('Emulation.clearDeviceMetricsOverride', {})
+
 	// Type-to-focus: desktop auto-focus, printable typing, Backspace, paste, Up-to-edit, and dialog/button guards.
 	await alice.go(`/c/${longChannel}`)
 	await alice.until(`document.activeElement?.matches('.composer textarea')`, 'desktop auto-focus on channel open')
