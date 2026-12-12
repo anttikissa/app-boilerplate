@@ -165,6 +165,21 @@ Keep one consistent perspective within a section or list: do not mix
 instructions for the author with instructions for the reader or end
 user.
 
+## Animation rules
+
+Use motion to show what changed, where a view came from, or how the app
+responded. The more often someone sees it, the less it should move.
+Skip animation for keyboard shortcuts and very frequent actions.
+
+Keep most transitions under 300 ms. Ease out on both entry and exit so
+motion starts promptly and settles gently. Open menus from the control
+that triggered them. If the user changes direction, continue from the
+current position instead of starting over.
+
+Prefer `transform` and `opacity` to changes that force layout. With
+Reduce Motion on, use color or opacity instead of movement. See
+[Emil Kowalski's animation review skill](https://github.com/emilkowalski/skills/blob/main/skills/review-animations/SKILL.md).
+
 ## Specific coding details
 
 Reference rules for agents (humans can skip this section).
