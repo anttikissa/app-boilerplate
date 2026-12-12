@@ -347,7 +347,9 @@ and receiving messages do not. Measure the anchored edge during divider
 animations because regrouping can change a message's header height.
 Check text positions from the first frame of a divider move or dismissal,
 both midway through the channel and at the bottom. Keep exit copies in
-stationary coordinates and verify that the label starts visible.
+stationary coordinates. Check the rendered text in consecutive frames
+for both moving and dismissing the marker. Computed opacity alone does
+not show what reached the screen.
 Position overlays on their own layer so they never change the offset
 parent of messages. Check that the offline banner preserves screen positions.
 

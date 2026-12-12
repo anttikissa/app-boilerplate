@@ -3492,7 +3492,7 @@ dialog.dialog-profile[open] {
 	transition:
 		border-color 200ms var(--ease-out),
 		box-shadow 200ms var(--ease-out),
-		opacity 200ms var(--ease-out),
+		opacity 500ms var(--ease-out),
 		scale 200ms var(--ease-out);
 }
 @starting-style {
@@ -3590,7 +3590,7 @@ dialog.dialog-profile[open] {
 }
 .unread-dock.leaving .unread-pill {
 	transition: none;
-	animation: unread-dismiss 150ms var(--ease-out) forwards;
+	animation: unread-dismiss 500ms var(--ease-out) forwards;
 }
 @keyframes unread-dismiss {
 	to {

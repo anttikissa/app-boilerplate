@@ -139,8 +139,9 @@ obvious.
   only the messages between the old and new line positions slide
   (250 ms). When the reader moves the line or taps Mark read, the old
   line retracts into the fading pill (150 ms) as the messages start
-  sliding. A replacement line draws outward at the same time. Newer
-  text stays still. Reduced motion keeps only fades.
+  sliding. A replacement line draws outward at the same time. The label
+  fades in and out over 500 ms each way. Newer text stays still.
+  Reduced motion keeps only fades.
 - Open questions about the unread line, noted for later: tapping
   `New messages` means something different after reading some, leaving,
   and coming back (the line then marks a later place); and it jumps to

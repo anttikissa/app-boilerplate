@@ -1030,7 +1030,7 @@ function channelView(id: string) {
 			const exit = h('div', { class: 'unread-exit' }, ghostLine, ghostDock)
 			exit.inert = true
 			timeline.append(exit)
-			setTimeout(() => exit.remove(), 250)
+			ghostDock.addEventListener('animationend', () => exit.remove(), { once: true })
 		})
 		return line
 	}
