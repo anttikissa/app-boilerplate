@@ -165,22 +165,9 @@ Keep one consistent perspective within a section or list: do not mix
 instructions for the author with instructions for the reader or end
 user.
 
-## Animation rules
-
-Use motion to show what changed, where a view came from, or how the app
-responded. The more often someone sees it, the less it should move.
-Skip animation for keyboard shortcuts and very frequent actions.
-
-Keep most transitions under 300 ms. Ease out on both entry and exit so
-motion starts promptly and settles gently. Open menus from the control
-that triggered them. If the user changes direction, continue from the
-current position instead of starting over.
-
-Prefer `transform` and `opacity` to changes that force layout. With
-Reduce Motion on, use color or opacity instead of movement. See
-[Emil Kowalski's animation review skill](https://github.com/emilkowalski/skills/blob/main/skills/review-animations/SKILL.md).
-
 ## Specific coding details
+
+Read `STYLE.md` before working on the UI.
 
 Reference rules for agents (humans can skip this section).
 
@@ -274,9 +261,7 @@ than a hardcoded `top` offset, so they stay clear of the iOS status bar
 and align with the header text beneath them.
 
 On phones, view changes slide like a native app: a deeper view comes in
-from the right and Back moves it out to the right. Ease out in both
-directions. Reverse the travel with separate keyframes, because reversing
-the animation also reverses the easing and makes Back start slowly.
+from the right and Back moves it out to the right.
 Route every web view change (push, replace, Back) through `slide()` in
 `src/state.ts`, which wraps it in `document.startViewTransition` and picks the direction
 from view depth; keep the motion itself in CSS. Skip the slide when the

@@ -115,3 +115,23 @@ placeholder and tell the user.
   centers within 0.5 px on their shape, or on the middle of the
   capitals of the text beside them (above the line's middle). Measure
   in the pixels; fix any off-center mark on sight.
+
+## Animation rules
+
+Use motion to show what changed, where a view came from, or how the app
+responded. The more often someone sees it, the less it should move.
+Skip animation for keyboard shortcuts and very frequent actions.
+
+Keep most transitions under 300 ms. Ease out on both entry and exit so
+motion starts promptly and settles gently. For Back, use separate
+keyframes to reverse the travel. Reversing the animation also reverses
+the easing and makes Back start slowly. Open menus from the control
+that triggered them. If the user changes direction, continue from the
+current position instead of starting over.
+
+Prefer `transform` and `opacity` to changes that force layout. With
+Reduce Motion on, use color or opacity instead of movement.
+
+Read [Emil Kowalski's animation review skill](https://github.com/emilkowalski/skills/blob/main/skills/review-animations/SKILL.md)
+only for detailed animation design or refinement. For ordinary link
+navigation, follow the guidance in `AGENTS.md`.
