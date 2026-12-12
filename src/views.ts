@@ -893,7 +893,7 @@ function channelView(id: string) {
 			!state.timelines[id]?.after && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140)
 	jumpLatest.addEventListener('click', async () => {
 		if (state.timelines[id]?.after) await loadLatest(id).catch((e) => toast(e.message))
-		atBottom = true
+		atBottom = seeking = true
 		forward()
 		scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })
 	})
@@ -957,6 +957,8 @@ function channelView(id: string) {
 	// Stay at the bottom while the reader is there; otherwise keep the message they look at in place,
 	// even when messages above it are edited, deleted, or gain reactions.
 	let atBottom = true
+	// Set by the jump button until its smooth scroll reaches the bottom or the reader takes over.
+	let seeking = false
 	let anchor: { el: Element; next: Element | null; top: number; bottom?: boolean } | null = null
 	const distance = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
 	// A hidden timeline (detached, or covered by the thread on phones) has no layout: every distance reads 0, as if
@@ -1006,8 +1008,9 @@ function channelView(id: string) {
 			const target = document.getElementById('m-' + lineTarget)
 			const upper =
 				old && target && old.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING ? old : target
-			const keep = upper?.previousElementSibling ?? target
-			if (keep && (!atBottom || state.timelines[id]?.after)) keepAt(keep)
+			// A fresh mark keeps the marked message still; a move keeps the text above both lines still.
+			const keep = old ? (upper?.previousElementSibling ?? target) : target
+			if (keep && (!atBottom || state.timelines[id]?.after)) keepAt(keep, !old)
 			beforeSlide = places()
 			line.classList.add('drawn')
 			line.addEventListener('animationend', () => line.classList.remove('drawn'), { once: true })
@@ -1060,7 +1063,7 @@ function channelView(id: string) {
 		return !!ch && !ch.unreadCount && !ch.markedUnread
 	}
 	function stopReading() {
-		movingForward = false
+		movingForward = seeking = false
 	}
 	function progress() {
 		if (pendingOpen || !laidOut() || channelOf(state.path) !== id) return
@@ -1169,7 +1172,8 @@ function channelView(id: string) {
 
 	const onScroll = () => {
 		if (!laidOut()) return
-		atBottom = distance() < 40 || performance.now() < glideUntil
+		if (distance() < 1) seeking = false
+		atBottom = distance() < 40 || seeking || performance.now() < glideUntil
 		const first = [...items.children].find(
 			(el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,
 		)
@@ -1190,7 +1194,7 @@ function channelView(id: string) {
 		// A timeline opened far back has newer messages below that are not loaded yet, so it never sticks.
 		if (atBottom && !state.timelines[id]?.after) {
 			// A message that arrives while the reader is at the bottom glides into view.
-			if ((entering || performance.now() < glideUntil) && !stillMotion()) {
+			if ((entering || seeking || performance.now() < glideUntil) && !stillMotion()) {
 				if (entering) glideUntil = performance.now() + 400
 				scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' })
 			} else scroller.scrollTop = scroller.scrollHeight
