@@ -464,13 +464,44 @@ test('only new live mentions and followed replies alert, and read positions clea
 			expect.stringContaining(`push ${mention}:`),
 			expect.stringContaining(`push ${id}:`),
 		])
+		const feed = async (q = '') => (await call('GET', '/api/activity' + q, alice.token)).body.items
+		expect((await feed('?unread')).map((i: Json) => i.id)).toEqual([id, mention])
+		expect((await feed('?filter=mentions')).map((i: Json) => i.id)).toEqual([mention, root])
 		await call('PUT', `/api/messages/${root}/read`, alice.token, {})
 		expect(await count()).toBe(1)
+		expect(await feed('?filter=threads&unread')).toEqual([])
 		await call('PUT', `/api/channels/${channel}/read`, alice.token, {})
 		expect(await count()).toBe(0)
 	} finally {
 		out.write = write
 	}
+})
+
+test('mirrored history restores missing watches without moving existing reads', async () => {
+	const { mirror } = await import('./mirror')
+	const { db } = await import('./db')
+	const alice = await account()
+	const source = mirror('history')
+	db.query("INSERT INTO mirror_ids (source, external_id, local_id) VALUES ('history', 'a', ?)").run(alice.id)
+	source.user({ id: 'b', names: ['otherwriter'], displayName: 'Writer' })
+	const now = Date.now()
+	source.channel({ id: 'room', name: 'history', createdAt: now - 200000000 })
+	const base = { channel: 'room', user: 'b', text: 'old', createdAt: now - 100000000 }
+	const root = source.message({ ...base, id: 'root' })
+	const reply = { ...base, thread: 'root' }
+	source.message({ ...reply, id: 'old', createdAt: now - 99000000 })
+	source.message({ ...reply, id: 'mine', user: 'a', createdAt: now - 4000 })
+	const first = source.message({ ...reply, id: 'one', createdAt: now - 3000 })
+	const latest = source.message({ ...reply, id: 'two', text: '@' + alice.username, createdAt: now - 2000 })
+	source.member('room', 'a', true)
+	const feed = async (q = '') => (await call('GET', '/api/activity?unread' + q, alice.token)).body.items
+	expect(await feed()).toMatchObject([{ id: latest, threadId: root, firstUnread: first }])
+	expect(await feed('&filter=mentions')).toMatchObject([{ id: latest, firstUnread: latest }])
+	await call('PUT', '/api/messages/' + root + '/read', alice.token, {})
+	source.member('room', 'a', true)
+	expect(await feed()).toEqual([])
+	source.member('room', 'a', false)
+	expect((await call('GET', '/api/activity', alice.token)).body.items).toEqual([])
 })
 
 describe('mentions', () => {

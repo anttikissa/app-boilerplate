@@ -6,7 +6,7 @@ import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { bind, h } from './dom'
 import { chevronLeftIcon } from './threads'
-import { channelOf, navigate, openProfile, setState, showMessage, slide, state } from './state'
+import { channelOf, navigate, navigateToMessage, openProfile, setState, slide, state } from './state'
 
 export const searching = () => state.path === '/search'
 
@@ -79,11 +79,7 @@ function showResults(q: string) {
 }
 
 function openHit(m: Message) {
-	if (m.threadId) {
-		navigate(`/c/${m.channelId}/t/${m.threadId}`).then(() => showMessage(m.channelId, m.id, m.threadId))
-	} else {
-		navigate(`/c/${m.channelId}`).then(() => showMessage(m.channelId, m.id))
-	}
+	void navigateToMessage(m.channelId, m.id, m.threadId)
 }
 
 // The channels opened most recently on this device, newest first, for the empty quick-search box.
@@ -294,7 +290,7 @@ export const searchButton = () =>
 		searchIcon(),
 	)
 
-const when = (iso: string) => {
+export const when = (iso: string) => {
 	const d = new Date(iso)
 	return new Intl.DateTimeFormat(undefined, {
 		month: 'short',

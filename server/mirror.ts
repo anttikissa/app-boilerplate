@@ -305,7 +305,19 @@ export function mirror(source: string) {
 							.query('INSERT OR IGNORE INTO members (channel_id, user_id, joined_at, last_read_id) VALUES (?, ?, ?, ?)')
 							.run(channelId, userId, Date.now(), latest(channelId)).changes
 					: db.query('DELETE FROM members WHERE channel_id = ? AND user_id = ?').run(channelId, userId).changes
-				if (!changed) return
+				const watches =
+					on &&
+					db
+						.query(`INSERT OR IGNORE INTO thread_reads (thread_id, user_id, last_read_id)
+					WITH watched AS (
+						SELECT DISTINCT coalesce(m.thread_id,m.id) AS root FROM messages m
+						WHERE m.channel_id=?1 AND (m.thread_id IS NULL OR m.deleted_at IS NULL)
+						AND (m.user_id=?2 OR EXISTS (SELECT 1 FROM mentions WHERE message_id=m.id AND user_id=?2))
+					)
+					SELECT root, ?2, coalesce(max(r.id) FILTER (WHERE r.user_id=?2 OR r.created_at < ?3), '')
+					FROM watched JOIN messages r ON r.thread_id=root AND r.deleted_at IS NULL GROUP BY root`)
+						.run(channelId, userId, Date.now() - 86400000).changes
+				if (!changed && !watches) return
 				if (!on)
 					db.query(
 						'DELETE FROM thread_reads WHERE user_id = ? AND thread_id IN (SELECT id FROM messages WHERE channel_id = ?)',

@@ -187,6 +187,17 @@ export type Preview = { url: string; title?: string; site?: string; text?: strin
 export const summaryOf = (m: { text: string; files: Attachment[] }) =>
 	m.text || m.files.map((f) => `📎 ${f.name}`).join(' ')
 
+export type ActivityItem = {
+	id: string
+	channelId: string
+	threadId: string | null
+	firstUnread: string | null
+	author: User
+	names: string[]
+	preview: string
+	createdAt: string
+}
+
 export type Pin = { by: User; at: string }
 
 // Summary attached to a root message that has at least one non-deleted reply.

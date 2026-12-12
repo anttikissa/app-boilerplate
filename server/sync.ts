@@ -3,7 +3,7 @@
 import type { Change } from '../shared/chat'
 import { channel, channelAfterLeaving, customEmojiItem, message, threadReadState, visibleSql } from './chat'
 import { db } from './db'
-import { badge } from './push'
+import { badge } from './activity'
 import { user } from './status'
 
 type Row = { seq: number; type: Change['type']; item_id: string; channel_id: string | null; user_id: string | null }

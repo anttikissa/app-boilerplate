@@ -383,6 +383,28 @@ try {
 		'alice sees updated thread count',
 	)
 	await alice.until('window.badgeCount === 2', 'a broadcast reply counts once')
+	await alice.evaluate(`document.querySelector('a[href="/activity"]').click()`)
+	await alice.until(
+		`document.querySelector('.activity-item.unread')?.textContent.includes('Thread broadcast')`,
+		'activity previews the latest reply',
+	)
+	await alice.evaluate(`document.querySelector('.activity-filters button:last-child').click()`)
+	await alice.until(
+		`location.search === '?unread=1' && document.querySelectorAll('.activity-item').length === 1`,
+		'unread activity groups replies',
+	)
+	await alice.evaluate(`document.querySelector('.activity-item').click()`)
+	await alice.until(
+		`document.querySelector('.thread-replies .highlight .text')?.textContent === 'Thread note'`,
+		'activity highlights the first unread reply',
+	)
+	await alice.evaluate(`document.querySelector('.thread-back').click()`)
+	await alice.until(
+		`location.search === '?unread=1' && document.querySelector('.activity') !== null`,
+		'Back restores activity filters',
+	)
+	await alice.evaluate('history.back()')
+	await alice.until(`document.querySelector('.channel') !== null`, 'back to channel')
 	// Clicking a broadcast reply's timestamp inside the thread highlights that message in the channel timeline.
 	await bob.evaluate(`document.querySelector('.thread-pane .thread-replies .message .time-link.is-link').click()`)
 	await bob.until(

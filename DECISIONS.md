@@ -92,6 +92,14 @@ obvious.
   once each, excluding the reader's own posts. The server sends the
   current count with Web Push and live sync. Mirrors notify only for
   new live messages, never for history, edits, or replayed events.
+- Web Activity lists the messages behind the badge, newest first. All
+  and Threads group replies by thread and open the first unread reply,
+  or the latest incoming reply if caught up. Mentions lists each mention
+  separately. Unreads works with each filter. Opening the list does not
+  mark messages read. Back restores the filter and reading position.
+- When the mirror has no thread position, it starts after the later of
+  the reader's last reply and the last reply older than 24 hours. History
+  imports never send alerts or overwrite existing positions.
 - Read positions and `Mark as unread`
   (`db/migrations/0013_read_positions.sql`, `PUT /api/channels/:id/read`,
   `PUT /api/messages/:id/read`): each member stores one read position

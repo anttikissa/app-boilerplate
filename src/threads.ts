@@ -389,7 +389,12 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 	resizer.addEventListener('pointerup', stopDrag)
 	resizer.addEventListener('pointercancel', stopDrag)
 
-	const backBtn = h('button', { type: 'button', class: 'quiet thread-back', onclick: closeThread }, chevronLeftIcon())
+	const back = () => (history.state?.fromActivity ? history.back() : closeThread())
+	const backBtn = h(
+		'button',
+		{ type: 'button', class: 'quiet thread-back', 'aria-label': copy.back, onclick: back },
+		chevronLeftIcon(),
+	)
 	const channelLabel = h('span', { class: 'thread-channel' })
 	const closeBtn = h(
 		'button',
@@ -398,7 +403,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 			class: 'quiet thread-close',
 			'aria-label': copy.closeThread,
 			title: copy.closeThread,
-			onclick: closeThread,
+			onclick: back,
 		},
 		'×',
 	)

@@ -16,6 +16,7 @@ import type {
 import { tid, tidTime } from '../shared/tid'
 import { parse, stringify } from '../shared/ason'
 import { api, ApiError } from './api'
+import { toast } from './dom'
 
 declare const BUILD_VERSION: string
 
@@ -68,6 +69,7 @@ export const [state, setState] = createStore({
 	// Lowercase username of the open profile panel, kept in the URL as ?profile=.
 	profile: profileOf(location),
 	path: location.pathname,
+	badge: 0,
 	serverVersion: BUILD_VERSION,
 	// False on a closed server, which hides sign-up.
 	signup: true,
@@ -152,10 +154,11 @@ export async function slide(change: () => void, native = false) {
 }
 
 export const navigate = (path: string, replace = false) => slide(() => go(path, replace))
-function go(path: string, replace: boolean) {
+function go(path: string, replace: boolean, prepared = false) {
 	if (path === state.path && !state.profile) return
 	const prevPath = state.path
-	history[replace ? 'replaceState' : 'pushState'](null, '', path)
+	const fromActivity = prepared && prevPath === '/activity'
+	history[replace ? 'replaceState' : 'pushState'](fromActivity ? { fromActivity } : null, '', path)
 	setState((s) => {
 		syncDividersOnNav(s, prevPath, path)
 		s.path = path
@@ -164,9 +167,23 @@ function go(path: string, replace: boolean) {
 		s.editing = null
 	})
 	const id = channelOf(path)
-	if (id) openChannel(id)
 	const tid = threadOf(path)
-	if (tid) openThread(tid)
+	if (id && (!prepared || tid)) openChannel(id)
+	if (tid && !prepared) openThread(tid)
+}
+export async function navigateToMessage(channelId: string, id: string, threadId: string | null) {
+	const from = state.path
+	const path = threadId ? `/c/${channelId}/t/${threadId}` : `/c/${channelId}`
+	try {
+		await loadMessage(channelId, id, threadId)
+	} catch (e) {
+		return toast((e as Error).message)
+	}
+	if (state.path !== from) return
+	await slide(() => {
+		go(path, false, true)
+		highlightMessage(id, !!threadId)
+	})
 }
 export function openThreadRoute(channelId: string, threadId: string) {
 	return navigate(`/c/${channelId}/t/${threadId}`)
@@ -269,6 +286,7 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 }
 
 function updateBadge(count: number) {
+	setState((s) => void (s.badge = count))
 	navigator.setAppBadge?.(count).catch(() => {})
 }
 
@@ -897,8 +915,7 @@ export async function toggleReaction(m: Message, emoji: string) {
 	setState((s) => upsertMessage(s, updated))
 }
 
-// Shows a message in its channel or thread timeline and highlights it; one far back opens the page around it.
-export async function showMessage(channelId: string, id: string, threadId?: string | null) {
+async function loadMessage(channelId: string, id: string, threadId?: string | null) {
 	if (threadId) {
 		await openingThread.get(threadId)
 		if (!state.threads[threadId]?.ids.includes(id)) await openThread(threadId, id)
@@ -906,9 +923,22 @@ export async function showMessage(channelId: string, id: string, threadId?: stri
 		await opening.get(channelId)
 		if (!state.timelines[channelId]?.ids.includes(id)) await loadLatest(channelId, id)
 	}
-	const target = { id, inThread: !!threadId }
-	setState((s) => void (s.highlight = target))
-	setTimeout(() => setState((s) => void (s.highlight = s.highlight === target ? null : s.highlight)), 2000)
+}
+
+export async function showMessage(channelId: string, id: string, threadId?: string | null) {
+	await loadMessage(channelId, id, threadId)
+	highlightMessage(id, !!threadId)
+}
+
+let highlightFrame: number
+let highlightTimer: ReturnType<typeof setTimeout>
+function highlightMessage(id: string, inThread: boolean) {
+	setState((s) => void (s.highlight = { id, inThread }))
+	clearTimeout(highlightTimer)
+	cancelAnimationFrame(highlightFrame)
+	highlightFrame = requestAnimationFrame(() => {
+		highlightTimer = setTimeout(() => setState((s) => void (s.highlight = null)), 2000)
+	})
 }
 
 // Jumps the channel timeline to a message from a thread (root or broadcast reply); closes the thread on narrow screens.

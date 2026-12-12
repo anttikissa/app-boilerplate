@@ -143,7 +143,7 @@ export async function serveStatic(req: Request, path: string) {
 			})
 		return renderHtml(found, { vary: 'Accept' })
 	}
-	if (path === '/settings' || path === '/search' || (path === '/components' && !config.prod))
+	if (path === '/activity' || path === '/settings' || path === '/search' || (path === '/components' && !config.prod))
 		return renderHtml(privatePage(), { 'x-robots-tag': 'noindex' })
 	const info = infoPage(path)
 	if (info) {

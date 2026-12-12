@@ -18,6 +18,7 @@ import {
 	statusTextProblem,
 	usernameProblem,
 } from '../shared/rules'
+import { activityView } from './activity'
 import { api } from './api'
 import { upload } from './attach'
 import { avatar, paintAvatar } from './avatar'
@@ -381,6 +382,19 @@ export function appView() {
 				me.setAttribute('aria-label', `${n}, ${st ? copy.statusLabel(st.text) : copy.setStatus}`)
 			},
 		)
+		const count = h('span', { class: 'unread-badge' })
+		const activity = h('a', { href: '/activity', class: 'settings-link' }, copy.activity, count)
+		bind(
+			() => state.badge,
+			(n) => {
+				count.hidden = !n
+				count.textContent = String(n)
+			},
+		)
+		bind(
+			() => state.path === '/activity',
+			(current) => (current ? activity.setAttribute('aria-current', 'page') : activity.removeAttribute('aria-current')),
+		)
 		const settingsLink = h('a', { href: '/settings', class: 'settings-link' }, copy.settings)
 		bind(
 			() => state.path === '/settings',
@@ -394,6 +408,7 @@ export function appView() {
 			h(
 				'div',
 				{ class: 'sidebar-body' },
+				activity,
 				h(
 					'div',
 					{ class: 'sidebar-section' },
@@ -414,6 +429,7 @@ export function appView() {
 	let shown: string | null = null
 	const settings = guest ? null : settingsView()
 	const results = searchView()
+	const activity = guest ? null : activityView()
 	const owner = getOwner()
 	const threadPane = threadPaneView({
 		renderMessage: (mid, opts) => messageView(mid, opts),
@@ -424,13 +440,21 @@ export function appView() {
 		onJoin: (cid) => join(cid).catch((e) => toast(e.message)),
 	})
 	bind(
-		() => (searching() ? 'search' : state.path === '/settings' ? 'settings' : (channelId() ?? 'empty')),
+		() =>
+			activity && state.path === '/activity'
+				? 'activity'
+				: searching()
+					? 'search'
+					: state.path === '/settings'
+						? 'settings'
+						: (channelId() ?? 'empty'),
 		(mode) => {
 			// Opening or closing a thread keeps the channel mounted; remounting resets its scroll.
 			if (mode === shown) return
 			if (shown) timelines.get(shown)?.leaveView()
 			shown = null
 			content.replaceChildren()
+			if (mode === 'activity') return activity!.mount(content)
 			if (mode === 'search') return mountSearch(content, results)
 			if (mode === 'settings') {
 				if (settings) return content.append(settings)
@@ -540,8 +564,9 @@ document.addEventListener('click', (e) => {
 	const a = (e.target as Element).closest?.('a')
 	if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.origin !== location.origin)
 		return
-	if (!/^\/(c\/|settings$|$)/.test(a.pathname)) return
+	if (!/^\/(c\/|settings$|activity$|$)/.test(a.pathname)) return
 	e.preventDefault()
+	if (a.matches('.channel .back') && history.state?.fromActivity) return history.back()
 	navigate(a.pathname)
 })
 
@@ -1082,8 +1107,10 @@ function channelView(id: string) {
 			pendingOpen = false
 			onScroll()
 		}
-		if (state.highlight && !state.highlight.inThread && state.messages[state.highlight.id]?.channelId === id)
+		if (state.highlight && !state.highlight.inThread && state.messages[state.highlight.id]?.channelId === id) {
+			document.getElementById('m-' + state.highlight.id)?.scrollIntoView({ block: 'center' })
 			return done()
+		}
 		const place = places_.get(id)
 		if (place && Date.now() - place.at < 10 * 60_000 && place.el) {
 			const el = document.getElementById(place.el)

@@ -328,6 +328,13 @@ In the SolidJS web client, never pass an object read from the store
 (`state.*`) to `reconcile` or an `upsert*` helper; reconciling the
 store's own proxy onto itself clears its fields (it zeroed a channel's
 unread count on every open). Reconcile only fresh server data.
+Never compare a stored object to its original by identity. The browser
+wraps it in a proxy, even when the server-side test runtime does not.
+
+When jumping to a message, load its page and position it on screen before
+recording reads. Never show the newest page first: doing so marks unseen
+messages as read. Start the highlight timer on the rendered frame so a
+slow render cannot consume the highlight interval.
 
 Read-as-you-go must treat reaching the bottom of a fully loaded timeline
 as reading everything, never rely only on per-message visibility
@@ -395,6 +402,10 @@ history and resolve unmirrored referenced IDs (channels as well as
 users) through the upstream API with caching, treating empty labels
 (such as `<#C123|>`) as missing (`||`, never `??`) so imported messages
 never store raw outside IDs or bare `#`.
+
+After importing history, sync membership and seed missing thread watches
+from the stored conversation. Never wait for a live reply to start
+tracking a participant or send historical pushes.
 
 In mirror plugins, a catch-up sync (at startup or on reconnect) only
 moves per-person state such as read positions forward; only live

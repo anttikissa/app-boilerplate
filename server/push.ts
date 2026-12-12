@@ -2,6 +2,7 @@
 // VAPID) and APNs.
 import { type ClientHttp2Session, connect } from 'node:http2'
 import { type Message, nameOf, summaryOf } from '../shared/chat'
+import { badge } from './activity'
 import { config, optionalSecret, secret } from './config'
 import { db } from './db'
 import { log } from './log'
@@ -90,23 +91,6 @@ async function send(t: Target, n: { title: string; body: string; url: string; ta
 		return res.status === 200 ? 'sent' : `APNs HTTP ${res.status}`
 	}
 	return 'no push address'
-}
-
-export function badge(user: string) {
-	return db
-		.query<{ count: number }, [string]>(
-			`SELECT count(*) AS count FROM (
-			SELECT m.id FROM mentions u JOIN messages m ON m.id = u.message_id
-			JOIN members mem ON mem.channel_id = m.channel_id AND mem.user_id = ?1
-			WHERE u.user_id = ?1 AND m.thread_id IS NULL AND m.user_id != ?1
-			AND m.deleted_at IS NULL AND m.id > mem.last_read_id
-			UNION ALL
-			SELECT r.id FROM thread_reads tr JOIN messages r ON r.thread_id = tr.thread_id AND r.id > tr.last_read_id
-			JOIN members mem ON mem.channel_id = r.channel_id AND mem.user_id = ?1
-			WHERE tr.user_id = ?1 AND r.user_id != ?1 AND r.deleted_at IS NULL
-		)`,
-		)
-		.get(user)!.count
 }
 
 export async function notify(m: Message) {

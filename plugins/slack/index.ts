@@ -565,7 +565,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		mirror.channel({ id: c.id, name: c.name, createdAt: c.created * 1000 })
 		if (joinNow) mirror.member(c.id, me, true)
 		const count = await history(c.id)
-		if (!joinNow) mirror.member(c.id, me, true)
+		mirror.member(c.id, me, true)
 		const info = await call<{ channel: { last_read?: string } }>('conversations.info', { channel: c.id }).catch(
 			() => null,
 		)
