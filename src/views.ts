@@ -74,6 +74,7 @@ import {
 	chevronLeftIcon,
 	hoverBarView,
 	jumpLatestButton,
+	readInteractions,
 	readPause,
 	timelineReader,
 	threadPaneView,
@@ -1049,6 +1050,7 @@ function channelView(id: string) {
 	}
 
 	const read = timelineReader(scroller, id, false)
+	readInteractions(items, read)
 	let movingForward = false
 	let touchY: number | undefined
 	let settle: number
@@ -1072,7 +1074,6 @@ function channelView(id: string) {
 	}
 	function forward() {
 		movingForward = true
-		readPause.delete(id)
 		progress()
 	}
 	scroller.addEventListener(
@@ -1391,7 +1392,7 @@ const unreadIcon = () =>
 
 function markUnreadFor(m: Message, inThread: boolean) {
 	if (!inThread || !m.threadId) drawLineFor = m.channelId
-	readPause.set(inThread && m.threadId ? m.threadId : m.channelId, null)
+	readPause.set(inThread && m.threadId ? m.threadId : m.channelId, { from: m.id, until: performance.now() + 3000 })
 	const p =
 		inThread && m.threadId
 			? markThreadRead(m.threadId, { unreadFrom: m.id })
@@ -2416,6 +2417,7 @@ function openMessageMenu(
 	point?: { x: number; y: number },
 	opts: { inThread?: boolean } = {},
 ) {
+	anchor.dispatchEvent(new Event('message-menu', { bubbles: true }))
 	const mine = new Set(m.reactions.filter((r) => r.mine).map((r) => r.emoji))
 	const writable = !readOnly(m.channelId) && (!state.me || !!state.channels[m.channelId]?.joined)
 	const reactionButtons = emojis.map((e) =>

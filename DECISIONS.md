@@ -114,7 +114,10 @@ obvious.
   channels do not flood readers with thread noise. `Mark as unread` is
   the feature Antti relies on most, so it sets a sticky `marked_unread`
   flag. On web, channels and threads share the same reading rules:
-  both resume after scrolling forward more than 40 px or reopening.
+  touching a message reads through it. For 3 seconds after Mark as unread,
+  a plain touch on that message and ordinary scrolling do not resume reading.
+  A newer message, a long press, or an action such as a reaction or reply
+  counts immediately. Reopening ends the pause. Time alone never reads.
   On native iOS, the flag blocks automatic reading until the reader
   marks the conversation read or posts there. Clients pin the `New`
   line at the read position on entering a channel or thread.

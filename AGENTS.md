@@ -337,12 +337,13 @@ messages as read. Start the highlight timer on the rendered frame so a
 slow render cannot consume the highlight interval.
 
 Web channels and threads must share `timelineReader` so a manual unread
-mark pauses reading only until the reader scrolls forward or reopens the view.
+mark protects that message from plain touches and scrolling for 3 seconds.
+A direct interaction reads through its target, never through later visible rows.
 Queue only forward progress and discard queued reads on a manual pause so
 an earlier automatic read cannot undo a later manual mark.
 When inserting an unread line at the bottom of a fully loaded timeline,
 keep the bottom anchored so the line cannot push the last message out of view.
-Only forward gestures advance automatic channel reads. Opening, resizing
+Only forward gestures and message interactions advance channel reads. Opening, resizing
 and receiving messages do not. Measure the anchored edge during divider
 animations because regrouping can change a message's header height.
 Check text positions from the first frame of a divider move or dismissal,
