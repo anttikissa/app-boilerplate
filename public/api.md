@@ -1356,6 +1356,7 @@ Catch up on changes visible to the authenticated user after a sequence number.
 - **Query parameters:**
   - `since` (integer >= 0, optional, default `0`): sequence number from an earlier response or `GET /api/version`.
 - **Sort order and pagination:** Changes are returned in ascending `seq` order, up to **500 changes per page**. If `more` is `true`, call again with `since=<seq>` using the returned `seq`. When `more` is `false`, you are caught up.
+- **App icon:** `badge` counts unread channel mentions and replies in watched threads across joined channels. Each message counts once. Your own posts do not count.
 - **Cursor durability:** Save `seq` locally only *after* processing the returned changes so a crash never skips events.
 - **Access control:** `user` events (emitted when a user sets or clears a status or profile photo, with shape `{ "seq": <n>, "type": "user", "user": User }`) are visible to all signed-in users; `channel` events are visible to viewers who may see the channel (all signed-in users for open channels, members only for private channels); `member` events (also sent when the viewer's read position or unread counts change) are delivered only to the affected user; `thread_read` events (shape `{ "seq": <n>, "type": "thread_read", "read": ThreadRead }`) are delivered only to the reader; `message` events are delivered only to members of the message's channel. Clients should skip change types they do not recognize.
 
@@ -1363,6 +1364,7 @@ Sample response (`200 OK`):
 
 ```json
 {
+  "badge": 0,
   "changes": [
     {
       "seq": 4,
@@ -1399,8 +1401,8 @@ Stream live changes over Server-Sent Events (`text/event-stream`).
 - **Query parameters / headers:**
   - `since` (integer >= 0, optional) or `Last-Event-ID` header: replay visible changes after this sequence number (if omitted, starts from the current latest `seq`).
 - **Stream format:**
-  1. Sends `retry: 2000` followed by `event: hello` with `data: { "version": "<hash>", "seq": <n> }`.
-  2. Sends each visible change as `id: <seq>` and `data: <Change>` (same schema as `GET /api/changes`).
+  1. Sends `retry: 2000` followed by `event: hello` with `data: { "version": "<hash>", "seq": <n>, "badge": <count> }`.
+  2. Sends each visible change as `id: <seq>` and `data: <Change>` (same schema as `GET /api/changes`). After each batch, `event: badge` carries the current count as `data: <count>`.
   3. Sends `: ping` comment lines every 20 seconds to keep connections open across proxies.
   4. Closes automatically if the session expires or is revoked.
 

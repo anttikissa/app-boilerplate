@@ -214,9 +214,9 @@ export function settingsView() {
 // Asks for permission (only here, after the user's click), subscribes and registers this device.
 async function enablePush() {
 	if (!('serviceWorker' in navigator) || !('PushManager' in window)) return copy.notificationsUnsupported
+	if ((await Notification.requestPermission()) !== 'granted') return copy.notificationsBlocked
 	const { publicKey } = await api<{ publicKey: string | null }>('GET', '/api/push/key')
 	if (!publicKey) return copy.notificationsUnavailable
-	if ((await Notification.requestPermission()) !== 'granted') return copy.notificationsBlocked
 	const reg = await navigator.serviceWorker.ready
 	const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey })
 	await api('PUT', '/api/sessions/current/push', { web: sub.toJSON() })

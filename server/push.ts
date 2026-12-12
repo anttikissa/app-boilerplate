@@ -72,7 +72,10 @@ async function send(t: Target, n: { title: string; body: string; url: string; ta
 	if (config.test) return 'test: no push'
 	if (t.endpoint) {
 		if (!optionalSecret('VAPID_JSON')) return 'VAPID_JSON is not set'
-		const res = await webPush({ endpoint: t.endpoint, keys: { p256dh: t.p256dh!, auth: t.auth! } }, JSON.stringify(n))
+		const res = await webPush(
+			{ endpoint: t.endpoint, keys: { p256dh: t.p256dh!, auth: t.auth! } },
+			JSON.stringify({ ...n, badge: badge(t.user_id) }),
+		)
 		if (res.status === 404 || res.status === 410) unsubscribe(t.id)
 		return res.ok ? 'sent' : `web push HTTP ${res.status}`
 	}
@@ -89,37 +92,39 @@ async function send(t: Target, n: { title: string; body: string; url: string; ta
 	return 'no push address'
 }
 
-// Notifies devices after a message is posted: channel members + @mentioned users for channel posts and
-// broadcast replies; thread participants + @mentioned users for regular thread replies.
+export function badge(user: string) {
+	return db
+		.query<{ count: number }, [string]>(
+			`SELECT count(*) AS count FROM (
+			SELECT m.id FROM mentions u JOIN messages m ON m.id = u.message_id
+			JOIN members mem ON mem.channel_id = m.channel_id AND mem.user_id = ?1
+			WHERE u.user_id = ?1 AND m.thread_id IS NULL AND m.user_id != ?1
+			AND m.deleted_at IS NULL AND m.id > mem.last_read_id
+			UNION ALL
+			SELECT r.id FROM thread_reads tr JOIN messages r ON r.thread_id = tr.thread_id AND r.id > tr.last_read_id
+			JOIN members mem ON mem.channel_id = r.channel_id AND mem.user_id = ?1
+			WHERE tr.user_id = ?1 AND r.user_id != ?1 AND r.deleted_at IS NULL
+		)`,
+		)
+		.get(user)!.count
+}
+
 export async function notify(m: Message) {
 	const channel = db.query<{ name: string }, [string]>('SELECT name FROM channels WHERE id = ?').get(m.channelId)!
-	const targets =
-		m.threadId && !m.alsoSend
-			? db
-					.query<Target, [string, string, string, string]>(
-						`${targetSql} WHERE user_id != ?1 AND (push_endpoint IS NOT NULL OR apns_token IS NOT NULL)
-						AND (NOT (SELECT private FROM channels WHERE id = ?2)
-							OR user_id IN (SELECT user_id FROM members WHERE channel_id = ?2))
-						AND (user_id = (SELECT user_id FROM messages WHERE id = ?3)
-							OR user_id IN (SELECT user_id FROM messages WHERE thread_id = ?3 AND deleted_at IS NULL)
-							OR user_id IN (SELECT user_id FROM mentions WHERE message_id = ?4))`,
-					)
-					.all(m.author.id, m.channelId, m.threadId, m.id)
-			: db
-					.query<Target, [string, string, string, string | null]>(
-						`${targetSql} WHERE user_id != ?1 AND (push_endpoint IS NOT NULL OR apns_token IS NOT NULL)
-						AND (user_id IN (SELECT user_id FROM members WHERE channel_id = ?2)
-							OR ((NOT (SELECT private FROM channels WHERE id = ?2))
-								AND (user_id IN (SELECT user_id FROM mentions WHERE message_id = ?3)
-									OR (?4 IS NOT NULL AND (user_id = (SELECT user_id FROM messages WHERE id = ?4)
-										OR user_id IN (SELECT user_id FROM messages WHERE thread_id = ?4 AND deleted_at IS NULL))))))`,
-					)
-					.all(m.author.id, m.channelId, m.id, m.threadId)
+	const targets = db
+		.query<Target, [string, string, string, string | null]>(
+			`${targetSql} WHERE user_id != ?1 AND (push_endpoint IS NOT NULL OR apns_token IS NOT NULL)
+		AND (user_id IN (SELECT user_id FROM mentions WHERE message_id = ?3)
+			AND (NOT (SELECT private FROM channels WHERE id = ?2) OR user_id IN (SELECT user_id FROM members WHERE channel_id = ?2))
+			OR user_id IN (SELECT tr.user_id FROM thread_reads tr JOIN members mem ON mem.user_id = tr.user_id AND mem.channel_id = ?2
+				WHERE tr.thread_id = ?4 AND tr.last_read_id < ?3))`,
+		)
+		.all(m.author.id, m.channelId, m.id, m.threadId)
 	const mentioned = new Set(m.mentions.map((u) => u.id))
 	if (!targets.length) return
 	const url = m.threadId ? `/c/${m.channelId}/t/${m.threadId}` : `/c/${m.channelId}`
 	const n = {
-		title: m.threadId && !m.alsoSend ? `Reply in #${channel.name}` : `#${channel.name}`,
+		title: m.threadId ? `Reply in #${channel.name}` : `#${channel.name}`,
 		body: `${nameOf(m.author)}: ${summaryOf(m).slice(0, 300)}`,
 		url,
 		tag: m.threadId ?? m.channelId,

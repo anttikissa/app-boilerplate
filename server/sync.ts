@@ -3,6 +3,7 @@
 import type { Change } from '../shared/chat'
 import { channel, channelAfterLeaving, customEmojiItem, message, threadReadState, visibleSql } from './chat'
 import { db } from './db'
+import { badge } from './push'
 import { user } from './status'
 
 type Row = { seq: number; type: Change['type']; item_id: string; channel_id: string | null; user_id: string | null }
@@ -74,12 +75,15 @@ function wake() {
 
 function pump(s: Stream) {
 	if (s.expiresAt && s.expiresAt <= Date.now()) return s.close()
+	let changed = false
 	for (;;) {
 		const page = changes(s.cursor, s.user)
 		for (const c of page.changes) s.send(`id: ${c.seq}\ndata: ${s.encode(c)}\n\n`)
 		s.cursor = page.seq
-		if (!page.more) return
+		if (page.changes.length) changed = true
+		if (!page.more) break
 	}
+	if (changed) s.send(`event: badge\ndata: ${badge(s.user)}\n\n`)
 }
 
 // An event stream: first a hello with the server version and the newest seq, then every visible change
@@ -110,7 +114,9 @@ export function stream(
 					ended()
 				},
 			}
-			controller.enqueue(`retry: 2000\nevent: hello\ndata: ${encode({ version, seq: lastSeq() })}\n\n`)
+			controller.enqueue(
+				`retry: 2000\nevent: hello\ndata: ${encode({ version, seq: lastSeq(), badge: badge(user) })}\n\n`,
+			)
 			streams.add(s)
 			pump(s)
 			if (expiresAt) setTimeout(() => streams.has(s) && s.close(), Math.max(0, expiresAt - Date.now()))

@@ -6,7 +6,9 @@ import { parse, stringify } from '../shared/ason'
 import type { Attachment, Preview } from '../shared/chat'
 import { customEmojiNamePattern } from '../shared/rules'
 import { tidAt } from '../shared/tid'
-import { readListeners, relays, saveMentions } from './chat'
+import { message, readListeners, relays, saveMentions, watchReply } from './chat'
+import { log } from './log'
+import { notify } from './push'
 import { config } from './config'
 import { db } from './db'
 import { saveEmojiImage, saveFile, savePhoto } from './files'
@@ -330,6 +332,7 @@ export function mirror(source: string) {
 			reactions?: { emoji: string; users: string[] }[]
 			meta?: string | null
 			nonce?: string
+			live?: boolean
 		}) {
 			const channelId = need(m.channel)
 			const userId = need(m.user)
@@ -340,7 +343,7 @@ export function mirror(source: string) {
 					return local ? [{ emoji: r.emoji, user: local }] : []
 				}),
 			)
-			return db.transaction(() => {
+			const { id, created } = db.transaction(() => {
 				const existing = row(m.id)
 				const text = m.deleted ? '' : m.text
 				const files = !m.deleted && m.files?.length ? stringify(m.files, 'short') : null
@@ -416,8 +419,12 @@ export function mirror(source: string) {
 					record('message', id, channelId)
 					if (threadId) record('message', threadId, channelId)
 				}
-				return id
+				const created = !existing && !m.deleted
+				if (created && threadId && (m.live || m.nonce)) watchReply(channelId, threadId, id, userId)
+				return { id, created }
 			})()
+			if (created && m.live) notify(message(id, userId)).catch((e) => log(`push ${id} failed: ${e.message}`))
+			return id
 		},
 
 		// Marks a message deleted, keeping its place in its thread.

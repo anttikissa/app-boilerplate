@@ -345,6 +345,7 @@ try {
 	await bob.until(`!document.querySelector('.timeline [role=log] > .unread-line')`, 'Escape marks the channel read')
 
 	// Threads: Bob opens a thread on "Live", sends a thread-only reply, then a broadcast reply; Alice sees both live.
+	await alice.evaluate(`navigator.setAppBadge = async count => { window.badgeCount = count }`)
 	await bob.evaluate(`${message('Live')}.querySelector('.hover-bar button.hover-reply').click()`)
 	await bob.until(
 		`!document.querySelector('.thread-pane').hidden && document.querySelector('.thread-pane .composer textarea')`,
@@ -365,6 +366,7 @@ try {
 		`${message('Live')}.querySelector('.strip-count')?.textContent === '1 reply'`,
 		'alice sees live thread strip',
 	)
+	await alice.until('window.badgeCount === 1', 'a reply badges the thread author')
 	assert.deepEqual(await lines(alice), ['alice: Live', 'alice: Missed'], 'regular thread reply stays out of channel')
 	await bob.evaluate(`(() => {
 		const cb = document.querySelector('.thread-pane .also-send-row input[type="checkbox"]');
@@ -380,6 +382,7 @@ try {
 		`${message('Live')}.querySelector('.strip-count')?.textContent === '2 replies'`,
 		'alice sees updated thread count',
 	)
+	await alice.until('window.badgeCount === 2', 'a broadcast reply counts once')
 	// Clicking a broadcast reply's timestamp inside the thread highlights that message in the channel timeline.
 	await bob.evaluate(`document.querySelector('.thread-pane .thread-replies .message .time-link.is-link').click()`)
 	await bob.until(

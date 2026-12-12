@@ -268,6 +268,10 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 	return 'signedIn'
 }
 
+function updateBadge(count: number) {
+	navigator.setAppBadge?.(count).catch(() => {})
+}
+
 let lastSeq = 0
 let catchingUp: Promise<void> | null = null
 
@@ -279,7 +283,7 @@ export function catchUp() {
 	catchingUp = (async () => {
 		try {
 			for (;;) {
-				const page = await api<{ changes: Change[]; seq: number; more: boolean }>(
+				const page = await api<{ changes: Change[]; seq: number; more: boolean; badge: number }>(
 					'GET',
 					`/api/changes?since=${lastSeq}`,
 				)
@@ -288,6 +292,7 @@ export function catchUp() {
 						for (const c of page.changes) applyDraft(s, c)
 					})
 				}
+				if (!page.more && page.seq >= lastSeq) updateBadge(page.badge)
 				if (page.seq > lastSeq) lastSeq = page.seq
 				if (!page.more) break
 			}
@@ -303,8 +308,10 @@ export function catchUp() {
 function listen(since: number) {
 	lastSeq = Math.max(lastSeq, since)
 	const events = new EventSource(`/api/events?since=${lastSeq}`)
+	events.addEventListener('badge', (e) => updateBadge(Number(e.data)))
 	events.addEventListener('hello', (e) => {
-		const hello = JSON.parse(e.data) as { version: string; seq: number }
+		const hello = JSON.parse(e.data) as { version: string; seq: number; badge: number }
+		updateBadge(hello.badge)
 		setState((s) => {
 			s.connected = true
 			s.serverVersion = hello.version
@@ -333,7 +340,10 @@ addEventListener('online', () => {
 })
 
 // A session revoked or expired while the app runs: start over at the login screen.
-addEventListener('loggedout', () => state.me && location.assign('/'))
+addEventListener('loggedout', () => {
+	updateBadge(0)
+	if (state.me) location.assign('/')
+})
 
 function upsertChannel(s: State, c: Channel) {
 	// A private channel the viewer left is gone for them.

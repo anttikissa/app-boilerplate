@@ -577,7 +577,6 @@ export async function post(
 	if (existing) return { message: message(existing.id, viewer), created: false }
 	const relay = relayOf(requireMember(channelId, viewer), viewer)
 	let rootId: string | null = null
-	let rootAuthorId: string | null = null
 	if (threadId) {
 		const original = db
 			.query<
@@ -604,7 +603,6 @@ export async function post(
 							'SELECT user_id, deleted_at FROM messages WHERE id = ?',
 						)
 						.get(rootId)
-		rootAuthorId = root?.user_id ?? null
 		if (root?.deleted_at) {
 			const hasReplies = !!db
 				.query('SELECT 1 FROM messages WHERE thread_id = ? AND deleted_at IS NULL LIMIT 1')
@@ -618,7 +616,6 @@ export async function post(
 	}
 	const id = tid('m')
 	db.transaction(() => {
-		const prevReplyId = rootId ? latestThreadReplyId(rootId) : ''
 		db.query(
 			'INSERT INTO messages (id, channel_id, user_id, text, files, thread_id, also_send, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
 		).run(
@@ -641,31 +638,10 @@ export async function post(
 				viewer,
 			)
 		}
-		if (rootId) {
-			// Author starts or stays caught up on this thread.
-			db.query(
-				`INSERT INTO thread_reads (thread_id, user_id, last_read_id, marked_unread) VALUES (?, ?, ?, 0)
-				ON CONFLICT (thread_id, user_id) DO UPDATE SET last_read_id = excluded.last_read_id, marked_unread = 0`,
-			).run(rootId, viewer, id)
-			// Auto-watch for the root author and any @mentioned channel members (starting right before this reply).
-			const autoWatch = new Set<string>()
-			if (rootAuthorId && rootAuthorId !== viewer) autoWatch.add(rootAuthorId)
-			for (const row of db
-				.query<{ user_id: string }, [string]>('SELECT user_id FROM mentions WHERE message_id = ?')
-				.all(id)) {
-				if (row.user_id !== viewer) autoWatch.add(row.user_id)
-			}
-			const watchStmt = db.query(
-				`INSERT OR IGNORE INTO thread_reads (thread_id, user_id, last_read_id, marked_unread)
-				SELECT ?, m.user_id, ?, 0 FROM members m WHERE m.channel_id = ? AND m.user_id = ?`,
-			)
-			for (const uid of autoWatch) watchStmt.run(rootId, prevReplyId, channelId, uid)
-		}
 		record('message', id, channelId)
 		if (rootId) {
 			record('message', rootId, channelId)
-			record('thread_read', rootId, channelId, viewer)
-			notifyThreadWatchers(channelId, rootId)
+			watchReply(channelId, rootId, id, viewer)
 		} else {
 			record('member', channelId, channelId, viewer)
 		}
@@ -791,6 +767,31 @@ export async function react(messageId: string, viewer: string, emoji: string, on
 		if (changed.changes) record('message', messageId, m.channelId)
 	})()
 	return message(messageId, viewer)
+}
+
+export function watchReply(channelId: string, root: string, id: string, author: string) {
+	const previous = db
+		.query<{ id: string }, [string, string]>(
+			"SELECT coalesce(max(id), '') AS id FROM messages WHERE thread_id = ? AND id < ? AND deleted_at IS NULL",
+		)
+		.get(root, id)!.id
+	db.query(
+		`INSERT OR IGNORE INTO thread_reads (thread_id, user_id, last_read_id)
+		SELECT ?1, user_id, ?2 FROM members WHERE channel_id = ?3 AND user_id IN (
+			SELECT user_id FROM messages WHERE id = ?1 OR (thread_id = ?1 AND deleted_at IS NULL)
+			UNION SELECT u.user_id FROM mentions u JOIN messages m ON m.id = u.message_id
+			WHERE m.id = ?1 OR m.thread_id = ?1
+		)`,
+	).run(root, previous, channelId)
+	if (
+		db
+			.query(
+				'UPDATE thread_reads SET last_read_id = ?1, marked_unread = 0 WHERE thread_id = ?2 AND user_id = ?3 AND last_read_id < ?1',
+			)
+			.run(id, root, author).changes
+	)
+		record('thread_read', root, channelId, author)
+	notifyThreadWatchers(channelId, root)
 }
 
 // Notifies every joined member watching a thread so their channel threadUnreadCount stays live across devices.

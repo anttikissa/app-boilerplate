@@ -1,5 +1,5 @@
 // The service worker: shows push notifications and opens their channel when tapped. It caches nothing.
-type Push = { title: string; body: string; url: string; tag: string }
+type Push = { title: string; body: string; url: string; tag: string; badge: number }
 const sw = self as unknown as {
 	addEventListener(
 		type: 'push',
@@ -18,7 +18,13 @@ const sw = self as unknown as {
 
 sw.addEventListener('push', (e) => {
 	const n = e.data?.json()
-	if (n) e.waitUntil(sw.registration.showNotification(n.title, { body: n.body, tag: n.tag, data: { url: n.url } }))
+	if (n)
+		e.waitUntil(
+			Promise.all([
+				sw.registration.showNotification(n.title, { body: n.body, tag: n.tag, data: { url: n.url } }),
+				navigator.setAppBadge?.(n.badge),
+			]),
+		)
 })
 
 sw.addEventListener('notificationclick', (e) => {

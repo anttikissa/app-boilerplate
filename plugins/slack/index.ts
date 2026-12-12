@@ -507,7 +507,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 	const shown = (m: SlackMessage) =>
 		!m.subtype || ['thread_broadcast', 'bot_message', 'file_share', 'me_message', 'tombstone'].includes(m.subtype)
 
-	async function message(channel: string, m: SlackMessage, nonce?: string) {
+	async function message(channel: string, m: SlackMessage, nonce?: string, live = false) {
 		if (!shown(m)) return
 		const author = m.user ?? m.bot_id ?? 'B0'
 		await user(author, m.user ? undefined : (m.username ?? 'bot'))
@@ -519,7 +519,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			reactions.push({ emoji: e, users: r.users })
 		}
 		const reply = m.thread_ts && m.thread_ts !== m.ts ? m.thread_ts : null
-		if (reply && !mirror.find(`${channel}/${reply}`)) return thread(channel, reply)
+		if (reply && !mirror.find(`${channel}/${reply}`)) return thread(channel, reply, live ? m.ts : undefined)
 		const { saved, missing } = await files(channel, author, m)
 		mirror.message({
 			id: `${channel}/${m.ts}`,
@@ -529,6 +529,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			files: saved,
 			previews: await previews(channel, author, m),
 			createdAt: ms(m.ts),
+			live,
 			nonce,
 			thread: reply && `${channel}/${reply}`,
 			alsoSend: m.subtype === 'thread_broadcast',
@@ -539,11 +540,11 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 	}
 
 	// A thread's root and every reply.
-	async function thread(channel: string, ts: string) {
+	async function thread(channel: string, ts: string, liveTs?: string) {
 		const [root, ...replies] = await all<SlackMessage>('conversations.replies', 'messages', { channel, ts })
 		if (root?.ts !== ts) return
 		await message(channel, { ...root, thread_ts: undefined })
-		for (const r of replies) await message(channel, r)
+		for (const r of replies) await message(channel, r, undefined, r.ts === liveTs)
 	}
 
 	// New messages since the channel's last sync, or a week of them for a new channel.
@@ -783,7 +784,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			if (e.subtype === 'message_deleted') return mirror.deleteMessage(`${e.channel}/${e.deleted_ts}`)
 			if (e.subtype === 'message_changed') return message(e.channel, e.message)
 			if (e.subtype === 'message_replied') return
-			await message(e.channel, e as SlackMessage)
+			await message(e.channel, e as SlackMessage, undefined, true)
 			if (!e.thread_ts) mirror.note(e.channel, e.ts)
 		} else if ((e.type === 'reaction_added' || e.type === 'reaction_removed') && e.item?.type === 'message') {
 			const emoji = reactionEmoji(e.reaction)

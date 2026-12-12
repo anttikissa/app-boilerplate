@@ -427,6 +427,52 @@ describe('writes', () => {
 	})
 })
 
+test('only new live mentions and followed replies alert, and read positions clear the badge', async () => {
+	const { mirror } = await import('./mirror')
+	const { db } = await import('./db')
+	const alice = await account()
+	const source = mirror('alerts')
+	db.query("INSERT INTO mirror_ids (source, external_id, local_id) VALUES ('alerts', 'a', ?)").run(alice.id)
+	source.user({ id: 'b', names: ['writer'], displayName: 'Writer' })
+	const now = Date.now()
+	const channel = source.channel({ id: 'room', name: 'alerts', createdAt: now })
+	source.member('room', 'a', true)
+	await call('PUT', '/api/sessions/current/push', alice.token, { apns: { token: 'e'.repeat(64) } })
+	const count = async () => (await call('GET', '/api/changes', alice.token)).body.badge
+	const base = { channel: 'room', user: 'b', text: 'ordinary', createdAt: now }
+	const lines: string[] = []
+	const write = out.write
+	out.write = (line) => void lines.push(line)
+	try {
+		const root = source.message({ ...base, id: 'root', text: `@${alice.username}` })
+		source.message({ ...base, id: 'old', thread: 'root', createdAt: now + 1 })
+		source.message({ ...base, id: 'quiet', live: true, createdAt: now + 2 })
+		await call('PUT', `/api/channels/${channel}/read`, alice.token, {})
+		expect(await count()).toBe(0)
+		const mention = source.message({
+			...base,
+			id: 'mention',
+			text: `@${alice.username}`,
+			live: true,
+			createdAt: now + 3,
+		})
+		const reply = { ...base, id: 'reply', thread: 'root', live: true, createdAt: now + 4 }
+		const id = source.message(reply)
+		source.message(reply)
+		expect(await count()).toBe(2)
+		expect(lines.filter((l) => l.includes('test: no push'))).toEqual([
+			expect.stringContaining(`push ${mention}:`),
+			expect.stringContaining(`push ${id}:`),
+		])
+		await call('PUT', `/api/messages/${root}/read`, alice.token, {})
+		expect(await count()).toBe(1)
+		await call('PUT', `/api/channels/${channel}/read`, alice.token, {})
+		expect(await count()).toBe(0)
+	} finally {
+		out.write = write
+	}
+})
+
 describe('mentions', () => {
 	test('@username in any case mentions a real user, follows edits, and pushes to a mentioned non-member', async () => {
 		const alice = await account()

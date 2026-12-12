@@ -85,10 +85,13 @@ obvious.
   resizable right-hand split pane on desktop (min 300 px, max 60% of the
   pane) and a full-screen thread view on mobile; on iOS, threads push
   onto the navigation stack. Search hits and pins inside a thread jump
-  directly into that thread and highlight the target reply. Push
-  notifications for regular thread replies notify thread participants
-  and `@mentioned` users, while broadcast replies notify channel members
-  and `@mentioned` users.
+  directly into that thread and highlight the target reply.
+- Push alerts are for personal mentions and replies in watched threads,
+  including replies also posted to the channel. The Home Screen badge
+  counts unread mentions in joined channels and unread watched replies
+  once each, excluding the reader's own posts. The server sends the
+  current count with Web Push and live sync. Mirrors notify only for
+  new live messages, never for history, edits, or replayed events.
 - Read positions and `Mark as unread`
   (`db/migrations/0013_read_positions.sql`, `PUT /api/channels/:id/read`,
   `PUT /api/messages/:id/read`): each member stores one read position
