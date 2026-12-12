@@ -347,6 +347,11 @@ Queue only forward progress and discard queued reads on a manual pause so
 an earlier automatic read cannot undo a later manual mark.
 When inserting an unread line at the bottom of a fully loaded timeline,
 keep the bottom anchored so the line cannot push the last message out of view.
+Mark as unread keeps the marked message itself still, never the row above
+it, so a tall message cannot slide out of view. A scripted smooth scroll
+keeps its target until it arrives or the reader takes over; never let a
+mid-flight distance threshold cancel it. Check both with a message taller
+than half the screen.
 Only forward gestures and message interactions advance channel reads. Opening, resizing
 and receiving messages do not. Measure the anchored edge during divider
 animations because regrouping can change a message's header height.
