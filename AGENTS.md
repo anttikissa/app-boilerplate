@@ -340,6 +340,9 @@ Web channels and threads must share `timelineReader` so a manual unread
 mark pauses reading only until the reader scrolls forward or reopens the view.
 Queue only forward progress and discard queued reads on a manual pause so
 an earlier automatic read cannot undo a later manual mark.
+When inserting an unread line at the bottom of a fully loaded timeline,
+keep the bottom anchored so the line cannot push the last message out of view.
+
 Read-as-you-go must treat reaching the bottom of a fully loaded timeline
 as reading everything, never rely only on per-message visibility
 (fractional pixels can leave the last message "unseen" forever). A

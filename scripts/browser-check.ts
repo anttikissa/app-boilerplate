@@ -474,6 +474,24 @@ try {
 		await sleep(30)
 	}
 	assert.equal(await bob.evaluate(`document.querySelectorAll('.timeline .message').length`), 1000)
+	const newest = `document.getElementById('m-${seededIds.at(-1)}')`
+	await bob.evaluate(`document.querySelector('.timeline').scrollTop = document.querySelector('.timeline').scrollHeight`)
+	await bob.until(
+		`(() => { const t = document.querySelector('.timeline'); return t.scrollTop + t.clientHeight === t.scrollHeight })()`,
+		'bottom of long channel',
+	)
+	const bottomPixel = `Math.round(${newest}.getBoundingClientRect().bottom * devicePixelRatio)`
+	const bottom = await bob.evaluate(bottomPixel)
+	await bob.evaluate(
+		`${newest}.querySelector('.text').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true }))`,
+	)
+	await bob.until(`${newest}.previousElementSibling?.classList.contains('unread-dock')`, 'line above newest message')
+	await bob.evaluate(
+		`Promise.all(document.querySelector('.timeline').getAnimations({subtree:true}).map(a=>a.finished)).then(()=>true)`,
+	)
+	assert.equal(await bob.evaluate(bottomPixel), bottom, 'marking unread keeps the last message in view')
+	await bob.evaluate(`document.querySelector('.timeline .unread-read').click()`)
+	await bob.until(`!document.querySelector('.timeline .unread-line')`, 'dismiss the line')
 
 	// Scroll Bob to message #400, stamp every DOM node, and watch mutations across all 1,000 rows.
 	const topBefore = await bob.evaluate(`(async () => {

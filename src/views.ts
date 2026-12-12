@@ -991,15 +991,13 @@ function channelView(id: string) {
 		go.addEventListener('click', () => scroller.scrollTo({ top: lineTop(line) - 64, behavior: 'smooth' }))
 		read.addEventListener('click', () => markChannelRead(id).catch((e) => toast(e.message)))
 		if (drawLineFor === id && scroller.isConnected) {
-			// Mark as unread: the message above both the old and the new line stays put, so only the messages
-			// between the two lines move, and the line draws outward from the pill.
 			drawLineFor = null
 			const old = items.querySelector(':scope > .unread-line')
 			const target = document.getElementById('m-' + lineTarget)
 			const upper =
 				old && target && old.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING ? old : target
 			const keep = upper?.previousElementSibling ?? target
-			if (keep) keepAt(keep)
+			if (keep && (!atBottom || state.timelines[id]?.after)) keepAt(keep)
 			const was = places()
 			line.classList.add('drawn')
 			line.addEventListener('animationend', () => line.classList.remove('drawn'), { once: true })

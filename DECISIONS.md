@@ -130,7 +130,9 @@ obvious.
   (`light-dark(#2a75dc, #5a9ef5)`); red reads as danger and unread is
   not. `Mark as unread` pauses reading until the reader scrolls on to
   newer messages (more than 40 px) or opens the channel again. The
-  scroll place is remembered for 10 minutes, in memory only. Motion:
+  scroll place is remembered for 10 minutes, in memory only. At the
+  bottom, marking a message unread moves older messages up so the last
+  message stays in view. Motion:
   only the messages between the old and new line positions slide
   (250 ms); the line draws out of the pill (150 ms) and leaves as the
   exact reverse; reduced motion keeps only fades.
