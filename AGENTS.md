@@ -339,8 +339,10 @@ slow render cannot consume the highlight interval.
 Web channels and threads must share `timelineReader` so a manual unread
 mark protects that message from plain touches and scrolling for 3 seconds.
 A direct interaction reads through its target, never through later visible rows.
-Use the same bottom threshold for reading and dismissal. A new gesture may
-stop further reads but must not strand a confirmed read's marker at the bottom.
+A manual unread protection ignores only incidental touches; an explicit
+forward gesture always reads. Use the same bottom threshold for reading
+and dismissal. A new gesture may stop further reads but must not strand
+a confirmed read's marker at the bottom.
 Queue only forward progress and discard queued reads on a manual pause so
 an earlier automatic read cannot undo a later manual mark.
 When inserting an unread line at the bottom of a fully loaded timeline,

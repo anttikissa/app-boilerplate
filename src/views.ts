@@ -1064,7 +1064,7 @@ function channelView(id: string) {
 	}
 	function progress() {
 		if (pendingOpen || !laidOut() || channelOf(state.path) !== id) return
-		if (movingForward) read()
+		if (movingForward) read(undefined, true)
 		settleLine()
 	}
 	function settleLine() {
@@ -1075,7 +1075,7 @@ function channelView(id: string) {
 			const line = items.querySelector<HTMLElement>(':scope > .unread-line')
 			if (!line || !fullyRead() || !laidOut() || !atReadEnd(scroller) || state.timelines[id]?.after) return
 			line.classList.add('fading')
-		}, 500)
+		}, 150)
 	}
 	bind(fullyRead, settleLine)
 	function forward() {

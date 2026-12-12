@@ -133,8 +133,10 @@ obvious.
   (`light-dark(#2a75dc, #5a9ef5)`); red reads as danger and unread is
   not. Opening a channel alone leaves it unread. A forward scroll,
   a 24 px upward swipe at the bottom, or a downward wheel gesture
-  advances reading. At the bottom the line waits 500 ms after scrolling
+  advances reading. At the bottom the line waits 150 ms after scrolling
   stops and fades over 200 ms. A second touch restarts the wait on release.
+  After Mark as unread, a plain touch on the marked message leaves it
+  unread for 3 seconds, but a forward swipe or wheel scroll reads at once.
   Reading and dismissal use the same bottom threshold (under 40 px), and
   a late read confirmation also triggers dismissal at the bottom.
   The scroll place is remembered for 10 minutes,
