@@ -3578,23 +3578,25 @@ dialog.dialog-profile[open] {
 	transition: opacity 800ms var(--ease-out);
 }
 /* Read: the reverse. Copies held where the line was retract it into the fading pill while the messages close the gap. */
-.timeline-body:has(> .leaving) {
+.unread-exit {
 	position: relative;
+	overflow: clip;
+	pointer-events: none;
 }
 .unread-line.leaving,
 .unread-dock.leaving {
 	position: absolute;
 	margin: 0;
 }
-.unread-dock.leaving {
-	left: 0;
-	right: 0;
-}
 .unread-dock.leaving .unread-pill {
-	opacity: 0;
-	scale: 0.95;
-	pointer-events: none;
-	transition-duration: 150ms;
+	transition: none;
+	animation: unread-dismiss 150ms var(--ease-out) forwards;
+}
+@keyframes unread-dismiss {
+	to {
+		opacity: 0;
+		scale: 0.95;
+	}
 }
 .unread-line.leaving::before {
 	animation: unread-undraw-l 150ms var(--ease-out) forwards;

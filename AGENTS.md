@@ -345,6 +345,11 @@ keep the bottom anchored so the line cannot push the last message out of view.
 Only forward gestures advance automatic channel reads. Opening, resizing
 and receiving messages do not. Measure the anchored edge during divider
 animations because regrouping can change a message's header height.
+Check text positions from the first frame of a divider move or dismissal,
+both midway through the channel and at the bottom. Keep exit copies in
+stationary coordinates and verify that the label starts visible.
+Position overlays on their own layer so they never change the offset
+parent of messages. Check that the offline banner preserves screen positions.
 
 Read-as-you-go must treat reaching the bottom of a fully loaded timeline
 as reading everything, never rely only on per-message visibility

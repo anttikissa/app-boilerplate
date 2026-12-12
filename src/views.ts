@@ -955,13 +955,13 @@ function channelView(id: string) {
 	// Stay at the bottom while the reader is there; otherwise keep the message they look at in place,
 	// even when messages above it are edited, deleted, or gain reactions.
 	let atBottom = true
-	let anchor: { el: Element; next: Element | null; top: number } | null = null
+	let anchor: { el: Element; next: Element | null; top: number; bottom?: boolean } | null = null
 	const distance = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
 	// A hidden timeline (detached, or covered by the thread on phones) has no layout: every distance reads 0, as if
 	// the reader were at the bottom, so it neither reads, nor records, nor moves the reader's place.
 	const laidOut = () => scroller.clientHeight > 0
-	const edge = (r: DOMRect) => (atBottom ? r.bottom : r.top)
-	const places = () => new Map([...items.children].map((el) => [el.id, edge(el.getBoundingClientRect())]))
+	const places = () => new Map([...items.children].map((el) => [el.id, el.getBoundingClientRect().bottom]))
+	let beforeSlide: Map<string, number> | undefined
 	// Slides each visible message from where it was to its new place, so adding or removing the line never jumps.
 	const slide = (was: Map<string, number>) => {
 		if (stillMotion()) return
@@ -969,14 +969,20 @@ function channelView(id: string) {
 		for (const el of items.children) {
 			if (!el.id) continue
 			const r = el.getBoundingClientRect()
-			const dy = (was.get(el.id) ?? edge(r)) - edge(r)
+			const dy = (was.get(el.id) ?? r.bottom) - r.bottom
 			if (dy && r.bottom > view.top && r.top < view.bottom)
 				el.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 250, easing: EASE_OUT })
 		}
 	}
-	const keepAt = (el: Element) => {
+	const anchorEdge = (el: HTMLElement, bottom = false) => el.offsetTop + (bottom ? el.offsetHeight : 0)
+	const keepAt = (el: Element, bottom = false) => {
 		atBottom = false
-		anchor = { el, next: el.nextElementSibling, top: (el as HTMLElement).offsetTop - scroller.scrollTop }
+		anchor = {
+			el,
+			next: el.nextElementSibling,
+			top: anchorEdge(el as HTMLElement, bottom) - scroller.scrollTop,
+			bottom,
+		}
 	}
 
 	// The line and its pill; the pill lives in a zero-height sticky dock right after the line, so the browser
@@ -1000,42 +1006,31 @@ function channelView(id: string) {
 				old && target && old.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING ? old : target
 			const keep = upper?.previousElementSibling ?? target
 			if (keep && (!atBottom || state.timelines[id]?.after)) keepAt(keep)
-			const was = places()
+			beforeSlide = places()
 			line.classList.add('drawn')
 			line.addEventListener('animationend', () => line.classList.remove('drawn'), { once: true })
-			requestAnimationFrame(() => {
-				slide(was)
-				syncLine()
-			})
 		}
 		onCleanup(() => {
-			// A moved line just goes; a line that goes because all is read leaves as the exact reverse of its entrance.
-			if (lineTarget || !scroller.isConnected || channelOf(state.path) !== id || stillMotion()) return
+			if (!laidOut() || channelOf(state.path) !== id || stillMotion()) return
 			const view = scroller.getBoundingClientRect()
 			const lr = line.getBoundingClientRect()
 			const pr = pill.getBoundingClientRect()
-			const next = dock.nextElementSibling
-			// A line out of view keeps the message on screen in place, so nothing visible moves.
-			if (!atBottom && next && lr.top >= view.top && lr.bottom <= view.bottom) keepAt(next)
-			const was = places()
-			if (line.classList.contains('fading')) {
-				requestAnimationFrame(() => slide(was))
-				return
+			if (!lineTarget) {
+				const next = dock.nextElementSibling
+				if (!atBottom && next && lr.top >= view.top && lr.bottom <= view.bottom) keepAt(next, true)
+				beforeSlide = places()
 			}
-			// The list removes the line and dock themselves, so copies held in place play the exit.
-			const box = body.getBoundingClientRect()
+			if (line.classList.contains('fading')) return
 			const ghostLine = line.cloneNode() as HTMLElement
 			const ghostDock = dock.cloneNode(true) as HTMLElement
 			ghostLine.className = 'unread-line leaving'
 			ghostDock.className = 'unread-dock leaving'
-			ghostLine.style.cssText += `;top:${lr.top - box.top}px;left:${lr.left - box.left}px;width:${lr.width}px`
-			ghostDock.style.top = (pr.top + pr.bottom) / 2 - box.top + 'px'
-			body.append(ghostLine, ghostDock)
-			requestAnimationFrame(() => slide(was))
-			setTimeout(() => {
-				ghostLine.remove()
-				ghostDock.remove()
-			}, 250)
+			ghostLine.style.cssText += `;top:${lr.top - view.top}px;left:${lr.left - view.left}px;width:${lr.width}px`
+			ghostDock.style.cssText = `top:${(pr.top + pr.bottom) / 2 - view.top}px;left:${pr.left - view.left}px;width:${pr.width}px`
+			const exit = h('div', { class: 'unread-exit' }, ghostLine, ghostDock)
+			exit.inert = true
+			timeline.append(exit)
+			setTimeout(() => exit.remove(), 250)
 		})
 		return line
 	}
@@ -1192,7 +1187,7 @@ function channelView(id: string) {
 			} else scroller.scrollTop = scroller.scrollHeight
 		} else if (anchor) {
 			const target = anchor.el.isConnected ? anchor.el : anchor.next?.isConnected ? anchor.next : null
-			if (target) scroller.scrollTop = (target as HTMLElement).offsetTop - anchor.top
+			if (target) scroller.scrollTop = anchorEdge(target as HTMLElement, anchor.bottom) - anchor.top
 		}
 		entering = false
 		updateJumpButton()
@@ -1223,7 +1218,11 @@ function channelView(id: string) {
 	const resized = new ResizeObserver(keepPlace)
 	resized.observe(items)
 	resized.observe(scroller)
-	new MutationObserver(keepPlace).observe(items, {
+	new MutationObserver(() => {
+		keepPlace()
+		if (beforeSlide) slide(beforeSlide)
+		beforeSlide = undefined
+	}).observe(items, {
 		childList: true,
 		subtree: true,
 		characterData: true,
