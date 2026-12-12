@@ -246,7 +246,8 @@ obvious.
   `document.startViewTransition` and CSS (about 15 lines of JS). Browsers
   without it (Safari before 18, Chrome before 111, Firefox before 144)
   change views without the slide. The browser's own swipe Back keeps its
-  own animation.
+  own animation. Tap transitions ease out in both directions so the view
+  moves immediately. Forward takes 250 ms and Back takes 200 ms.
 - Profile photos (`db/migrations/0008_photos.sql`, `PUT /api/me/photo`,
   `DELETE /api/me/photo`) reverse the earlier decision excluding them.
   Clients crop images to a square of up to 1024 px (WebP with JPEG

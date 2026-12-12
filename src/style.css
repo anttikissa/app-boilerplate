@@ -3573,19 +3573,30 @@ dialog.dialog-profile[open] {
 /* Phone view changes slide like a native app (see slide() in state.ts): a deeper view comes in from the right
    over the old one, and Back moves the view out to the right, uncovering the one beneath. */
 @media (max-width: 40em) and (prefers-reduced-motion: no-preference) {
-	html[data-slide='in']::view-transition-old(root),
-	html[data-slide='out']::view-transition-new(root) {
-		animation: 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both slide-under;
+	html[data-slide='in']::view-transition-group(root) {
+		animation-duration: 250ms;
+	}
+	html[data-slide='out']::view-transition-group(root) {
+		animation-duration: 200ms;
+	}
+	html:is([data-slide='in'], [data-slide='out'])::view-transition-old(root),
+	html:is([data-slide='in'], [data-slide='out'])::view-transition-new(root) {
+		animation-duration: inherit;
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+		animation-fill-mode: both;
+	}
+	html[data-slide='in']::view-transition-old(root) {
+		animation-name: slide-under;
 	}
 	html[data-slide='in']::view-transition-new(root) {
-		animation: 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both slide-from-right;
+		animation-name: slide-from-right;
 	}
 	html[data-slide='out']::view-transition-old(root) {
 		z-index: 1;
-		animation: 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both slide-from-right reverse;
+		animation-name: slide-to-right;
 	}
 	html[data-slide='out']::view-transition-new(root) {
-		animation-direction: reverse;
+		animation-name: slide-from-under;
 	}
 }
 @keyframes slide-from-right {
@@ -3595,6 +3606,17 @@ dialog.dialog-profile[open] {
 }
 @keyframes slide-under {
 	to {
+		translate: -30% 0;
+		filter: brightness(0.9);
+	}
+}
+@keyframes slide-to-right {
+	to {
+		translate: 100% 0;
+	}
+}
+@keyframes slide-from-under {
+	from {
 		translate: -30% 0;
 		filter: brightness(0.9);
 	}

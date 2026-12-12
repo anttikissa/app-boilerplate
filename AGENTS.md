@@ -259,9 +259,11 @@ than a hardcoded `top` offset, so they stay clear of the iOS status bar
 and align with the header text beneath them.
 
 On phones, view changes slide like a native app: a deeper view comes in
-from the right and Back moves it out to the right. Route every web view
-change (push, replace, Back) through `slide()` in `src/state.ts`,
-which wraps it in `document.startViewTransition` and picks the direction
+from the right and Back moves it out to the right. Ease out in both
+directions. Reverse the travel with separate keyframes, because reversing
+the animation also reverses the easing and makes Back start slowly.
+Route every web view change (push, replace, Back) through `slide()` in
+`src/state.ts`, which wraps it in `document.startViewTransition` and picks the direction
 from view depth; keep the motion itself in CSS. Skip the slide when the
 `popstate` event has `hasUAVisualTransition`, because the browser's
 own swipe Back already animated. Code that acts on the new view awaits
