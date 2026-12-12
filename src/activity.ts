@@ -1,5 +1,6 @@
 // The inbox for mentions and replies, with one reading position per history entry.
 import { type ActivityItem, nameOf } from '../shared/chat'
+import { customEmojiNameOf } from '../shared/rules'
 import { api } from './api'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
@@ -41,14 +42,23 @@ export function activityView() {
 			save()
 			void navigateToMessage(item.channelId, item.firstUnread ?? item.id, item.threadId)
 		}
-		const label = item.names.length ? copy.activityThread : copy.activityMention
+		const label = item.reaction ? copy.activityReaction : item.names.length ? copy.activityThread : copy.activityMention
+		const custom = item.reaction && customEmojiNameOf(item.reaction)
+		const file = custom && Object.hasOwn(state.customEmoji, custom) && state.customEmoji[custom]
+		const emoji = file
+			? h('img', { class: 'custom-emoji', src: `/files/${file}`, alt: item.reaction, loading: 'lazy' })
+			: item.reaction
 		return h(
 			'button',
 			{
 				class: 'search-hit activity-item' + (item.firstUnread ? ' unread' : ''),
 				type: 'button',
 				onclick: open,
-				'data-key': item.names.length ? item.threadId : item.id,
+				'data-key': item.reaction
+					? `${item.id}-${item.author.id}-${item.reaction}`
+					: item.names.length
+						? item.threadId
+						: item.id,
 			},
 			face,
 			h(
@@ -58,10 +68,10 @@ export function activityView() {
 					'div',
 					{ class: 'search-hit-meta' },
 					h('span', { class: 'ch-name' }, item.names.join(', ') || nameOf(item.author)),
-					h('time', { datetime: item.createdAt }, when(item.createdAt)),
+					item.createdAt && h('time', { datetime: item.createdAt }, when(item.createdAt)),
 					item.firstUnread && h('span', { class: 'activity-dot', role: 'img', 'aria-label': copy.unreads }),
 				),
-				h('p', { class: 'search-hit-text' }, item.preview),
+				h('p', { class: 'search-hit-text' }, emoji && [copy.reacted, ' ', emoji, ': '], item.preview),
 				h('span', { class: 'search-hit-channel' }, label + ' #' + state.channels[item.channelId]!.name),
 			),
 		)
@@ -74,7 +84,7 @@ export function activityView() {
 			: undefined
 		const offset = old?.getBoundingClientRect().top
 		list.replaceChildren(...items.map(row))
-		const anchor = old && list.querySelector('[data-key="' + old.dataset.key + '"]')
+		const anchor = old && list.querySelector('[data-key="' + CSS.escape(old.dataset.key!) + '"]')
 		if (anchor && offset !== undefined) scroll.scrollTop += anchor.getBoundingClientRect().top - offset
 		else scroll.scrollTop = top || history.state?.activityTop || 0
 	}
@@ -122,13 +132,13 @@ export function activityView() {
 		void load()
 	}
 	bind(
-		() => state.badge,
+		() => [state.badge, state.activityVersion] as const,
 		() => {
 			if (view.isConnected) void load()
 		},
 	)
 	bind(
-		() => state.clock,
+		() => [state.clock, state.customEmojiVersion] as const,
 		() => {
 			if (items.length && view.isConnected) draw()
 		},

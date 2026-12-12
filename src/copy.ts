@@ -17,6 +17,8 @@ export const copy = {
 	unreads: 'Unreads',
 	activityThread: 'Thread in',
 	activityMention: 'Mention in',
+	activityReaction: 'Reaction in',
+	reacted: 'Reacted',
 	noActivity: 'No activity yet.',
 	noUnreadActivity: 'You’re all caught up.',
 	loadingActivity: 'Loading activity...',

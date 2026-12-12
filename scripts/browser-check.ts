@@ -325,8 +325,18 @@ try {
 	await clickReaction(alice, 'Missed')
 	await shows(alice, ['alice: Live', 'alice: Missed [👍 2 mine]'], 'alice reacting')
 	await shows(bob, ['alice: Live', 'alice: Missed [👍 2 mine]'], 'alice reacting, seen by bob')
+	await alice.evaluate(`document.querySelector('a[href="/activity"]').click()`)
+	await alice.until(
+		`document.querySelectorAll('.activity-item').length === 1 && document.querySelector('.activity-item')?.textContent.includes('Reacted 👍: Missed')`,
+		'only the other person’s reaction in Activity',
+	)
 	await clickReaction(bob, 'Missed')
 	await shows(bob, ['alice: Live', 'alice: Missed [👍 1]'], 'bob removing his')
+	await alice.until(
+		`document.querySelector('.activity .empty')?.textContent === 'No activity yet.'`,
+		'live reaction removal in Activity',
+	)
+	await alice.evaluate('history.back()')
 	await shows(alice, ['alice: Live', 'alice: Missed [👍 1 mine]'], 'bob removing his, seen by alice')
 	await clickReaction(alice, 'Missed')
 	await shows(alice, ['alice: Live', 'alice: Missed'], 'alice removing hers')

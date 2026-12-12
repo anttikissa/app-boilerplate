@@ -195,7 +195,8 @@ export type ActivityItem = {
 	author: User
 	names: string[]
 	preview: string
-	createdAt: string
+	reaction: string | null
+	createdAt: string | null
 }
 
 export type Pin = { by: User; at: string }

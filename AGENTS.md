@@ -403,6 +403,9 @@ users) through the upstream API with caching, treating empty labels
 (such as `<#C123|>`) as missing (`||`, never `??`) so imported messages
 never store raw outside IDs or bare `#`.
 
+When refreshing mirrored reactions, keep unchanged rows so their live
+reaction times survive changes to other reactions on the same message.
+
 After importing history, sync membership and seed missing thread watches
 from the stored conversation. Never wait for a live reply to start
 tracking a participant or send historical pushes.

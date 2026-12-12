@@ -407,23 +407,24 @@ export function mirror(source: string) {
 				}
 				if (changed) saveMentions(id, text)
 				const before = db
-					.query<{ k: string }, [string]>(
-						"SELECT coalesce(group_concat(emoji || ' ' || user_id, ','), '') AS k FROM (SELECT * FROM reactions WHERE message_id = ? ORDER BY emoji, user_id)",
+					.query<{ emoji: string; user: string }, [string]>(
+						'SELECT emoji, user_id AS user FROM reactions WHERE message_id = ?',
 					)
-					.get(id)!.k
-				const after = m.deleted
-					? ''
-					: reactions
-							.map((r) => `${r.emoji} ${r.user}`)
-							.sort()
-							.filter((r, i, all) => r !== all[i - 1])
-							.join(',')
-				if (before !== after) {
-					db.query('DELETE FROM reactions WHERE message_id = ?').run(id)
-					const add = db.query(
-						'INSERT OR IGNORE INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)',
+					.all(id)
+				const key = (r: { emoji: string; user: string }) => `${r.user} ${r.emoji}`
+				const pending = new Map((m.deleted ? [] : reactions).map((r) => [key(r), r]))
+				for (const r of before) {
+					if (pending.delete(key(r))) continue
+					db.query('DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?').run(id, r.user, r.emoji)
+					changed = true
+				}
+				for (const r of pending.values()) {
+					db.query('INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)').run(
+						id,
+						r.user,
+						r.emoji,
+						m.createdAt + 1,
 					)
-					if (!m.deleted) for (const r of reactions) add.run(id, r.user, r.emoji, m.createdAt + 1)
 					changed = true
 				}
 				map(m.id, id, m.meta ?? existing?.meta ?? null)

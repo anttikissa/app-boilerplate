@@ -69,6 +69,7 @@ export const [state, setState] = createStore({
 	// Lowercase username of the open profile panel, kept in the URL as ?profile=.
 	profile: profileOf(location),
 	path: location.pathname,
+	activityVersion: 0,
 	badge: 0,
 	serverVersion: BUILD_VERSION,
 	// False on a closed server, which hides sign-up.
@@ -407,6 +408,7 @@ function applyThreadRead(s: State, tr: ThreadRead) {
 function applyDraft(s: State, c: Change) {
 	if (c.type === 'message') {
 		const m = c.message
+		if (m.author.id === s.me?.id) s.activityVersion++
 		const prev = s.messages[m.id]
 		const existed = !!prev
 		const wasDeleted = !!prev?.deletedAt

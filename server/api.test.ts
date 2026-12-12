@@ -490,7 +490,8 @@ test('mirrored history restores missing watches without moving existing reads', 
 	const root = source.message({ ...base, id: 'root' })
 	const reply = { ...base, thread: 'root' }
 	source.message({ ...reply, id: 'old', createdAt: now - 99000000 })
-	source.message({ ...reply, id: 'mine', user: 'a', createdAt: now - 4000 })
+	const mine = { ...reply, id: 'mine', user: 'a', createdAt: now - 4000 }
+	const ownId = source.message(mine)
 	const first = source.message({ ...reply, id: 'one', createdAt: now - 3000 })
 	const latest = source.message({ ...reply, id: 'two', text: '@' + alice.username, createdAt: now - 2000 })
 	source.member('room', 'a', true)
@@ -499,6 +500,26 @@ test('mirrored history restores missing watches without moving existing reads', 
 	expect(await feed('&filter=mentions')).toMatchObject([{ id: latest, firstUnread: latest }])
 	await call('PUT', '/api/messages/' + root + '/read', alice.token, {})
 	source.member('room', 'a', true)
+	source.react('mine', 'b', '👍', true)
+	const all = async () => (await call('GET', '/api/activity', alice.token)).body.items
+	const live = (await all())[0]
+	expect(live).toMatchObject({
+		id: ownId,
+		threadId: root,
+		reaction: '👍',
+		author: { displayName: 'Writer' },
+		preview: 'old',
+		firstUnread: null,
+	})
+	expect(live.createdAt).toBeTruthy()
+	source.message({
+		...mine,
+		reactions: [
+			{ emoji: '👍', users: ['a', 'b'] },
+			{ emoji: ':wave:', users: ['b'] },
+		],
+	})
+	expect(await all()).toMatchObject([live, { id: latest }, { id: ownId, reaction: ':wave:', createdAt: null }])
 	expect(await feed()).toEqual([])
 	source.member('room', 'a', false)
 	expect((await call('GET', '/api/activity', alice.token)).body.items).toEqual([])

@@ -93,6 +93,10 @@ obvious.
   current count with Web Push and live sync. Mirrors notify only for
   new live messages, never for history, edits, or replayed events.
 - Web Activity lists the messages behind the badge, newest first. All
+  also shows other people's reactions to your messages. They do not
+  affect Unreads, the badge or notifications. Imported reactions without
+  a known time appear with the original message and show no time. A
+  history refresh preserves the times of live reactions. All
   and Threads group replies by thread and open the first unread reply,
   or the latest incoming reply if caught up. Mentions lists each mention
   separately. Unreads works with each filter. Opening the list does not
