@@ -408,6 +408,8 @@ obvious.
 
 ## Web controls
 
+- In an empty channel or thread composer, Command-Left and Command-Right
+  navigate browser history. Any text, even a space, keeps native cursor movement.
 - Chat style and clock format belong to the account. Signed-in browsers
   receive changes immediately. Chat style applies to channels and threads. Serve the Latin web fonts locally so reading
   a chat never contacts a font provider. Keep separate light and dark

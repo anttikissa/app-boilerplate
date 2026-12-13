@@ -2740,6 +2740,19 @@ function composerView(channelId: string, threadId: string | null = null) {
 		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
 			e.preventDefault()
 			submit()
+		} else if (
+			!input.value &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			e.metaKey &&
+			!e.ctrlKey &&
+			!e.altKey &&
+			!e.shiftKey &&
+			(e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+			/Mac OS X|iPhone|iPad/.test(navigator.userAgent)
+		) {
+			e.preventDefault()
+			history.go(e.key === 'ArrowLeft' ? -1 : 1)
 		}
 	})
 	const button = h('button', { type: 'button', class: 'primary', onclick: submit }, submitLabel)
