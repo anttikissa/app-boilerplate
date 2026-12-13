@@ -28,6 +28,8 @@ public final class ChatStore {
     public private(set) var threadParentsById: [String: Message] = [:]
     public private(set) var repliesByThread: [String: [Message]] = [:]
     public private(set) var profilesByUsername: [String: User] = [:]
+    /// The latest user change, so open pins and search results can reload when it renames someone they show.
+    public private(set) var lastUserChange: User?
     public private(set) var beforeCursorByChannel: [String: String] = [:]
     /// Set while a channel shows an older window (after a jump), so live messages wait until it reaches the newest.
     public private(set) var afterCursorByChannel: [String: String] = [:]
@@ -524,6 +526,7 @@ public final class ChatStore {
 
     private func patchUser(_ user: User, in m: Message) -> Message {
         var m = m
+        if !m.followRename(of: user) { refetch.insert(m.id) }
         if m.author.id == user.id {
             m.author.displayName = user.displayName
             m.author.username = user.username
@@ -555,6 +558,7 @@ public final class ChatStore {
         for (key, profile) in profilesByUsername where profile.id == user.id { profilesByUsername.removeValue(forKey: key) }
         profilesByUsername[user.username.lowercased()] = user
         if currentUser?.id == user.id { currentUser = user }
+        lastUserChange = user
         for (channelId, list) in messagesByChannel {
             messagesByChannel[channelId] = list.map { patchUser(user, in: $0) }
         }
@@ -564,6 +568,20 @@ public final class ChatStore {
         for (rootId, list) in repliesByThread {
             repliesByThread[rootId] = list.map { patchUser(user, in: $0) }
         }
+        let ids = refetch
+        refetch = []
+        for id in ids { Task { await refetchMessage(id) } }
+    }
+
+    /// Messages a rename could not patch safely, to replace with the server's copy.
+    private var refetch: Set<String> = []
+
+    private func refetchMessage(_ id: String) async {
+        guard let baseURL, let token, let message = try? await api.getMessage(baseURL: baseURL, token: token, messageId: id),
+            existingMessage(id: id, channelId: message.channelId, threadId: message.threadId) != nil
+        else { return }
+        upsert(message: message)
+        persistCache()
     }
 
     /// Puts a user's new status on the current user, cached profile, and on every loaded message they wrote.

@@ -677,6 +677,11 @@ private struct PinnedMessagesSheet: View {
                     loadError = error.localizedDescription
                 }
             }
+            // A rename rewrites mentions on the server; reload pins that show the old name.
+            .onChange(of: store.lastUserChange) { _, user in
+                guard let user, pins.contains(where: { $0.showsOldName(of: user) }) else { return }
+                Task { if let fresh = try? await store.pins(in: channel.id) { pins = fresh } }
+            }
         }
     }
 }

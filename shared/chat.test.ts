@@ -1,6 +1,6 @@
 // Unit tests for shared inline message link and @mention tokenization.
 import { describe, expect, test } from 'bun:test'
-import { mentionNames, messageParts, renameMentions } from './chat'
+import { followRename, mentionNames, messageParts, renameMentions } from './chat'
 
 const alice = { id: 'u1', username: 'alice' }
 
@@ -49,6 +49,21 @@ describe('messageParts', () => {
 		expect(renameMentions('@Old hi @old. https://example.com/@old @olde', 'old', 'new.name')).toBe(
 			'@new.name hi @new.name. https://example.com/@old @olde',
 		)
+	})
+
+	test('follows a rename in a held message, unless the new name belongs to someone else there', () => {
+		const m = {
+			text: '@ann and @bob',
+			mentions: [
+				{ id: 'u1', username: 'ann' },
+				{ id: 'u2', username: 'bob' },
+			],
+		}
+		expect(followRename(m, { id: 'u1', username: 'anna' })).toBe(true)
+		expect(m.text).toBe('@anna and @bob')
+		// Swapped while away: anna is now bob, and bob is not updated yet.
+		expect(followRename(m, { id: 'u1', username: 'Bob' })).toBe(false)
+		expect(m.text).toBe('@anna and @bob')
 	})
 
 	test('ignores unsafe schemes and malformed URLs', () => {

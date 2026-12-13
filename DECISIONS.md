@@ -259,7 +259,10 @@ obvious.
   it fits, else their handle, and follows Slack renames. Message text
   keeps readable `@name` mentions; a rename rewrites the person's
   mentions in stored messages, so search and every reader keep working
-  without id tokens in the text.
+  without id tokens in the text. The rewrite is one transaction that
+  records only the user change (plus broadcast replies whose parent
+  excerpt changed), however many messages it touches; each client
+  rewrites the mentions in what it holds.
 
 ## Accounts
 

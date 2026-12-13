@@ -128,6 +128,7 @@ public protocol ChatAPI: Sendable {
     func getMembers(baseURL: URL, token: String, channelId: String) async throws -> [User]
     func uploadFile(baseURL: URL, token: String, data: Data, name: String) async throws -> Attachment
     func postMessage(baseURL: URL, token: String, channelId: String, text: String, files: [Attachment], threadId: String?, alsoSend: Bool, nonce: String) async throws -> Message
+    func getMessage(baseURL: URL, token: String, messageId: String) async throws -> Message
     func editMessage(baseURL: URL, token: String, messageId: String, text: String, files: [Attachment]) async throws -> Message
     func deleteMessage(baseURL: URL, token: String, messageId: String) async throws -> Message
     func pinMessage(baseURL: URL, token: String, messageId: String) async throws -> Message
@@ -522,6 +523,17 @@ public final class LiveChatAPI: ChatAPI {
             path: "/api/messages/\(encoded)",
             token: token,
             body: EditMessageRequest(text: text, files: files),
+            retrySafe: true
+        )
+    }
+
+    public func getMessage(baseURL: URL, token: String, messageId: String) async throws -> Message {
+        let encoded = encodePathSegment(messageId)
+        return try await request(
+            baseURL: baseURL,
+            method: "GET",
+            path: "/api/messages/\(encoded)",
+            token: token,
             retrySafe: true
         )
     }

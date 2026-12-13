@@ -260,11 +260,62 @@ public struct Attachment: Codable, Equatable, Hashable, Sendable {
 /// A user that a message mentions as @username.
 public struct Mention: Codable, Equatable, Sendable {
     public let id: String
-    public let username: String
+    public var username: String
 
     public init(id: String, username: String) {
         self.id = id
         self.username = username
+    }
+}
+
+/// Finds safe http(s) links and @mentions in message text, as messageParts in shared/chat.ts does.
+public enum MessageText {
+    /// Safe http(s) URLs, trimmed of trailing sentence punctuation and unmatched closing brackets.
+    public static func links(in text: String) -> [(range: Range<String.Index>, url: URL)] {
+        let urlPattern = try! NSRegularExpression(pattern: #"(?<![\w])https?://[^\s<>"`]+"#, options: .caseInsensitive)
+        let trailingPunct: Set<Character> = [".", ",", ";", ":", "!", "?", "'", "\"", "\u{2019}", "\u{201D}", "\u{00BB}", "\u{2026}"]
+        let bracketPairs: [(Character, Character)] = [("(", ")"), ("[", "]"), ("{", "}")]
+        var links: [(range: Range<String.Index>, url: URL)] = []
+        for match in urlPattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let rawRange = Range(match.range, in: text) else { continue }
+            var end = rawRange.upperBound
+            while end > rawRange.lowerBound {
+                let candidate = text[rawRange.lowerBound..<end]
+                guard let last = candidate.last else { break }
+                if trailingPunct.contains(last) {
+                    end = text.index(before: end)
+                    continue
+                }
+                if let pair = bracketPairs.first(where: { $0.1 == last }) {
+                    let opens = candidate.filter { $0 == pair.0 }.count
+                    let closes = candidate.filter { $0 == pair.1 }.count
+                    if closes > opens {
+                        end = text.index(before: end)
+                        continue
+                    }
+                }
+                break
+            }
+            let raw = String(text[rawRange.lowerBound..<end])
+            guard let components = URLComponents(string: raw),
+                let scheme = components.scheme?.lowercased(),
+                scheme == "http" || scheme == "https",
+                let host = components.host,
+                host.rangeOfCharacter(from: .alphanumerics) != nil,
+                !host.hasPrefix("."), !host.hasSuffix("."),
+                let url = components.url
+            else { continue }
+            links.append((rawRange.lowerBound..<end, url))
+        }
+        return links
+    }
+
+    /// Every @username match; group 1 is the name. Matches shared/chat.ts mentionPattern: a period after a
+    /// mention ends the sentence.
+    public static func mentions(in text: String) -> [NSTextCheckingResult] {
+        let pattern = try! NSRegularExpression(
+            pattern: #"(?<![\p{L}\p{M}\p{N}_@])@([\p{L}\p{M}\p{N}_.-]{1,20}[\p{L}\p{M}\p{N}_-])(?![\p{L}\p{M}\p{N}_-])"#)
+        return pattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
     }
 }
 
@@ -274,7 +325,7 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public var author: User
     /// created, joined, left, added, renamed, pinned or unpinned for a system message; nil for a normal message.
     public let kind: String?
-    public let text: String
+    public var text: String
     public let files: [Attachment]
     public let createdAt: String
     public let editedAt: String?
@@ -289,11 +340,38 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     /// Non-null on root messages that have at least one non-deleted reply.
     public var thread: ThreadSummary?
     public var reactions: [Reaction]
-    public let mentions: [Mention]
+    public var mentions: [Mention]
 
     public var isDeleted: Bool { deletedAt != nil }
     public var isEdited: Bool { editedAt != nil && deletedAt == nil }
     public var isSystem: Bool { kind != nil }
+
+    /// Whether this copy shows an older username for user, as its author or in its @mentions.
+    public func showsOldName(of user: User) -> Bool {
+        (author.id == user.id && author.username != user.username)
+            || mentions.contains { $0.id == user.id && $0.username != user.username }
+    }
+
+    /// Writes user's current username into the @mentions of them, as the server did on the rename. Returns
+    /// false, changing nothing, when another person here already has that name (two people swapped names while
+    /// the app was away); then only a fresh copy from the server is right. Matches followRename in shared/chat.ts.
+    public mutating func followRename(of user: User) -> Bool {
+        guard let i = mentions.firstIndex(where: { $0.id == user.id }), mentions[i].username != user.username else { return true }
+        let key = user.username.lowercased()
+        if mentions.contains(where: { $0.id != user.id && $0.username.lowercased() == key }) { return false }
+        let old = mentions[i].username.lowercased()
+        let links = MessageText.links(in: text).map { $0.range }
+        let out = NSMutableString(string: text)
+        for match in MessageText.mentions(in: text).reversed() {
+            guard let name = Range(match.range(at: 1), in: text), text[name].lowercased() == old,
+                let whole = Range(match.range, in: text), !links.contains(where: { whole.overlaps($0) })
+            else { continue }
+            out.replaceCharacters(in: match.range, with: "@" + user.username)
+        }
+        text = out as String
+        mentions[i].username = user.username
+        return true
+    }
 
     /// The text a message stands for where only text fits (pins list, threads): its text, else its file names.
     public var summary: String {

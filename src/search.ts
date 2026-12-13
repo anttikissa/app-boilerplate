@@ -1,10 +1,10 @@
 // Hello's search: the quick-search box (Cmd/Ctrl+F or the magnifier) over the current view, and the full message
 // results page. Selecting a message opens it in the channel, however far back it is.
-import { nameOf, type Message, type SearchResult, type User } from '../shared/chat'
+import { nameOf, showsOldName, type Message, type SearchResult, type User } from '../shared/chat'
 import { api } from './api'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
-import { bind, h, onHeaderTopTap, topJump } from './dom'
+import { bind, h, onHeaderTopTap, scope, topJump } from './dom'
 import { chevronLeftIcon } from './threads'
 import { channelOf, navigate, navigateToMessage, openProfile, setState, slide, state } from './state'
 
@@ -115,8 +115,17 @@ function openSearch() {
 		list,
 	)
 	const close = () => d.close()
+	// A rename rewrites mentions on the server, so search again for results that show the old name.
+	let shown: SearchResult[] = []
+	const stopRenames = scope(() =>
+		bind(
+			() => state.lastUser,
+			(u) => u && shown.some((r) => showsOldName(r.message, u)) && d.open && boxInput.dispatchEvent(new Event('input')),
+		),
+	)
 	d.addEventListener('close', () => {
 		clearTimeout(timer)
+		stopRenames()
 		d.remove()
 	})
 	d.addEventListener('click', (e) => e.target === d && close())
@@ -184,6 +193,7 @@ function openSearch() {
 
 	function render(q: string, people: User[] = [], messages: SearchResult[] = []) {
 		rows.length = 0
+		shown = messages
 		const parts: Node[] = []
 		const all = Object.values(state.channels)
 		if (!q) {
@@ -345,6 +355,16 @@ export function searchView() {
 	bind(
 		() => state.clock,
 		() => results.replaceChildren(...hits.map(hitView)),
+	)
+	// A rename rewrites mentions on the server, so search again when results show the old name.
+	bind(
+		() => state.lastUser,
+		(u) => {
+			if (u && asked && hits.some((r) => showsOldName(r.message, u))) {
+				next = null
+				load(asked, 0)
+			}
+		},
 	)
 
 	async function load(q: string, offset: number) {

@@ -82,6 +82,28 @@ describe('mirror message repair', () => {
 		m.user({ id: 'U7', names: ['ville.j'], displayName: 'Ville' })
 		expect(m.name('U7')).toBe('ville.j')
 		expect(m.messagesMatching('*')).toContainEqual({ id: 'C7/1', text: 'hi @ville.j.' })
+		// One user change, plus a change only for the broadcast reply whose parent excerpt holds the mention.
+		m.message({
+			id: 'C7/2',
+			channel: 'C7',
+			user: 'U8',
+			text: 'yes',
+			thread: 'C7/1',
+			alsoSend: true,
+			createdAt: 1_700_000_002_000,
+		})
+		m.message({ id: 'C7/3', channel: 'C7', user: 'U8', text: 'no', thread: 'C7/1', createdAt: 1_700_000_003_000 })
+		const seq = db.query<{ seq: number }, []>('SELECT max(seq) AS seq FROM changes').get()!.seq
+		m.user({ id: 'U7', names: ['vj'], displayName: 'Ville' })
+		const changes = db
+			.query<{ type: string; text: string }, [number]>(
+				'SELECT c.type, coalesce(m.text, u.username) AS text FROM changes c LEFT JOIN messages m ON m.id = c.item_id LEFT JOIN users u ON u.id = c.item_id WHERE c.seq > ? ORDER BY c.seq',
+			)
+			.all(seq)
+		expect(changes).toEqual([
+			{ type: 'message', text: 'yes' },
+			{ type: 'user', text: 'vj' },
+		])
 	})
 
 	test('moves read positions back only on live marks, never on catch-up', () => {

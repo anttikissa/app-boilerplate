@@ -177,3 +177,4 @@ If a release containing a `-- breaking` migration fails after the migration has 
 ## TODO
 
 - Mentions of a deleted account keep its old `@name` text, so a new account that takes the freed name looks mentioned in old messages (it is not notified or linked). Slack instead shows the deleted person's old name.
+- An edit opened before a rename saves the old `@name`, which drops or redirects that mention.

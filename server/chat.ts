@@ -449,16 +449,21 @@ export function renameUser(id: string, username: string) {
 		const old = db.query<{ username: string }, [string]>('SELECT username FROM users WHERE id = ?').get(id)!.username
 		if (old === username) return
 		db.query('UPDATE users SET username = ?, username_key = ? WHERE id = ?').run(username, usernameKey(username), id)
+		// Clients rewrite the mentions they hold on the user change, so only broadcast replies, whose parent excerpt
+		// the server cuts from the rewritten text, need their own change.
 		const update = db.query('UPDATE messages SET text = ? WHERE id = ?')
+		const replies = db.query<{ id: string; channel_id: string }, [string]>(
+			'SELECT id, channel_id FROM messages WHERE thread_id = ? AND also_send = 1',
+		)
 		for (const m of db
-			.query<{ id: string; text: string; channel_id: string }, [string]>(
-				'SELECT m.id, m.text, m.channel_id FROM mentions u JOIN messages m ON m.id = u.message_id WHERE u.user_id = ?',
+			.query<{ id: string; text: string }, [string]>(
+				'SELECT m.id, m.text FROM mentions u JOIN messages m ON m.id = u.message_id WHERE u.user_id = ?',
 			)
 			.all(id)) {
 			const text = renameMentions(m.text, old, username)
 			if (text === m.text) continue
 			update.run(text, m.id)
-			record('message', m.id, m.channel_id)
+			for (const r of replies.all(m.id)) record('message', r.id, r.channel_id)
 		}
 		record('user', id, null)
 	})()

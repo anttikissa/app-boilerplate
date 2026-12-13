@@ -428,7 +428,11 @@ and never let `@username` matches split a URL path.
 
 Mentions keep pointing at the same person across renames: change a
 username only through `renameUser()` in `server/chat.ts`, which also
-rewrites that person's `@mentions` in stored messages, and look usernames
+rewrites that person's `@mentions` in stored messages. A rename records
+one `user` change, never one change per message; each client rewrites
+that person's mentions in every copy it holds (timelines, threads,
+caches, pins, search) and refetches a message where the new name is
+already another mention's. Look usernames
 up by `username_key` (`usernameKey()`), never by `username`, because
 SQLite's `NOCASE` folds only A to Z.
 

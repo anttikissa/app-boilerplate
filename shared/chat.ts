@@ -104,6 +104,26 @@ export function renameMentions(text: string, from: string, to: string) {
 	)
 }
 
+// Writes user's current username into a held message's @mentions of them, as the server did on the rename.
+// Returns false, changing nothing, when another person in the message already has that name (two people
+// swapped names while the client was away); then only a fresh copy from the server is right.
+export function followRename(
+	m: { text: string; mentions: { id: string; username: string }[] },
+	user: { id: string; username: string },
+) {
+	const mine = m.mentions.find((x) => x.id === user.id)
+	if (!mine || mine.username === user.username) return true
+	const key = user.username.toLowerCase()
+	if (m.mentions.some((x) => x.id !== user.id && x.username.toLowerCase() === key)) return false
+	m.text = renameMentions(m.text, mine.username, user.username)
+	mine.username = user.username
+	return true
+}
+
+// Whether a message copy shows an older username for user, as its author or in its @mentions.
+export const showsOldName = (m: Message, user: User) =>
+	[m.author, ...m.mentions].some((x) => x.id === user.id && x.username !== user.username)
+
 // Usernames mentioned with @username outside HTTP(S) URLs.
 export function mentionNames(text: string) {
 	const urls = urlSpans(text)

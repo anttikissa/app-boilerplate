@@ -13,6 +13,7 @@ import type {
 	Status,
 	ThreadRead,
 } from '../shared/chat'
+import { followRename } from '../shared/chat'
 import { tid, tidTime } from '../shared/tid'
 import { parse, stringify } from '../shared/ason'
 import { api, ApiError } from './api'
@@ -70,6 +71,8 @@ export const [state, setState] = createStore({
 	profile: profileOf(location),
 	path: location.pathname,
 	activityVersion: 0,
+	// The latest user change, so open pins and search results can reload when it renames someone they show.
+	lastUser: null as Profile | null,
 	badge: 0,
 	serverVersion: BUILD_VERSION,
 	// False on a closed server, which hides sign-up.
@@ -464,13 +467,24 @@ function applyDraft(s: State, c: Change) {
 
 function applyUser(s: State, u: Profile) {
 	const key = u.username.toLowerCase()
-	for (const [k, p] of Object.entries(s.profiles)) if (p?.id === u.id && k !== key) delete s.profiles[k]
+	let renamed = s.me?.id === u.id && s.me.username !== u.username
+	for (const [k, p] of Object.entries(s.profiles)) {
+		if (p?.id !== u.id) continue
+		if (p.username !== u.username) renamed = true
+		if (k !== key) delete s.profiles[k]
+	}
+	s.lastUser = structuredClone(u)
 	const copy = structuredClone(u)
 	if (s.profiles[key]) reconcile(copy)(s.profiles[key])
 	else s.profiles[key] = copy
 	delete s.profileErrors[key]
 	if (s.me?.id === u.id) reconcile(structuredClone(u))(s.me)
 	for (const m of Object.values(s.messages)) {
+		if (m.author.id === u.id && m.author.username !== u.username) renamed = true
+		if (m.mentions.some((x) => x.id === u.id && x.username !== u.username)) {
+			renamed = true
+			if (!followRename(m, u)) queueMicrotask(() => refetchMessage(m.id))
+		}
 		if (m.author.id === u.id) {
 			m.author.displayName = u.displayName
 			m.author.username = u.username
@@ -500,6 +514,14 @@ function applyUser(s: State, u: Profile) {
 			m.pinned.by.status = u.status
 		}
 	}
+	// Activity previews hold mentions as plain text, so reload them.
+	if (renamed) s.activityVersion++
+}
+
+// Replaces a held message with the server's copy, for one a rename could not patch safely.
+async function refetchMessage(id: string) {
+	const m = await api<Message>('GET', `/api/messages/${id}`).catch(() => null)
+	if (m) setState((s) => void (s.messages[id] && upsertMessage(s, m)))
 }
 
 function applyStatus(s: State, userId: string, status: Status | null) {

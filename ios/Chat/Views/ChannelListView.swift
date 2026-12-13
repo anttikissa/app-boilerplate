@@ -37,6 +37,12 @@ public struct ChannelListView: View {
             search = found
             searched = q
         }
+        // A rename rewrites mentions on the server, so search again when results show the old name.
+        .onChange(of: store.lastUserChange) { _, user in
+            guard let user, !searched.isEmpty, search?.results.contains(where: { $0.message.showsOldName(of: user) }) == true else { return }
+            let q = searched
+            Task { if let found = try? await store.search(q), searched == q { search = found } }
+        }
         .listStyle(.insetGrouped)
         .navigationTitle("Channels")
         .refreshable {

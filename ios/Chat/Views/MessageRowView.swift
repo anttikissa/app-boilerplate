@@ -375,54 +375,18 @@ public struct MessageRowView: View {
     /// the viewer's own mention also gets a tinted background.
     static func mentionText(_ text: String, mentions: [Mention], me: String?) -> AttributedString {
         var out = AttributedString(text)
-        let fullRange = NSRange(text.startIndex..., in: text)
-
-        var linkRanges: [Range<String.Index>] = []
-        let urlPattern = try! NSRegularExpression(pattern: #"(?<![\w])https?://[^\s<>"`]+"#, options: .caseInsensitive)
-        let trailingPunct: Set<Character> = [".", ",", ";", ":", "!", "?", "'", "\"", "\u{2019}", "\u{201D}", "\u{00BB}", "\u{2026}"]
-        let bracketPairs: [(Character, Character)] = [("(", ")"), ("[", "]"), ("{", "}")]
-        for match in urlPattern.matches(in: text, range: fullRange) {
-            guard let rawRange = Range(match.range, in: text) else { continue }
-            var end = rawRange.upperBound
-            while end > rawRange.lowerBound {
-                let candidate = text[rawRange.lowerBound..<end]
-                guard let last = candidate.last else { break }
-                if trailingPunct.contains(last) {
-                    end = text.index(before: end)
-                    continue
-                }
-                if let pair = bracketPairs.first(where: { $0.1 == last }) {
-                    let opens = candidate.filter { $0 == pair.0 }.count
-                    let closes = candidate.filter { $0 == pair.1 }.count
-                    if closes > opens {
-                        end = text.index(before: end)
-                        continue
-                    }
-                }
-                break
-            }
-            let raw = String(text[rawRange.lowerBound..<end])
-            guard let components = URLComponents(string: raw),
-                let scheme = components.scheme?.lowercased(),
-                scheme == "http" || scheme == "https",
-                let host = components.host,
-                host.rangeOfCharacter(from: .alphanumerics) != nil,
-                !host.hasPrefix("."), !host.hasSuffix("."),
-                let url = components.url,
-                let range = Range(rawRange.lowerBound..<end, in: out)
-            else { continue }
-            linkRanges.append(rawRange.lowerBound..<end)
-            out[range].link = url
+        let links = MessageText.links(in: text)
+        for link in links {
+            guard let range = Range(link.range, in: out) else { continue }
+            out[range].link = link.url
             out[range].foregroundColor = Theme.accent
             out[range].underlineStyle = .single
         }
+        let linkRanges = links.map { $0.range }
 
         guard !mentions.isEmpty else { return out }
         let ids = Dictionary(mentions.map { ($0.username.lowercased(), $0.id) }, uniquingKeysWith: { a, _ in a })
-        // Matches shared/chat.ts mentionPattern: a period after a mention ends the sentence.
-        let pattern = try! NSRegularExpression(
-            pattern: #"(?<![\p{L}\p{M}\p{N}_@])@([\p{L}\p{M}\p{N}_.-]{1,20}[\p{L}\p{M}\p{N}_-])(?![\p{L}\p{M}\p{N}_-])"#)
-        for match in pattern.matches(in: text, range: fullRange) {
+        for match in MessageText.mentions(in: text) {
             guard let name = Range(match.range(at: 1), in: text), let id = ids[text[name].lowercased()],
                 let whole = Range(match.range, in: text),
                 !linkRanges.contains(where: { whole.overlaps($0) }),
