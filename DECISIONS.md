@@ -424,6 +424,11 @@ obvious.
   receive changes immediately. Chat style applies to channels and threads. Serve the Latin web fonts locally so reading
   a chat never contacts a font provider. Keep separate light and dark
   weights because light text on a dark background looks heavier.
+- Measure the same rounded quarter-line gap from the last text line to
+  the visible reply avatars and reaction pills in chat and its preview.
+  Exclude transparent tap padding from that measurement. Message spacing
+  sets the gap between groups in channels, threads and the preview. Keep
+  messages inside a group together regardless of that setting.
 
 The first time the app needs one of these, build it as an app
 component; later uses reuse it.

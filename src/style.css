@@ -1069,7 +1069,8 @@ button.back {
 	justify-content: flex-end;
 	gap: var(--space-2);
 }
-.timeline [role='log'] {
+.timeline [role='log'],
+.style-preview > :first-child {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
@@ -1082,8 +1083,9 @@ button.back {
 	font-size: 0.875rem;
 }
 .message {
+	--message-inset: calc((var(--chat-message-gap) - var(--space-1)) / 2);
 	position: relative;
-	padding: var(--space-2);
+	padding: var(--message-inset) var(--space-2);
 	border-radius: var(--radius-md);
 	display: flex;
 	flex-direction: column;
@@ -1234,8 +1236,8 @@ button.nick:disabled {
 	display: none;
 }
 .message.continued {
-	padding-top: 2px;
-	margin-top: -6px;
+	padding-top: 0;
+	margin-top: calc(var(--space-1) - var(--message-inset));
 }
 .message.continued .avatar,
 .message.continued .avatar-button,
@@ -1743,12 +1745,14 @@ dialog.crop input[type='range'] {
 	border-radius: 8px;
 	border: 1px solid var(--divider);
 }
+.message-main :is(.thread-strip, .reactions) {
+	margin-top: calc(var(--chat-detail) - var(--space-1) - var(--detail-inset, 0px));
+}
 .reactions {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
-	padding-top: calc(var(--chat-detail) - var(--space-1));
 }
 .reaction {
 	display: inline-flex;
@@ -3667,15 +3671,16 @@ dialog.dialog-profile[open] {
 }
 
 .thread-strip {
-	margin-top: calc(var(--chat-detail) - var(--space-1));
+	--strip-avatar: 22px;
+	--detail-inset: calc(var(--space-1) + 1px);
 	display: flex;
 	align-items: center;
 	justify-content: flex-start;
 	gap: 8px;
 	width: 100%;
 	max-width: 100%;
-	min-height: 32px;
-	padding: 4px 8px 4px 5px;
+	min-height: calc(var(--strip-avatar) + 2 * var(--detail-inset));
+	padding: var(--space-1) var(--space-2) var(--space-1) var(--detail-inset);
 	border: 1px solid transparent;
 	border-radius: var(--radius-md);
 	background-color: transparent;
@@ -3707,17 +3712,18 @@ dialog.dialog-profile[open] {
 	gap: 4px;
 	flex-shrink: 0;
 }
-.avatar.strip-av {
-	width: 22px;
-	height: 22px;
+.avatar.strip-av,
+.thread-strip > img {
+	width: var(--strip-avatar);
+	height: var(--strip-avatar);
 	font-size: 0.625rem;
 }
 .strip-more {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-width: 22px;
-	height: 22px;
+	min-width: var(--strip-avatar);
+	height: var(--strip-avatar);
 	padding: 0 5px;
 	border-radius: 999px;
 	background-color: var(--surface);

@@ -11,12 +11,14 @@ export const faces = [
 	'Hanken Grotesk',
 	'Work Sans',
 ] as const
+export const messageGaps = [8, 12, 16, 20]
 export const defaults = {
 	face: 'System' as (typeof faces)[number],
 	size: 16,
 	leading: 22,
 	name: 1.25,
 	paragraph: 0.5,
+	messageGap: 20,
 	light: 400,
 	dark: 300,
 }

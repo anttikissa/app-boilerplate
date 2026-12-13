@@ -59,12 +59,20 @@ test('display preferences belong only to the signed-in account', async () => {
 		b = await account()
 	const path = '/api/me/preferences'
 	const prefs = async (token: string) => (await call('GET', '/api/me', token)).body.preferences
-	const style = { face: 'Inter', size: 16, leading: 22, name: 1.25, paragraph: 0.5, light: 500, dark: 300 } as const
+	const style = {
+		face: 'Inter',
+		size: 16,
+		leading: 22,
+		name: 1.25,
+		paragraph: 0.5,
+		messageGap: 12,
+		light: 500,
+		dark: 300,
+	} as const
 	expect(await prefs(a.token)).toBeNull()
 	const cursor = (await call('GET', '/api/version')).body.seq
 	expect((await call('PATCH', path, a.token, { chatStyle: style })).status).toBe(200)
 	await call('PATCH', path, a.token, { clock: '24' })
-	await call('PATCH', path, a.token, { initial: true, clock: '12' })
 	expect((await call('PATCH', path, a.token, { chatStyle: { ...style, leading: 90 } })).status).toBe(422)
 	const expected = { clock: '24', chatStyle: style } as const
 	expect(await prefs(a.token)).toEqual(expected)

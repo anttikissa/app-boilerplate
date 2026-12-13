@@ -1,5 +1,5 @@
 // Preview the account's chat typography for channels and threads.
-import { defaults, faces, limits } from '../shared/preferences'
+import { defaults, faces, limits, messageGaps } from '../shared/preferences'
 import { savePreferences } from './state'
 import { h, onHeaderTopTap, topJump } from './dom'
 import { rangeControl } from './range'
@@ -19,6 +19,11 @@ const labels = {
 }
 
 const samples = [
+	[
+		['venla', 'Venla Mäkinen', 'Coffee at ten?'],
+		['olli', 'Olli Korhonen', 'See you there!'],
+		['sara', 'Sara Niskanen', "I'll bring the buns."],
+	],
 	[
 		[
 			'venla',
@@ -78,7 +83,7 @@ const presets: Record<string, typeof defaults> = {
 const family = (face: string) => (face === 'System' ? 'system-ui' : '"' + face + '", system-ui')
 const style = { ...defaults }
 export function applyChatStyle(value: typeof defaults) {
-	Object.assign(style, value)
+	Object.assign(style, defaults, value)
 	const { face, size, leading, name, paragraph, light, dark } = style
 	const root = document.documentElement.style
 	root.setProperty('--chat-face', family(face))
@@ -87,6 +92,7 @@ export function applyChatStyle(value: typeof defaults) {
 	root.setProperty('--chat-name-gap', (name - 1) * leading + 'px')
 	root.setProperty('--chat-paragraph', paragraph * leading + 'px')
 	root.setProperty('--chat-detail', Math.ceil(leading / 4) + 'px')
+	root.setProperty('--chat-message-gap', style.messageGap + 'px')
 	root.setProperty('--chat-light', String(light))
 	root.setProperty('--chat-dark', String(dark))
 }
@@ -105,7 +111,7 @@ export function chatStyleView() {
 	let sample = 0
 	function show() {
 		const pair = samples[sample]!
-		const photo = (id: string, size: number) =>
+		const photo = (id: string, size?: number) =>
 			h('img', { src: '/chat-style/' + id + '.webp', alt: '', width: size, height: size })
 		messages.replaceChildren(
 			...pair.map(([id, name, ...paragraphs], i) =>
@@ -119,26 +125,28 @@ export function chatStyleView() {
 						h(
 							'div',
 							{ class: 'message-main' },
-							h('header', {}, h('span', { class: 'nick' }, name), h('time', {}, i ? '10:26' : '10:24')),
+							h('header', {}, h('span', { class: 'nick' }, name), h('time', {}, ['10:24', '10:26', '10:27'][i])),
 							h(
 								'p',
 								{ class: 'text' },
 								paragraphs.map((p) => h('span', { class: 'para' }, p)),
 							),
-							i
-								? h(
-										'div',
-										{ class: 'reactions' },
-										['👍 3', '👀 2'].map((r) => h('span', { class: 'reaction' }, r)),
-									)
-								: h(
-										'div',
-										{ class: 'thread-strip' },
-										photo(pair[1][0], 20),
-										photo(id, 20),
-										h('strong', {}, '4 replies'),
-										h('time', {}, 'Last reply at 10:32'),
-									),
+							i === 2
+								? null
+								: i
+									? h(
+											'div',
+											{ class: 'reactions' },
+											['👍 3', '👀 2'].map((r) => h('span', { class: 'reaction' }, r)),
+										)
+									: h(
+											'div',
+											{ class: 'thread-strip' },
+											photo(pair[1][0]),
+											photo(id),
+											h('strong', {}, '4 replies'),
+											h('time', {}, 'Last reply at 10:32'),
+										),
 						),
 					),
 				),
@@ -246,6 +254,12 @@ export function chatStyleView() {
 		h('div', {}, h('div', { class: 'style-line' }, 'Leading', measure), slider.el),
 		choices('name', 'Leading after the name', [1, 1.25, 1.5, 2], ['1×', '1.25×', '1.5×', '2×']),
 		choices('paragraph', 'Paragraph spacing', [0.25, 0.5, 0.75, 1], ['¼ line', '½ line', '¾ line', '1 line']),
+		choices(
+			'messageGap',
+			'Message spacing',
+			messageGaps,
+			messageGaps.map((n) => n + ' px'),
+		),
 		h('h2', {}, 'Typeface'),
 		choices(
 			'face',

@@ -262,24 +262,6 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 		return 'guest'
 	}
 	const { seq, version } = me
-	const clock = localStorage.getItem('clock'),
-		raw = localStorage.getItem('chatStyle')
-	if (clock || raw) {
-		try {
-			if (!me.preferences)
-				me.preferences = (
-					await api('PATCH', '/api/me/preferences', {
-						initial: true,
-						clock: clock ?? 'auto',
-						chatStyle: raw ? parse(raw) : defaults,
-					})
-				).preferences
-			localStorage.removeItem('clock')
-			localStorage.removeItem('chatStyle')
-		} catch (e) {
-			toast((e as Error).message)
-		}
-	}
 	if (me.preferences) setState((s) => receivePreferences(s, seq, me.preferences!))
 	const [{ channels }, { emoji }] = await Promise.all([
 		api<{ channels: Channel[] }>('GET', '/api/channels'),
