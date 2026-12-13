@@ -297,13 +297,20 @@ For full-height web app or chat shells, keep the shell in normal
 document flow at `height: 100%` inside `html:has(.app)` with
 `height: min(100lvh, calc(100% + env(safe-area-inset-top)))` (fixing
 WebKit bug 301108 in iOS Home Screen web apps while still shrinking on
-Android `interactive-widget=resizes-content`). Never use
-`position: fixed`, `100dvh`, or per-frame `visualViewport` chasing on
-the chat shell, because iOS animates keyboard and QWERTY-to-Emoji pans
-on its compositor thread and JavaScript chasing trembles. Keep an inner
-content wrapper with `min-height: calc(100% + 1px)` and
-`overscroll-behavior-y: contain` so short or empty lists rubberband
-inside the scroller on iOS. Bottom-align that wrapper's content
+Android `interactive-widget=resizes-content`) and
+`overscroll-behavior-y: none` so the outer shell never rubberbands into
+blank space when iOS `body` carries the 1 px status-bar tap overflow.
+Never use `position: fixed`, `100dvh`, or per-frame `visualViewport`
+chasing on the chat shell, because iOS animates keyboard and
+QWERTY-to-Emoji pans on its compositor thread and JavaScript chasing
+trembles. Give every scrollable web pane (`.sidebar-body`, `.timeline`,
+`.thread-timeline`, `.settings-body`, `.search-scroll`, `.profile-body`,
+and any new pane) `min-height: 0`, `overscroll-behavior-y: contain`, and
+at least 1 px of vertical overflow on iOS WebKit (`min-height: calc(100% + 1px)`
+on its inner wrapper or a `calc(100% + 1px)` `::after` sentinel inside
+`@supports (-webkit-touch-callout: none)`) so even short or edge-scrolled
+lists stay contained inside the pane instead of chaining drags to the
+outer shell. Bottom-align that wrapper's content
 (`justify-content: flex-end`): `--kb` top padding arrives in one step at
 keyboard open, and on top-aligned content it pushes visible items down
 and back up. Use `trackKeyboard()` from `src/dom.ts` to set `html.kb`

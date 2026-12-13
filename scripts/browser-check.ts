@@ -927,12 +927,29 @@ try {
 		`top loaded message stays anchored at viewport top (got ${landedOffset}px)`,
 	)
 
+	// The outer app shell blocks vertical rubberbanding while inner scrollable panes contain their own overscroll.
+	const overscroll = await bob.evaluate(`({
+		html: getComputedStyle(document.documentElement).overscrollBehaviorY,
+		sidebar: getComputedStyle(document.querySelector('.sidebar-body')).overscrollBehaviorY,
+		timeline: getComputedStyle(document.querySelector('.timeline')).overscrollBehaviorY,
+	})`)
+	assert.deepEqual(
+		overscroll,
+		{ html: 'none', sidebar: 'contain', timeline: 'contain' },
+		'shell and pane overscroll rules',
+	)
+
 	// On a finite pane (Settings), a near header tap smooth-scrolls to 0 without fade, and an iOS-style
 	// parked status-bar tap (window scrollY 1 -> 0) scrolls the active pane to 0 and re-parks at 1.
 	await bob.go('/settings')
 	await bob.until(
 		`document.querySelector('.settings-body')?.scrollHeight > document.querySelector('.settings-body')?.clientHeight`,
 		'settings body scrolls',
+	)
+	assert.equal(
+		await bob.evaluate(`getComputedStyle(document.querySelector('.settings-body')).overscrollBehaviorY`),
+		'contain',
+		'settings body contains overscroll',
 	)
 	await bob.evaluate(`document.querySelector('.settings-body').scrollTop = 200`)
 	const nearFaded = await bob.evaluate(`(() => {

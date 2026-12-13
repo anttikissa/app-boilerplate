@@ -372,16 +372,21 @@ obvious.
   QWERTY-to-Emoji pans on its 120 Hz compositor thread, JavaScript
   viewport chasing lags one frame behind and causes visible tremble.
   Setting `html` to `min(100lvh, calc(100% + env(safe-area-inset-top)))`
-  works around WebKit bug 301108 in iOS Home Screen web apps while still
-  letting Android's `interactive-widget=resizes-content` shrink `100%`
-  cleanly. Each inner scroller wraps its items in a child with
-  `min-height: calc(100% + 1px)` and `overscroll-behavior-y: contain` so
-  short or empty lists rubberband inside the scroller instead of
-  dragging the page, pads its top by `--kb` when iOS pans the document
-  up (`trackKeyboard()` in `src/dom.ts`), bottom-aligns short lists so
-  that padding fills empty space instead of pushing items down while
-  the keyboard slides in, and settles once to true
-  bottom when the keyboard grows (such as switching to Emoji). Touch
+  and `overscroll-behavior-y: none` works around WebKit bug 301108 in iOS
+  Home Screen web apps while still letting Android's
+  `interactive-widget=resizes-content` shrink `100%` cleanly and keeping
+  the outer shell from rubberbanding past its bounds. Every scrollable
+  pane (`.sidebar-body`, `.timeline`, `.thread-timeline`,
+  `.settings-body`, `.search-scroll`, `.profile-body`, and
+  `.style-controls`) sets `overscroll-behavior-y: contain` and keeps at
+  least 1 px of vertical overflow on iOS WebKit so short or edge-scrolled
+  lists rubberband inside the pane instead of dragging the shell;
+  timelines wrap their items in `.timeline-body` with
+  `min-height: calc(100% + 1px)`, pad their top by `--kb` when iOS pans
+  the document up (`trackKeyboard()` in `src/dom.ts`), bottom-align
+  short lists so that padding fills empty space instead of pushing items
+  down while the keyboard slides in, and settle once to true bottom when
+  the keyboard grows (such as switching to Emoji). Touch
   inputs stay at least `16px` so iOS Safari never auto-zooms on focus.
 - Tap-top-to-scroll-up works in every scrollable web view from both the
   iOS status bar and a tap on the pane header's non-interactive area

@@ -87,6 +87,7 @@ html:has(.app) {
 	height: min(100lvh, calc(100% + env(safe-area-inset-top)));
 	overflow-x: hidden;
 	overflow-y: auto;
+	overscroll-behavior-y: none;
 	scrollbar-width: none;
 }
 html:has(.app)::-webkit-scrollbar {
@@ -118,11 +119,28 @@ html:has(.app) body {
 	min-height: 0;
 }
 /* On iOS WebKit, adding 1 px lets window.scrollY park at 1 while idle so tapping the status bar
-   drops scrollY to 0 and triggers tap-top-to-scroll-up inside inner panes. */
+   drops scrollY to 0 and triggers tap-top-to-scroll-up inside inner panes. Every inner scroller also
+   keeps at least 1 px of overflow so iOS activates overscroll-behavior-y: contain locally even when
+   a list is short instead of chaining drags into the outer shell. */
 @supports (-webkit-touch-callout: none) {
 	html:has(.app) body {
 		height: calc(100% + 1px);
 		padding-top: 1px;
+	}
+	:is(.sidebar-body, .settings-body, .search-scroll, .profile-body, .style-controls) {
+		position: relative;
+	}
+	:is(.sidebar-body, .settings-body, .search-scroll, .profile-body, .style-controls)::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 1px;
+		height: calc(100% + 1px);
+		pointer-events: none;
+	}
+	.thread-timeline-inner {
+		min-height: calc(100% + 1px);
 	}
 }
 .top-scroll {
@@ -642,6 +660,7 @@ h2 {
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
+	overscroll-behavior-y: contain;
 	padding: 10px 10px 14px;
 	display: flex;
 	flex-direction: column;
@@ -2134,7 +2153,9 @@ button.attach {
 }
 .settings-body {
 	flex: 1;
+	min-height: 0;
 	overflow-y: auto;
+	overscroll-behavior-y: contain;
 	padding: var(--space-6) var(--space-5) var(--space-7);
 }
 .settings-content {
@@ -2816,7 +2837,9 @@ dialog.dialog-pins[open] {
 }
 .search-scroll {
 	flex: 1;
+	min-height: 0;
 	overflow-y: auto;
+	overscroll-behavior-y: contain;
 	padding: var(--space-4) var(--space-5);
 }
 .search-results {
@@ -3093,6 +3116,7 @@ dialog.quick-search::backdrop {
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
+	overscroll-behavior-y: contain;
 	padding: var(--space-5) var(--space-4) var(--space-6);
 }
 .profile-content {

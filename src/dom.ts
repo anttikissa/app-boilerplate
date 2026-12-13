@@ -251,12 +251,13 @@ export function topJump(scroller: HTMLElement, opts: TopJumpOptions = {}): TopJu
 		}
 	}
 	const cancel = () => {
-		if (!jumping) return
+		if (!jumping && !raf1 && !raf2 && !scroller.style.overflow && !scroller.classList.contains('top-fade')) return
 		clearTimeout(dimTimer)
 		clearTimeout(landTimer)
 		clearSmooth()
 		cancelAnimationFrame(raf1)
 		cancelAnimationFrame(raf2)
+		raf1 = raf2 = 0
 		jumping = false
 		gen++
 		scroller.style.overflow = ''
@@ -324,14 +325,18 @@ export function topJump(scroller: HTMLElement, opts: TopJumpOptions = {}): TopJu
 				landTimer = setTimeout(tryLand, 32)
 				return
 			}
-			jumping = false
 			scroller.style.overflow = 'hidden'
 			if (hadKb) activeSyncKb?.()
 			scroller.scrollTop = 0
 			opts.onLand?.()
 			raf1 = requestAnimationFrame(() => {
+				raf1 = 0
 				scroller.style.overflow = ''
-				raf2 = requestAnimationFrame(() => scroller.classList.remove('top-fade'))
+				jumping = false
+				raf2 = requestAnimationFrame(() => {
+					raf2 = 0
+					scroller.classList.remove('top-fade')
+				})
 			})
 		}
 		scroller.classList.add('top-fade')
@@ -347,9 +352,7 @@ export function topJump(scroller: HTMLElement, opts: TopJumpOptions = {}): TopJu
 			}, cancel)
 		}
 	}
-	const onTakeover = () => {
-		if (jumping) cancel()
-	}
+	const onTakeover = () => cancel()
 	scroller.addEventListener('touchstart', onTakeover, { passive: true })
 	scroller.addEventListener('wheel', onTakeover, { passive: true })
 	const handle: TopJumpHandle = { go, cancel, active: () => jumping }
@@ -489,7 +492,7 @@ export function trackKeyboard(arg?: (() => boolean | void) | KeyboardOptions) {
 			if (!doc.classList.contains('kb')) schedulePark(Math.max(450, Math.round(dragUntil - now) + 100))
 			return
 		}
-		if (now >= quietUntil && !hasModal() && canPark()) {
+		if (y === 0 && prevY > 0 && now >= quietUntil && !hasModal() && canPark()) {
 			quietUntil = now + 700
 			opts.onTopTap(isField())
 		}
@@ -503,7 +506,7 @@ export function trackKeyboard(arg?: (() => boolean | void) | KeyboardOptions) {
 		touching = e.touches.length > 0
 		if (!touching) {
 			dragUntil = performance.now() + (e.type === 'touchcancel' ? 700 : 400)
-			if (scrollY === 0 && !doc.classList.contains('kb')) schedulePark(450)
+			if (scrollY !== 1 && !doc.classList.contains('kb')) schedulePark(450)
 		}
 	}
 	const onWheel = () => {
