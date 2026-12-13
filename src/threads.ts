@@ -567,7 +567,8 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 
 	scroller.addEventListener('scroll', () => {
 		const tid = activeThreadId()
-		if (!tid) return
+		// Before its replies load, a thread has nothing to scroll and would read as "at the bottom".
+		if (!tid || !state.threads[tid]) return
 		atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40
 		const first = [...repliesEl.children].find(
 			(el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,

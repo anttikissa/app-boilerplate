@@ -376,7 +376,8 @@ or the scroller itself changes size, because mobile browser toolbars,
 the composer and the keyboard resize it without any DOM change. A
 hidden scroller (detached, or `display: none` under a covering view) has
 no layout and reads as "at the bottom" with height 0: scroll, resize and
-read handlers must ignore it, and a view change that keeps the same
+read handlers must ignore it, and so must a scroller whose content has
+not loaded yet (a thread opened before its replies arrive), and a view change that keeps the same
 scroller (opening or closing a thread) must not remount it.
 
 In web and iOS client actions that update derived counts after an HTTP
