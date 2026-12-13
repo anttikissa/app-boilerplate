@@ -128,7 +128,7 @@ export function activityView() {
 		void load()
 	}
 	bind(
-		() => [state.badge, state.activityVersion] as const,
+		() => [state.badge, state.activityVersion, state.renames] as const,
 		() => {
 			if (view.isConnected) void load()
 		},

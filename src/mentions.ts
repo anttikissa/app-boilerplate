@@ -2,8 +2,9 @@
 // turn matched @usernames and HTTP(S) URLs in message text into interactive elements.
 import { messageParts, nameOf, type User } from '../shared/chat'
 import { api } from './api'
-import { h } from './dom'
+import { bind, h } from './dom'
 import { bindProfileTrigger } from './profile'
+import { state } from './state'
 
 // Message text as nodes, with HTTP(S) links as external anchors, known :custom_emoji: as inline images, and
 // each mentioned @username wrapped as an interactive profile trigger; the viewer's own mention stands out.
@@ -99,6 +100,15 @@ export function mentionSuggest(input: HTMLTextAreaElement, channelId: string, me
 		el.hidden = false
 		input.setAttribute('aria-activedescendant', `${listId}-${active}`)
 	}
+	// A rename changes members' names, so an open list asks again.
+	bind(
+		() => state.renames,
+		async (n) => {
+			if (!n || !open) return
+			members = (await api<{ members: User[] }>('GET', `/api/channels/${channelId}/members`)).members
+			if (open) render()
+		},
+	)
 	input.addEventListener('input', async () => {
 		if (!typing(input)) return close()
 		if (!open) {

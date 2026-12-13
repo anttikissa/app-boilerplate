@@ -346,6 +346,11 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public var isEdited: Bool { editedAt != nil && deletedAt == nil }
     public var isSystem: Bool { kind != nil }
 
+    /// Whether this copy shows user, as its author or in its @mentions.
+    public func shows(_ user: User) -> Bool {
+        author.id == user.id || mentions.contains { $0.id == user.id }
+    }
+
     /// Whether this copy shows an older username for user, as its author or in its @mentions.
     public func showsOldName(of user: User) -> Bool {
         (author.id == user.id && author.username != user.username)
@@ -478,7 +483,8 @@ public struct SessionInfo: Codable, Equatable, Identifiable, Sendable {
 public enum ChangePayload: Equatable, Sendable {
     case channel(Channel)
     case member(channel: Channel, userId: String)
-    case message(Message)
+    /// created: this change adds the message, so readers count it as unread once.
+    case message(Message, created: Bool = false)
     case user(User)
     case threadRead(ThreadRead)
     case emoji(name: String, file: String?)
@@ -491,7 +497,7 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
     public let payload: ChangePayload
 
     private enum CodingKeys: String, CodingKey {
-        case seq, type, channel, userId, message, user, read, name, file
+        case seq, type, channel, userId, message, created, user, read, name, file
     }
 
     public init(seq: Int, payload: ChangePayload) {
@@ -511,7 +517,10 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
             let userId = try container.decode(String.self, forKey: .userId)
             self.payload = .member(channel: ch, userId: userId)
         case "message":
-            self.payload = .message(try container.decode(Message.self, forKey: .message))
+            self.payload = .message(
+                try container.decode(Message.self, forKey: .message),
+                created: try container.decodeIfPresent(Bool.self, forKey: .created) ?? false
+            )
         case "user":
             self.payload = .user(try container.decode(User.self, forKey: .user))
         case "thread_read":
@@ -536,9 +545,10 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
             try container.encode("member", forKey: .type)
             try container.encode(ch, forKey: .channel)
             try container.encode(userId, forKey: .userId)
-        case .message(let msg):
+        case .message(let msg, let created):
             try container.encode("message", forKey: .type)
             try container.encode(msg, forKey: .message)
+            if created { try container.encode(true, forKey: .created) }
         case .user(let user):
             try container.encode("user", forKey: .type)
             try container.encode(user, forKey: .user)

@@ -37,11 +37,19 @@ public struct ChannelListView: View {
             search = found
             searched = q
         }
-        // A rename rewrites mentions on the server, so search again when results show the old name.
-        .onChange(of: store.lastUserChange) { _, user in
-            guard let user, !searched.isEmpty, search?.results.contains(where: { $0.message.showsOldName(of: user) }) == true else { return }
+        // A rename rewrites mentions on the server and can change which messages match, so search again,
+        // keeping as many results as are shown.
+        .onChange(of: store.renames) {
+            guard let shown = search?.results.count, !searched.isEmpty else { return }
             let q = searched
-            Task { if let found = try? await store.search(q), searched == q { search = found } }
+            Task {
+                guard var found = try? await store.search(q) else { return }
+                while let next = found.next, found.results.count < shown {
+                    guard let more = try? await store.search(q, offset: next) else { return }
+                    found = SearchResponse(results: found.results + more.results, total: more.total, next: more.next)
+                }
+                if searched == q { search = found }
+            }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Channels")
@@ -88,8 +96,12 @@ public struct ChannelListView: View {
                     }
                     .onAppear {
                         guard result.id == search.results.last?.id, let next = search.next else { return }
+                        let q = searched
                         Task {
-                            guard let more = try? await store.search(searched, offset: next) else { return }
+                            // A search again after a rename replaces the results; drop this page then.
+                            guard let more = try? await store.search(q, offset: next), searched == q,
+                                self.search?.next == next, self.search?.results.count == search.results.count
+                            else { return }
                             self.search = SearchResponse(results: search.results + more.results, total: more.total, next: more.next)
                         }
                     }

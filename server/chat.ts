@@ -249,7 +249,7 @@ function system(channelId: string, userId: string, kind: MessageKind, text = '')
 	db.query(
 		'INSERT INTO messages (id, channel_id, user_id, kind, text, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
 	).run(id, channelId, userId, kind, text, id, Date.now())
-	record('message', id, channelId)
+	record('message', id, channelId, null, true)
 }
 
 type MessageRow = StatusRow & {
@@ -665,7 +665,7 @@ export async function post(
 				viewer,
 			)
 		}
-		record('message', id, channelId)
+		record('message', id, channelId, null, true)
 		if (rootId) {
 			record('message', rootId, channelId)
 			watchReply(channelId, rootId, id, viewer)

@@ -11,6 +11,8 @@ public struct ComposerView: View {
     let sendButtonTitle: String
     let isSending: Bool
     let currentUserId: String?
+    /// The store's rename count, so open mention suggestions reload with new usernames.
+    let renames: Int
     let onEditLastOwn: (() -> Bool)?
     let onLoadMembers: () async -> [User]
     let onUpload: (Data, String) async -> Attachment?
@@ -23,6 +25,7 @@ public struct ComposerView: View {
         sendButtonTitle: String = "Send",
         isSending: Bool,
         currentUserId: String? = nil,
+        renames: Int = 0,
         onEditLastOwn: (() -> Bool)? = nil,
         onLoadMembers: @escaping () async -> [User] = { [] },
         onUpload: @escaping (Data, String) async -> Attachment?,
@@ -33,6 +36,7 @@ public struct ComposerView: View {
         self.sendButtonTitle = sendButtonTitle
         self.isSending = isSending
         self.currentUserId = currentUserId
+        self.renames = renames
         self.onEditLastOwn = onEditLastOwn
         self.onLoadMembers = onLoadMembers
         self.onUpload = onUpload
@@ -197,6 +201,9 @@ public struct ComposerView: View {
         .onChange(of: mentionRange != nil) { _, typing in
             members = nil
             if typing { Task { members = await onLoadMembers() } }
+        }
+        .onChange(of: renames) {
+            if members != nil { Task { members = await onLoadMembers() } }
         }
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }

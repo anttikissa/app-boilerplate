@@ -71,8 +71,8 @@ export const [state, setState] = createStore({
 	profile: profileOf(location),
 	path: location.pathname,
 	activityVersion: 0,
-	// The latest user change, so open pins and search results can reload when it renames someone they show.
-	lastUser: null as Profile | null,
+	// Counts username renames, so open pins, search results and Activity reload; they hold old names as text.
+	renames: 0,
 	badge: 0,
 	serverVersion: BUILD_VERSION,
 	// False on a closed server, which hides sign-up.
@@ -412,6 +412,7 @@ function applyThreadRead(s: State, tr: ThreadRead) {
 function applyDraft(s: State, c: Change) {
 	if (c.type === 'message') {
 		const m = c.message
+		refetching.delete(m.id)
 		if (m.author.id === s.me?.id) s.activityVersion++
 		const prev = s.messages[m.id]
 		const existed = !!prev
@@ -430,7 +431,7 @@ function applyDraft(s: State, c: Change) {
 		if ((!m.threadId || m.alsoSend) && !m.kind) {
 			const ch = s.channels[m.channelId]
 			if (ch?.joined && ch.lastReadId !== null && m.id > ch.lastReadId) {
-				if (!existed && !m.deletedAt && m.author.id !== s.me?.id) {
+				if (c.created && !existed && !m.deletedAt && m.author.id !== s.me?.id) {
 					ch.unreadCount++
 					if (channelOf(s.path) === m.channelId && s.channelDividers[m.channelId] == null) {
 						s.channelDividers[m.channelId] = ch.lastReadId
@@ -451,7 +452,7 @@ function applyDraft(s: State, c: Change) {
 		return
 	}
 	if (c.type === 'thread_read') return applyThreadRead(s, c.read)
-	if (c.type === 'user') return applyUser(s, c.user)
+	if (c.type === 'user') return applyUser(s, c.user, true)
 	if (c.type === 'emoji') {
 		if (c.file) s.customEmoji[c.name] = c.file
 		else delete s.customEmoji[c.name]
@@ -465,25 +466,29 @@ function applyDraft(s: State, c: Change) {
 	}
 }
 
-function applyUser(s: State, u: Profile) {
+// A change about a user the client never saw may be a rename of someone shown only in Activity or search.
+function applyUser(s: State, u: Profile, change = false) {
 	const key = u.username.toLowerCase()
 	let renamed = s.me?.id === u.id && s.me.username !== u.username
+	let known = false
 	for (const [k, p] of Object.entries(s.profiles)) {
 		if (p?.id !== u.id) continue
+		known = true
 		if (p.username !== u.username) renamed = true
 		if (k !== key) delete s.profiles[k]
 	}
-	s.lastUser = structuredClone(u)
 	const copy = structuredClone(u)
 	if (s.profiles[key]) reconcile(copy)(s.profiles[key])
 	else s.profiles[key] = copy
 	delete s.profileErrors[key]
 	if (s.me?.id === u.id) reconcile(structuredClone(u))(s.me)
 	for (const m of Object.values(s.messages)) {
+		if (m.author.id === u.id || m.mentions.some((x) => x.id === u.id)) known = true
 		if (m.author.id === u.id && m.author.username !== u.username) renamed = true
 		if (m.mentions.some((x) => x.id === u.id && x.username !== u.username)) {
 			renamed = true
-			if (!followRename(m, u)) queueMicrotask(() => refetchMessage(m.id))
+			// A refetch in flight may predate this rename, so fetch again.
+			if (!followRename(m, u) || refetching.has(m.id)) refetchMessage(m.id)
 		}
 		if (m.author.id === u.id) {
 			m.author.displayName = u.displayName
@@ -514,14 +519,23 @@ function applyUser(s: State, u: Profile) {
 			m.pinned.by.status = u.status
 		}
 	}
-	// Activity previews hold mentions as plain text, so reload them.
-	if (renamed) s.activityVersion++
+	if (renamed || (change && !known && s.me?.id !== u.id)) s.renames++
 }
 
-// Replaces a held message with the server's copy, for one a rename could not patch safely.
-async function refetchMessage(id: string) {
-	const m = await api<Message>('GET', `/api/messages/${id}`).catch(() => null)
-	if (m) setState((s) => void (s.messages[id] && upsertMessage(s, m)))
+// Held messages a rename could not patch safely, each with its latest request. A message change for one
+// brings the server's current copy, so it drops the request; only the latest request may write.
+const refetching = new Map<string, number>()
+let refetches = 0
+
+function refetchMessage(id: string) {
+	const n = ++refetches
+	refetching.set(id, n)
+	queueMicrotask(async () => {
+		const m = await api<Message>('GET', `/api/messages/${id}`).catch(() => null)
+		if (refetching.get(id) !== n) return
+		refetching.delete(id)
+		if (m) setState((s) => void (s.messages[id] && upsertMessage(s, m)))
+	})
 }
 
 function applyStatus(s: State, userId: string, status: Status | null) {

@@ -1,6 +1,6 @@
 // Hello's search: the quick-search box (Cmd/Ctrl+F or the magnifier) over the current view, and the full message
 // results page. Selecting a message opens it in the channel, however far back it is.
-import { nameOf, showsOldName, type Message, type SearchResult, type User } from '../shared/chat'
+import { nameOf, type Message, type SearchResult, type User } from '../shared/chat'
 import { api } from './api'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
@@ -115,12 +115,11 @@ function openSearch() {
 		list,
 	)
 	const close = () => d.close()
-	// A rename rewrites mentions on the server, so search again for results that show the old name.
-	let shown: SearchResult[] = []
+	// A rename changes names, mentions and matches, so search again.
 	const stopRenames = scope(() =>
 		bind(
-			() => state.lastUser,
-			(u) => u && shown.some((r) => showsOldName(r.message, u)) && d.open && boxInput.dispatchEvent(new Event('input')),
+			() => state.renames,
+			(n) => n && d.open && boxInput.dispatchEvent(new Event('input')),
 		),
 	)
 	d.addEventListener('close', () => {
@@ -193,7 +192,6 @@ function openSearch() {
 
 	function render(q: string, people: User[] = [], messages: SearchResult[] = []) {
 		rows.length = 0
-		shown = messages
 		const parts: Node[] = []
 		const all = Object.values(state.channels)
 		if (!q) {
@@ -356,22 +354,17 @@ export function searchView() {
 		() => state.clock,
 		() => results.replaceChildren(...hits.map(hitView)),
 	)
-	// A rename rewrites mentions on the server, so search again when results show the old name.
-	bind(
-		() => state.lastUser,
-		(u) => {
-			if (u && asked && hits.some((r) => showsOldName(r.message, u))) {
-				next = null
-				load(asked, 0)
-			}
-		},
-	)
+	// Only the latest request may show its answer.
+	let request = 0
+	const page = (q: string, offset: number) =>
+		api<Answer>('GET', `/api/search?q=${encodeURIComponent(q)}&offset=${offset}`)
 
 	async function load(q: string, offset: number) {
+		const n = ++request
 		loading = true
 		try {
-			const a = await api<Answer>('GET', `/api/search?q=${encodeURIComponent(q)}&offset=${offset}`)
-			if (q !== asked) return
+			const a = await page(q, offset)
+			if (n !== request) return
 			if (!offset) {
 				hits = []
 				results.replaceChildren()
@@ -379,15 +372,46 @@ export function searchView() {
 			}
 			hits.push(...a.results)
 			results.append(...a.results.map(hitView))
-			next = a.next
-			count.textContent = copy.searchCount(a.total)
-			status.textContent = a.total ? '' : copy.searchNone(q)
+			show(q, a)
 		} catch (e) {
-			if (q === asked) status.textContent = (e as Error).message
+			if (n === request) status.textContent = (e as Error).message
 		} finally {
-			loading = false
+			if (n === request) loading = false
 		}
 	}
+	function show(q: string, a: Answer) {
+		next = a.next
+		count.textContent = copy.searchCount(a.total)
+		status.textContent = a.total ? '' : copy.searchNone(q)
+	}
+
+	// A rename changes names, mentions and matches, so ask again for as many results as are shown, in place.
+	bind(
+		() => state.renames,
+		async (r) => {
+			if (!r || !asked) return
+			const n = ++request
+			const q = asked
+			loading = true
+			try {
+				const got: SearchResult[] = []
+				let a = await page(q, 0)
+				got.push(...a.results)
+				while (a.next !== null && got.length < hits.length) {
+					a = await page(q, a.next)
+					got.push(...a.results)
+				}
+				if (n !== request) return
+				hits = got
+				results.replaceChildren(...hits.map(hitView))
+				show(q, a)
+			} catch {
+				// The shown results stay; the next search asks again.
+			} finally {
+				if (n === request) loading = false
+			}
+		},
+	)
 
 	bind(
 		() => state.search.trim(),

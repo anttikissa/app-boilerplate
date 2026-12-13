@@ -432,7 +432,14 @@ rewrites that person's `@mentions` in stored messages. A rename records
 one `user` change, never one change per message; each client rewrites
 that person's mentions in every copy it holds (timelines, threads,
 caches, pins, search) and refetches a message where the new name is
-already another mention's. Look usernames
+already another mention's. Clients count renames (never keep only the
+last user change, which a batch overwrites), reload server-side views
+(pins, search with as many results as shown, Activity, suggestions) on
+each, and let only the latest refetch of a message write, never after a
+newer change to it. iOS leaves a channel out of the offline cache while
+one of its messages waits for a refetch. Count a message as unread only
+on the change marked `created`, never because the client did not hold
+it. Look usernames
 up by `username_key` (`usernameKey()`), never by `username`, because
 SQLite's `NOCASE` folds only A to Z.
 

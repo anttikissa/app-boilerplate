@@ -522,6 +522,7 @@ public struct ChannelTimelineView: View {
                     channelName: channel.title,
                     isSending: store.isSending,
                     currentUserId: store.currentUser?.id,
+                    renames: store.renames,
                     onEditLastOwn: {
                         guard editingMessage == nil,
                               let lastOwn = messages.last(where: { !$0.isDeleted && !$0.isSystem && $0.author.id == store.currentUser?.id })
@@ -677,9 +678,8 @@ private struct PinnedMessagesSheet: View {
                     loadError = error.localizedDescription
                 }
             }
-            // A rename rewrites mentions on the server; reload pins that show the old name.
-            .onChange(of: store.lastUserChange) { _, user in
-                guard let user, pins.contains(where: { $0.showsOldName(of: user) }) else { return }
+            // A rename rewrites mentions on the server, so reload the pins.
+            .onChange(of: store.renames) {
                 Task { if let fresh = try? await store.pins(in: channel.id) { pins = fresh } }
             }
         }

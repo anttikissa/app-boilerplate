@@ -7,7 +7,6 @@ import {
 	type Message,
 	nameOf,
 	type Preview,
-	showsOldName,
 	summaryOf,
 	systemText,
 } from '../shared/chat'
@@ -885,13 +884,13 @@ function openPins(channelId: string) {
 			},
 		)
 	void load()
-	// A rename rewrites mentions on the server; reload pins that show the old name.
+	// A rename rewrites mentions on the server, so reload.
 	d.addEventListener(
 		'close',
 		scope(() =>
 			bind(
-				() => state.lastUser,
-				(u) => u && items.some((m) => showsOldName(m, u)) && load(),
+				() => state.renames,
+				(n) => n && load(),
 			),
 		),
 	)

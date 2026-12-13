@@ -6,14 +6,29 @@ import { db } from './db'
 import { badge } from './activity'
 import { user } from './status'
 
-type Row = { seq: number; type: Change['type']; item_id: string; channel_id: string | null; user_id: string | null }
+type Row = {
+	seq: number
+	type: Change['type']
+	item_id: string
+	channel_id: string | null
+	user_id: string | null
+	created: number
+}
 
-export function record(type: Change['type'], itemId: string, channelId: string | null, userId: string | null = null) {
-	db.query('INSERT INTO changes (type, item_id, channel_id, user_id) VALUES (?, ?, ?, ?)').run(
+// created marks the message change that adds the message.
+export function record(
+	type: Change['type'],
+	itemId: string,
+	channelId: string | null,
+	userId: string | null = null,
+	created = false,
+) {
+	db.query('INSERT INTO changes (type, item_id, channel_id, user_id, created) VALUES (?, ?, ?, ?, ?)').run(
 		type,
 		itemId,
 		channelId,
 		userId,
+		created ? 1 : 0,
 	)
 	queueMicrotask(wake)
 }
@@ -25,7 +40,7 @@ export const lastSeq = () =>
 // only the member, message changes the channel's members. Built on first use: chat.ts imports this module.
 const visible = () =>
 	db.query<Row, [string, number, number]>(
-		`SELECT seq, type, item_id, channel_id, user_id FROM changes WHERE seq > ?2 AND (type = 'user'
+		`SELECT seq, type, item_id, channel_id, user_id, created FROM changes WHERE seq > ?2 AND (type = 'user'
 	OR type = 'emoji'
 	OR (type = 'channel' AND channel_id IN (SELECT c.id FROM channels c WHERE ${visibleSql}))
 	OR (type = 'member' AND user_id = ?1)
@@ -43,7 +58,13 @@ export function changes(since: number, viewer: string, limit = 500) {
 		const more = rows.length === limit
 		const out: Change[] = []
 		for (const r of rows) {
-			if (r.type === 'message') out.push({ seq: r.seq, type: 'message', message: message(r.item_id, viewer) })
+			if (r.type === 'message')
+				out.push({
+					seq: r.seq,
+					type: 'message',
+					message: message(r.item_id, viewer),
+					...(r.created ? { created: true } : {}),
+				})
 			else if (r.type === 'member')
 				out.push({ seq: r.seq, type: 'member', channel: channelAfterLeaving(r.item_id, viewer), userId: r.user_id! })
 			else if (r.type === 'thread_read')

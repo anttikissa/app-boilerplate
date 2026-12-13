@@ -328,6 +328,7 @@ public struct ThreadView: View {
                     sendButtonTitle: "Reply",
                     isSending: store.isSending,
                     currentUserId: store.currentUser?.id,
+                    renames: store.renames,
                     onEditLastOwn: {
                         guard editingMessage == nil,
                               let lastOwn = replies.last(where: { !$0.isDeleted && !$0.isSystem && $0.author.id == store.currentUser?.id })

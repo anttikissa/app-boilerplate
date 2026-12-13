@@ -28,8 +28,8 @@ public final class ChatStore {
     public private(set) var threadParentsById: [String: Message] = [:]
     public private(set) var repliesByThread: [String: [Message]] = [:]
     public private(set) var profilesByUsername: [String: User] = [:]
-    /// The latest user change, so open pins and search results can reload when it renames someone they show.
-    public private(set) var lastUserChange: User?
+    /// Counts username renames, so open pins, search results and mention suggestions reload.
+    public private(set) var renames = 0
     public private(set) var beforeCursorByChannel: [String: String] = [:]
     /// Set while a channel shows an older window (after a jump), so live messages wait until it reaches the newest.
     public private(set) var afterCursorByChannel: [String: String] = [:]
@@ -429,7 +429,8 @@ public final class ChatStore {
             } else {
                 channelsById[incoming.id] = incoming
             }
-        case .message(let message):
+        case .message(let message, let created):
+            refetching.removeValue(forKey: message.id)
             let previous = existingMessage(id: message.id, channelId: message.channelId, threadId: message.threadId)
             let insertedInChannel = upsert(message: message)
             if let th = message.thread {
@@ -438,9 +439,9 @@ public final class ChatStore {
                     lastReadId: th.lastReadId, unreadCount: th.unreadCount, markedUnread: th.markedUnread
                 )
             }
-            countUnread(message, previous: previous, inserted: insertedInChannel)
+            countUnread(message, previous: previous, inserted: insertedInChannel, created: created)
         case .user(let user):
-            applyUser(user)
+            applyUser(user, change: true)
         case .threadRead(let read):
             applyThreadRead(read)
         case .emoji(let name, let file):
@@ -456,11 +457,12 @@ public final class ChatStore {
     }
 
     /// Keeps a channel's unread count live: the server sends message changes, not a new count, to readers.
-    private func countUnread(_ message: Message, previous: Message?, inserted: Bool) {
+    private func countUnread(_ message: Message, previous: Message?, inserted: Bool, created: Bool) {
         guard message.threadId == nil || message.alsoSend, !message.isSystem,
             var ch = channelsById[message.channelId], ch.joined, let lastRead = ch.lastReadId, message.id > lastRead
         else { return }
-        if inserted, previous == nil, !message.isDeleted, message.author.id != currentUser?.id {
+        // Only the change that adds a message counts; a later change can reach a reader who never held it.
+        if created, inserted, previous == nil, !message.isDeleted, message.author.id != currentUser?.id {
             ch.unreadCount += 1
             // A reader watching the open channel sees the message arrive; mark the spot only for one who is away.
             #if canImport(UIKit)
@@ -526,7 +528,7 @@ public final class ChatStore {
 
     private func patchUser(_ user: User, in m: Message) -> Message {
         var m = m
-        if !m.followRename(of: user) { refetch.insert(m.id) }
+        if !m.followRename(of: user) || refetching[m.id] != nil { stale.insert(m.id) }
         if m.author.id == user.id {
             m.author.displayName = user.displayName
             m.author.username = user.username
@@ -554,11 +556,16 @@ public final class ChatStore {
     }
 
     /// Updates the cached profile, current user, and loaded message authors from a user change or profile fetch.
-    private func applyUser(_ user: User) {
+    /// A user change for someone this app holds nothing of may still rename a mention in pins or search.
+    private func applyUser(_ user: User, change: Bool = false) {
+        let all = Array(messagesByChannel.values.joined()) + Array(threadParentsById.values) + Array(repliesByThread.values.joined())
+        let previous = profilesByUsername.values.first { $0.id == user.id }
+        let known = previous != nil || all.contains { $0.shows(user) }
+        let renamed = (previous.map { $0.username != user.username } ?? false) || all.contains { $0.showsOldName(of: user) }
+        if renamed || (change && !known && currentUser?.id != user.id) { renames += 1 }
         for (key, profile) in profilesByUsername where profile.id == user.id { profilesByUsername.removeValue(forKey: key) }
         profilesByUsername[user.username.lowercased()] = user
         if currentUser?.id == user.id { currentUser = user }
-        lastUserChange = user
         for (channelId, list) in messagesByChannel {
             messagesByChannel[channelId] = list.map { patchUser(user, in: $0) }
         }
@@ -568,19 +575,28 @@ public final class ChatStore {
         for (rootId, list) in repliesByThread {
             repliesByThread[rootId] = list.map { patchUser(user, in: $0) }
         }
-        let ids = refetch
-        refetch = []
-        for id in ids { Task { await refetchMessage(id) } }
+        let ids = stale
+        stale = []
+        for id in ids {
+            refetches += 1
+            refetching[id] = refetches
+            Task { await refetchMessage(id, request: refetches) }
+        }
     }
 
-    /// Messages a rename could not patch safely, to replace with the server's copy.
-    private var refetch: Set<String> = []
+    /// Messages a rename could not patch safely in this pass.
+    private var stale: Set<String> = []
+    /// Messages waiting for the server's copy, by their latest request. The offline cache leaves out their
+    /// channels until the copy arrives, and a newer message change cancels the request.
+    private var refetching: [String: Int] = [:]
+    private var refetches = 0
 
-    private func refetchMessage(_ id: String) async {
+    private func refetchMessage(_ id: String, request: Int) async {
         guard let baseURL, let token, let message = try? await api.getMessage(baseURL: baseURL, token: token, messageId: id),
-            existingMessage(id: id, channelId: message.channelId, threadId: message.threadId) != nil
+            refetching[id] == request
         else { return }
-        upsert(message: message)
+        refetching.removeValue(forKey: id)
+        if existingMessage(id: id, channelId: message.channelId, threadId: message.threadId) != nil { upsert(message: message) }
         persistCache()
     }
 
@@ -1213,14 +1229,20 @@ public final class ChatStore {
             serverURL: serverURLString,
             currentUser: currentUser,
             channels: Array(channelsById.values),
-            // An older window would hide the gap to the newest messages after a restart.
-            messagesByChannel: messagesByChannel.filter { afterCursorByChannel[$0.key] == nil },
-            beforeCursorByChannel: beforeCursorByChannel.filter { afterCursorByChannel[$0.key] == nil },
+            // An older window would hide the gap to the newest messages after a restart, and a window with a
+            // message waiting for its fresh copy would keep the stale one past the applied cursor.
+            messagesByChannel: messagesByChannel.filter { cacheable($0.key) },
+            beforeCursorByChannel: beforeCursorByChannel.filter { cacheable($0.key) },
             lastSeq: lastSeq,
             selectedChannelId: selectedChannelId,
             use24HourClock: use24HourClock
         )
         cache.save(state)
+    }
+
+    private func cacheable(_ channelId: String) -> Bool {
+        afterCursorByChannel[channelId] == nil
+            && !(messagesByChannel[channelId] ?? []).contains { refetching[$0.id] != nil }
     }
 }
 

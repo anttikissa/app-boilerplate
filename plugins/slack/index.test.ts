@@ -92,17 +92,29 @@ describe('mirror message repair', () => {
 			alsoSend: true,
 			createdAt: 1_700_000_002_000,
 		})
+		const before = db.query<{ seq: number }, []>('SELECT max(seq) AS seq FROM changes').get()!.seq
 		m.message({ id: 'C7/3', channel: 'C7', user: 'U8', text: 'no', thread: 'C7/1', createdAt: 1_700_000_003_000 })
 		const seq = db.query<{ seq: number }, []>('SELECT max(seq) AS seq FROM changes').get()!.seq
+		// Only the change that adds the reply is marked created, so readers count it as unread once.
+		expect(
+			db
+				.query<{ text: string; created: number }, [number]>(
+					'SELECT m.text, c.created FROM changes c JOIN messages m ON m.id = c.item_id WHERE c.seq > ? ORDER BY c.seq',
+				)
+				.all(before),
+		).toEqual([
+			{ text: 'no', created: 1 },
+			{ text: 'hi @ville.j.', created: 0 },
+		])
 		m.user({ id: 'U7', names: ['vj'], displayName: 'Ville' })
 		const changes = db
-			.query<{ type: string; text: string }, [number]>(
-				'SELECT c.type, coalesce(m.text, u.username) AS text FROM changes c LEFT JOIN messages m ON m.id = c.item_id LEFT JOIN users u ON u.id = c.item_id WHERE c.seq > ? ORDER BY c.seq',
+			.query<{ type: string; text: string; created: number }, [number]>(
+				'SELECT c.type, coalesce(m.text, u.username) AS text, c.created FROM changes c LEFT JOIN messages m ON m.id = c.item_id LEFT JOIN users u ON u.id = c.item_id WHERE c.seq > ? ORDER BY c.seq',
 			)
 			.all(seq)
 		expect(changes).toEqual([
-			{ type: 'message', text: 'yes' },
-			{ type: 'user', text: 'vj' },
+			{ type: 'message', text: 'yes', created: 0 },
+			{ type: 'user', text: 'vj', created: 0 },
 		])
 	})
 

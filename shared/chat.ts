@@ -119,11 +119,6 @@ export function followRename(
 	mine.username = user.username
 	return true
 }
-
-// Whether a message copy shows an older username for user, as its author or in its @mentions.
-export const showsOldName = (m: Message, user: User) =>
-	[m.author, ...m.mentions].some((x) => x.id === user.id && x.username !== user.username)
-
 // Usernames mentioned with @username outside HTTP(S) URLs.
 export function mentionNames(text: string) {
 	const urls = urlSpans(text)
@@ -324,7 +319,8 @@ export type ThreadRead = {
 export type Change = { seq: number } & (
 	| { type: 'channel'; channel: Channel }
 	| { type: 'member'; channel: Channel; userId: string }
-	| { type: 'message'; message: Message }
+	// created: this change adds the message, so readers count it as unread once.
+	| { type: 'message'; message: Message; created?: boolean }
 	| { type: 'user'; user: Profile }
 	| { type: 'thread_read'; read: ThreadRead }
 	| { type: 'emoji'; name: string; file: string | null }
