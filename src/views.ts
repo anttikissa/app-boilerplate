@@ -24,7 +24,22 @@ import { upload } from './attach'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { deep, getOwner, onCleanup, snapshot } from 'solid-js'
-import { append, bind, dialog, h, list, pastedFiles, replace, scope, toast, trackKeyboard, typeToFocus } from './dom'
+import {
+	append,
+	bind,
+	dialog,
+	h,
+	list,
+	onHeaderTopTap,
+	pastedFiles,
+	replace,
+	scope,
+	toast,
+	topJump,
+	topTargetFor,
+	trackKeyboard,
+	typeToFocus,
+} from './dom'
 import { field, form } from './form'
 import { messageNodes, mentionSuggest } from './mentions'
 import { pickEmoji } from './emoji-picker'
@@ -334,21 +349,19 @@ export function appView() {
 			{ type: 'button', class: 'quiet', onclick: () => openAuthModal(false, copy.guestLogInReason) },
 			copy.logIn,
 		)
-		sidebar.append(
-			sidebarHead,
+		const sidebarBody = h(
+			'div',
+			{ class: 'sidebar-body' },
+			blurb,
 			h(
 				'div',
-				{ class: 'sidebar-body' },
-				blurb,
-				h(
-					'div',
-					{ class: 'sidebar-section' },
-					h('div', { class: 'sidebar-section-head' }, h('h2', {}, copy.publicChannels), newChannel),
-					pubList,
-				),
+				{ class: 'sidebar-section' },
+				h('div', { class: 'sidebar-section-head' }, h('h2', {}, copy.publicChannels), newChannel),
+				pubList,
 			),
-			h('div', { class: 'sidebar-foot guest-foot' }, signUpBtn, logInBtn),
 		)
+		onHeaderTopTap(sidebarHead, topJump(sidebarBody))
+		sidebar.append(sidebarHead, sidebarBody, h('div', { class: 'sidebar-foot guest-foot' }, signUpBtn, logInBtn))
 	} else {
 		const ul = h('ul', { class: 'channel-list' })
 		list(
@@ -413,22 +426,20 @@ export function appView() {
 				else settingsLink.removeAttribute('aria-current')
 			},
 		)
-		sidebar.append(
-			sidebarHead,
+		const sidebarBody = h(
+			'div',
+			{ class: 'sidebar-body' },
+			activity,
 			h(
 				'div',
-				{ class: 'sidebar-body' },
-				activity,
-				h(
-					'div',
-					{ class: 'sidebar-section' },
-					h('div', { class: 'sidebar-section-head' }, h('h2', {}, copy.channels), newChannel),
-					ul,
-				),
-				otherSection,
+				{ class: 'sidebar-section' },
+				h('div', { class: 'sidebar-section-head' }, h('h2', {}, copy.channels), newChannel),
+				ul,
 			),
-			h('div', { class: 'sidebar-foot' }, me, settingsLink),
+			otherSection,
 		)
+		onHeaderTopTap(sidebarHead, topJump(sidebarBody))
+		sidebar.append(sidebarHead, sidebarBody, h('div', { class: 'sidebar-foot' }, me, settingsLink))
 	}
 
 	const content = h('div', { class: 'content' })
@@ -542,15 +553,37 @@ export function appView() {
 			return false
 		},
 	)
-	trackKeyboard(() => {
-		if (document.activeElement?.closest('.thread-pane .composer')) {
-			threadPane.stick()
-			return true
+	const activeTopTarget = () => {
+		for (const sel of [
+			'.profile-pane:not([hidden]) .profile-body',
+			'.thread-pane:not([hidden]) .thread-timeline',
+			'.channel .timeline',
+			'.search-view .search-scroll',
+			'.settings .settings-body',
+			'.chat-style .style-controls',
+			'.sidebar .sidebar-body',
+		]) {
+			const el = document.querySelector<HTMLElement>(sel)
+			if (el && el.clientHeight > 0 && el.offsetParent !== null) {
+				const target = topTargetFor(el)
+				if (target) return target
+			}
 		}
-		const id = channelId()
-		if (!id || !document.activeElement?.closest('.composer')) return false
-		timelines.get(id)?.stick()
-		return true
+		return undefined
+	}
+	trackKeyboard({
+		onGrow: () => {
+			if (document.activeElement?.closest('.thread-pane .composer')) {
+				threadPane.stick()
+				return true
+			}
+			const id = channelId()
+			if (!id || !document.activeElement?.closest('.composer')) return false
+			timelines.get(id)?.stick()
+			return true
+		},
+		onTopTap: (blurKb) => activeTopTarget()?.go(blurKb),
+		isTopJumping: () => !!activeTopTarget()?.active(),
 	})
 	const onKeyDown = (e: KeyboardEvent) => {
 		if (e.key !== 'Escape' || e.defaultPrevented) return
@@ -900,6 +933,7 @@ function channelView(id: string) {
 		(jumpLatest.hidden =
 			!state.timelines[id]?.after && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140)
 	jumpLatest.addEventListener('click', async () => {
+		top.cancel()
 		if (state.timelines[id]?.after) await loadLatest(id).catch((e) => toast(e.message))
 		atBottom = seeking = true
 		forward()
@@ -1005,7 +1039,10 @@ function channelView(id: string) {
 		const pill = h('span', { class: 'unread-pill' }, go, read)
 		const line = h('div', { class: 'unread-line', role: 'separator' })
 		const dock = (lineDock = h('div', { class: 'unread-dock' }, pill))
-		go.addEventListener('click', () => scroller.scrollTo({ top: lineTop(line) - 64, behavior: 'smooth' }))
+		go.addEventListener('click', () => {
+			top.cancel()
+			scroller.scrollTo({ top: lineTop(line) - 64, behavior: 'smooth' })
+		})
 		line.addEventListener('transitionend', (e) => {
 			if (e.propertyName === 'opacity' && line.classList.contains('fading')) clearLocalDivider(id, null)
 		})
@@ -1191,11 +1228,29 @@ function channelView(id: string) {
 		updateJumpButton()
 		syncLine()
 		progress()
-		if (scroller.scrollTop < 200 && state.timelines[id]?.before) loadOlder(id)
+		if (!top.active() && scroller.scrollTop < 200 && state.timelines[id]?.before) loadOlder(id)
 		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 200 && state.timelines[id]?.after)
 			loadNewer(id)
 	}
 	scroller.addEventListener('scroll', onScroll)
+	const top = topJump(scroller, {
+		onStart: () => {
+			atBottom = seeking = false
+			stopReading()
+		},
+		onLand: () => {
+			atBottom = seeking = false
+			const first = [...items.children].find(
+				(el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,
+			)
+			anchor = first
+				? { el: first, next: first.nextElementSibling, top: (first as HTMLElement).offsetTop - scroller.scrollTop }
+				: null
+			updateJumpButton()
+			syncLine()
+			if (state.timelines[id]?.before) requestAnimationFrame(() => loadOlder(id))
+		},
+	})
 	const keepPlace = () => {
 		if (!laidOut()) return
 		if (pendingOpen) return tryOpen()
@@ -1216,6 +1271,7 @@ function channelView(id: string) {
 	}
 	// Remembers the reader's place when the channel goes out of view, and picks where it opens when it comes back.
 	const leaveView = () => {
+		top.cancel()
 		stopReading()
 		clearTimeout(settle)
 		if (!laidOut()) return
@@ -1288,27 +1344,23 @@ function channelView(id: string) {
 				),
 			),
 		)
-		return {
-			el: h(
-				'section',
-				{ class: 'channel' },
-				h(
-					'header',
-					{},
-					h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, chevronLeftIcon()),
-					title,
-					pinsButton,
-					members,
-					h(
-						'div',
-						{ class: 'header-actions' },
-						h('span', { class: 'meta guest-tag' }, copy.readingAsGuest),
-						searchButton(),
-					),
-				),
-				timeline,
-				guestBar,
+		const guestHeader = h(
+			'header',
+			{},
+			h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, chevronLeftIcon()),
+			title,
+			pinsButton,
+			members,
+			h(
+				'div',
+				{ class: 'header-actions' },
+				h('span', { class: 'meta guest-tag' }, copy.readingAsGuest),
+				searchButton(),
 			),
+		)
+		onHeaderTopTap(guestHeader, top)
+		return {
+			el: h('section', { class: 'channel' }, guestHeader, timeline, guestBar),
 			stick: () => {
 				if (atBottom && !state.timelines[id]?.after) scroller.scrollTop = scroller.scrollHeight
 			},
@@ -1342,22 +1394,17 @@ function channelView(id: string) {
 			renameButton.hidden = leaveButton.hidden = mirror
 		},
 	)
+	const header = h(
+		'header',
+		{},
+		h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, chevronLeftIcon()),
+		title,
+		pinsButton,
+		headerActions,
+	)
+	onHeaderTopTap(header, top)
 	return {
-		el: h(
-			'section',
-			{ class: 'channel' },
-			h(
-				'header',
-				{},
-				h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, chevronLeftIcon()),
-				title,
-				pinsButton,
-				headerActions,
-			),
-			timeline,
-			joinBar,
-			composer,
-		),
+		el: h('section', { class: 'channel' }, header, timeline, joinBar, composer),
 		stick: () => {
 			if (atBottom && !state.timelines[id]?.after) scroller.scrollTop = scroller.scrollHeight
 		},

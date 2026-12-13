@@ -1,6 +1,6 @@
 // Preview and store this device's chat typography for channels and threads.
 import { parse, stringify } from '../shared/ason'
-import { h } from './dom'
+import { h, onHeaderTopTap, topJump } from './dom'
 import { rangeControl } from './range'
 import { chevronLeftIcon } from './threads'
 
@@ -254,17 +254,14 @@ export function chatStyleView() {
 		note,
 	)
 	render()
-	return h(
-		'section',
-		{ class: 'settings chat-style' },
-		h(
-			'header',
-			{},
-			h('a', { href: '/settings', class: 'back', 'aria-label': 'Back to Settings' }, chevronLeftIcon()),
-			h('h1', {}, 'Chat style'),
-			shuffle,
-			theme,
-		),
-		h('div', { class: 'style-layout' }, preview, controls),
+	const head = h(
+		'header',
+		{},
+		h('a', { href: '/settings', class: 'back', 'aria-label': 'Back to Settings' }, chevronLeftIcon()),
+		h('h1', {}, 'Chat style'),
+		shuffle,
+		theme,
 	)
+	onHeaderTopTap(head, topJump(controls))
+	return h('section', { class: 'settings chat-style' }, head, h('div', { class: 'style-layout' }, preview, controls))
 }

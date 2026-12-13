@@ -11,7 +11,7 @@ import {
 } from '../shared/rules'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
-import { bind, dialog, h, scope, toast } from './dom'
+import { bind, dialog, h, onHeaderTopTap, scope, toast, topJump } from './dom'
 import { field, form } from './form'
 import { chevronLeftIcon } from './threads'
 import { openViewer } from './viewer'
@@ -378,13 +378,10 @@ export function profilePane(onSetStatus: () => void) {
 		},
 		'×',
 	)
+	const head = h('header', { class: 'profile-head' }, back, h('h2', {}, copy.profile), close)
 	const body = h('div', { class: 'profile-body' })
-	const pane = h(
-		'aside',
-		{ class: 'profile-pane', 'aria-label': copy.profile, hidden: true },
-		h('header', { class: 'profile-head' }, back, h('h2', {}, copy.profile), close),
-		body,
-	)
+	onHeaderTopTap(head, topJump(body))
+	const pane = h('aside', { class: 'profile-pane', 'aria-label': copy.profile, hidden: true }, head, body)
 
 	const face = avatar('profile-hero-avatar')
 	// A tap on the photo opens it full screen, where it zooms.

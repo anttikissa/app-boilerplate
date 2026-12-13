@@ -117,6 +117,30 @@ html:has(.app) body {
 	height: 100%;
 	min-height: 0;
 }
+/* On iOS WebKit, adding 1 px lets window.scrollY park at 1 while idle so tapping the status bar
+   drops scrollY to 0 and triggers tap-top-to-scroll-up inside inner panes. */
+@supports (-webkit-touch-callout: none) {
+	html:has(.app) body {
+		height: calc(100% + 1px);
+		padding-top: 1px;
+	}
+}
+.top-scroll {
+	transition: opacity 180ms ease-out;
+}
+.top-scroll.top-fade {
+	opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+	.top-scroll {
+		transition: none;
+	}
+}
+@media (hover: hover) {
+	.top-tap :is(h1, h2, .brand, .thread-title-wrap) {
+		cursor: pointer;
+	}
+}
 #loading {
 	max-width: 720px;
 	margin: 0 auto;

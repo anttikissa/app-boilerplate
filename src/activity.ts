@@ -4,7 +4,7 @@ import { customEmojiNameOf } from '../shared/rules'
 import { api } from './api'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
-import { bind, h } from './dom'
+import { bind, h, onHeaderTopTap, topJump } from './dom'
 import { searchButton, when } from './search'
 import { navigateToMessage, state } from './state'
 import { chevronLeftIcon } from './threads'
@@ -14,19 +14,14 @@ export function activityView() {
 	const list = h('div', { class: 'search-results' })
 	const status = h('p', { class: 'empty', role: 'status' })
 	const scroll = h('div', { class: 'search-scroll' }, list, status)
-	const view = h(
-		'section',
-		{ class: 'search-view activity' },
-		h(
-			'header',
-			{},
-			h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, chevronLeftIcon()),
-			h('h1', {}, h('b', {}, copy.activity)),
-			searchButton(),
-		),
-		filters,
-		scroll,
+	const head = h(
+		'header',
+		{},
+		h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, chevronLeftIcon()),
+		h('h1', {}, h('b', {}, copy.activity)),
+		searchButton(),
 	)
+	const view = h('section', { class: 'search-view activity' }, head, filters, scroll)
 	let items: ActivityItem[] = []
 	let request = 0
 	let query = ''
@@ -35,6 +30,7 @@ export function activityView() {
 		history.replaceState({ ...history.state, activityTop: scroll.scrollTop }, '')
 	}
 	scroll.addEventListener('scrollend', save)
+	onHeaderTopTap(head, topJump(scroll, { onLand: save }))
 	function row(item: ActivityItem) {
 		const face = avatar()
 		paintAvatar(face, item.author)

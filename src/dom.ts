@@ -208,52 +208,344 @@ export function typeToFocus(target: () => Editable | null | undefined, onUp?: ()
 	})
 }
 
+const isField = () => !!document.activeElement?.matches('textarea, input:not([type="file"])')
+const hasModal = () => !!document.querySelector('dialog:modal')
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export type TopJumpOptions = {
+	hasEarlier?: () => boolean
+	loadTop?: () => Promise<void>
+	onStart?: () => void
+	onLand?: () => void
+}
+
+export type TopJumpHandle = {
+	go: (blurKb?: boolean) => void
+	cancel: () => void
+	active: () => boolean
+}
+
+const topTargets = new WeakMap<HTMLElement, TopJumpHandle>()
+let activeSyncKb: (() => void) | null = null
+
+export const topTargetFor = (el: HTMLElement | null | undefined) => (el ? topTargets.get(el) : undefined)
+
+// Scrolls a pane to its top: smoothly when within two screens, or via a 180 ms fade-out, instant
+// jump (with optional first-page load and parallel keyboard blur), and fade-in when further down.
+export function topJump(scroller: HTMLElement, opts: TopJumpOptions = {}): TopJumpHandle {
+	scroller.classList.add('top-scroll')
+	let jumping = false
+	let gen = 0
+	let dimTimer: ReturnType<typeof setTimeout> | undefined
+	let landTimer: ReturnType<typeof setTimeout> | undefined
+	let smoothTimer: ReturnType<typeof setTimeout> | undefined
+	let raf1 = 0
+	let raf2 = 0
+	let onScrollEnd: (() => void) | null = null
+
+	const clearSmooth = () => {
+		clearTimeout(smoothTimer)
+		if (onScrollEnd) {
+			scroller.removeEventListener('scrollend', onScrollEnd)
+			onScrollEnd = null
+		}
+	}
+	const cancel = () => {
+		if (!jumping) return
+		clearTimeout(dimTimer)
+		clearTimeout(landTimer)
+		clearSmooth()
+		cancelAnimationFrame(raf1)
+		cancelAnimationFrame(raf2)
+		jumping = false
+		gen++
+		scroller.style.overflow = ''
+		scroller.classList.remove('top-fade')
+		activeSyncKb?.()
+	}
+	const go = (blurKb = false) => {
+		if (!scroller.isConnected || scroller.clientHeight <= 0) return
+		cancel()
+		opts.onStart?.()
+		const needLoad = !!opts.loadTop && !!opts.hasEarlier?.()
+		const near = !needLoad && scroller.scrollTop < 2 * scroller.clientHeight
+		if (near) {
+			if (blurKb && isField()) {
+				;(document.activeElement as HTMLElement).blur()
+				activeSyncKb?.()
+			}
+			if (scroller.scrollTop <= 2) {
+				opts.onLand?.()
+				return
+			}
+			if (reducedMotion()) {
+				scroller.scrollTop = 0
+				opts.onLand?.()
+				return
+			}
+			jumping = true
+			const g = ++gen
+			const finish = () => {
+				if (!jumping || g !== gen) return
+				clearSmooth()
+				jumping = false
+				opts.onLand?.()
+			}
+			onScrollEnd = finish
+			scroller.addEventListener('scrollend', finish, { once: true })
+			smoothTimer = setTimeout(finish, 650)
+			scroller.scrollTo({ top: 0, behavior: 'smooth' })
+			return
+		}
+		jumping = true
+		const g = ++gen
+		const hadKb = blurKb && (isField() || document.documentElement.classList.contains('kb'))
+		if (reducedMotion()) {
+			if (hadKb && isField()) {
+				;(document.activeElement as HTMLElement).blur()
+				activeSyncKb?.()
+			}
+			const finish = () => {
+				if (!jumping || g !== gen) return
+				jumping = false
+				scroller.scrollTop = 0
+				opts.onLand?.()
+			}
+			if (needLoad) opts.loadTop!().then(finish, cancel)
+			else finish()
+			return
+		}
+		let fadeDone = false
+		let dataDone = !needLoad
+		const landDeadline = performance.now() + 300
+		const tryLand = () => {
+			if (!jumping || g !== gen || !fadeDone || !dataDone) return
+			if (hadKb && scrollY > 4 && performance.now() < landDeadline) {
+				landTimer = setTimeout(tryLand, 32)
+				return
+			}
+			jumping = false
+			scroller.style.overflow = 'hidden'
+			if (hadKb) activeSyncKb?.()
+			scroller.scrollTop = 0
+			opts.onLand?.()
+			raf1 = requestAnimationFrame(() => {
+				scroller.style.overflow = ''
+				raf2 = requestAnimationFrame(() => scroller.classList.remove('top-fade'))
+			})
+		}
+		scroller.classList.add('top-fade')
+		if (hadKb && isField()) (document.activeElement as HTMLElement).blur()
+		dimTimer = setTimeout(() => {
+			fadeDone = true
+			tryLand()
+		}, 190)
+		if (needLoad) {
+			opts.loadTop!().then(() => {
+				dataDone = true
+				tryLand()
+			}, cancel)
+		}
+	}
+	const onTakeover = () => {
+		if (jumping) cancel()
+	}
+	scroller.addEventListener('touchstart', onTakeover, { passive: true })
+	scroller.addEventListener('wheel', onTakeover, { passive: true })
+	const handle: TopJumpHandle = { go, cancel, active: () => jumping }
+	topTargets.set(scroller, handle)
+	if (getOwner()) {
+		onCleanup(() => {
+			cancel()
+			scroller.removeEventListener('touchstart', onTakeover)
+			scroller.removeEventListener('wheel', onTakeover)
+			topTargets.delete(scroller)
+		})
+	}
+	return handle
+}
+
+// Wires tapping non-interactive space or titles in a pane header to scroll its view to the top.
+export function onHeaderTopTap(header: HTMLElement, target: TopJumpHandle | (() => void)) {
+	header.classList.add('top-tap')
+	header.addEventListener('click', (e) => {
+		if ((e.target as Element | null)?.closest('button, a, input, select, textarea, label, [role="button"]')) return
+		if (typeof target === 'function') target()
+		else target.go(isField())
+	})
+}
+
+export type KeyboardOptions = {
+	onGrow?: () => boolean | void
+	onTopTap?: (blurKb: boolean) => void
+	isTopJumping?: () => boolean
+}
+
 // Tracks an on-screen keyboard that pans the document instead of resizing it (iOS Safari and iOS
-// Home Screen web apps, which ignore interactive-widget=resizes-content). Sets html.kb and --kb
-// to the panned height so scroll containers can pad their top and composers can drop the bottom
-// safe-area inset. Calls onGrow when the keyboard opens or grows (such as QWERTY -> Emoji); if
-// onGrow returns true on a growth resize, scrolls the document once to true bottom so a bottom-
-// pinned composer lands flush above the taller keyboard without frame-by-frame viewport chasing.
-export function trackKeyboard(onGrow?: () => boolean | void) {
+// Home Screen web apps, which ignore interactive-widget=resizes-content) and bridges iOS status-bar
+// taps to inner scrollers. Sets html.kb and --kb to the panned height so scroll containers pad their
+// top and composers drop the bottom safe-area inset. When the body has 1 px overflow (iOS WebKit),
+// parks window.scrollY at 1 while idle so a status-bar tap drops scrollY to 0 (or drops scrollY on
+// frame 1 while the keyboard is open) and triggers onTopTap().
+export function trackKeyboard(arg?: (() => boolean | void) | KeyboardOptions) {
+	const opts: KeyboardOptions = typeof arg === 'function' ? { onGrow: arg } : (arg ?? {})
 	const doc = document.documentElement
 	const vv = window.visualViewport
-	let lastH = vv?.height ?? innerHeight
+	const readVvH = () => (vv && Number.isFinite(vv.height) && vv.height >= 100 ? vv.height : innerHeight)
+	let lastH = readVvH()
+	let lastWinY = scrollY
+	let touching = false
+	let dragUntil = 0
+	let quietUntil = performance.now() + 200
+	let parkTimer: ReturnType<typeof setTimeout> | undefined
 	let blur1: ReturnType<typeof setTimeout> | undefined
 	let blur2: ReturnType<typeof setTimeout> | undefined
-	const isField = () => !!document.activeElement?.matches('textarea, input:not([type="file"])')
+
+	if (opts.onTopTap && 'scrollRestoration' in history) history.scrollRestoration = 'manual'
+	const canPark = () => !!opts.onTopTap && doc.scrollHeight > doc.clientHeight
+	const schedulePark = (ms = 450) => {
+		if (!opts.onTopTap) return
+		clearTimeout(parkTimer)
+		parkTimer = setTimeout(park, ms)
+	}
+	const park = () => {
+		if (!canPark()) return
+		if (touching) return schedulePark(250)
+		if (!isField() && !doc.classList.contains('kb') && !hasModal() && !document.hidden && scrollY !== 1) scrollTo(0, 1)
+	}
 	const sync = () => {
-		const h = vv && Number.isFinite(vv.height) && vv.height >= 100 ? vv.height : innerHeight
+		if (opts.isTopJumping?.()) return
+		const h = readVvH()
 		const pan = Math.max(0, Math.round(doc.offsetHeight - h))
-		const kb = isField() && !document.querySelector('dialog:modal') && pan > 120
-		if (kb) doc.style.setProperty('--kb', `${pan}px`)
-		else doc.style.removeProperty('--kb')
+		const kb = isField() && !hasModal() && pan > 120
+		if (kb) {
+			clearTimeout(parkTimer)
+			quietUntil = performance.now() + 600
+			doc.style.setProperty('--kb', `${pan}px`)
+		} else doc.style.removeProperty('--kb')
 		const was = doc.classList.contains('kb')
-		if (kb !== was) doc.classList.toggle('kb', kb)
+		if (kb !== was) {
+			doc.classList.toggle('kb', kb)
+			if (!kb) {
+				quietUntil = performance.now() + 600
+				schedulePark(450)
+			}
+		}
 		if (kb && (!was || h < lastH - 10)) {
-			const pin = onGrow?.()
+			const pin = opts.onGrow?.()
 			if (was && pin) scrollTo(0, Math.max(0, doc.scrollHeight - h))
 		}
 		lastH = h
+		lastWinY = scrollY
+	}
+	const settle = () => {
+		sync()
+		if (!doc.classList.contains('kb')) {
+			quietUntil = performance.now() + 600
+			schedulePark(450)
+		}
+	}
+	const onFocusIn = () => {
+		if (isField()) {
+			clearTimeout(parkTimer)
+			quietUntil = performance.now() + 600
+		}
+		sync()
 	}
 	const onFocusOut = () => {
+		quietUntil = performance.now() + 600
 		clearTimeout(blur1)
 		clearTimeout(blur2)
 		blur1 = setTimeout(sync, 0)
 		blur2 = setTimeout(sync, 350)
+		schedulePark(500)
 	}
-	vv?.addEventListener('resize', sync)
+	const onWinScroll = () => {
+		const y = scrollY
+		const prevY = lastWinY
+		lastWinY = y
+		if (!opts.onTopTap) return
+		const now = performance.now()
+		const h = readVvH()
+		// Detect status-bar tap on frame 1 while keyboard is open: scrollY drops with no touch or resize.
+		if (
+			y > 0 &&
+			doc.classList.contains('kb') &&
+			isField() &&
+			!hasModal() &&
+			!opts.isTopJumping?.() &&
+			!touching &&
+			now >= dragUntil &&
+			now >= quietUntil &&
+			y < prevY - 2 &&
+			Math.abs(h - lastH) <= 2
+		) {
+			quietUntil = now + 700
+			opts.onTopTap(true)
+			return
+		}
+		if (y > 0) return
+		if (touching || now < dragUntil) {
+			if (!doc.classList.contains('kb')) schedulePark(Math.max(450, Math.round(dragUntil - now) + 100))
+			return
+		}
+		if (now >= quietUntil && !hasModal() && canPark()) {
+			quietUntil = now + 700
+			opts.onTopTap(isField())
+		}
+		// Wait for iOS's ~300 ms status-bar scroll-to-top animation to finish before re-parking at 1.
+		if (!doc.classList.contains('kb')) schedulePark(450)
+	}
+	const onTouchStart = () => {
+		touching = true
+	}
+	const onTouchEnd = (e: TouchEvent) => {
+		touching = e.touches.length > 0
+		if (!touching) {
+			dragUntil = performance.now() + (e.type === 'touchcancel' ? 700 : 400)
+			if (scrollY === 0 && !doc.classList.contains('kb')) schedulePark(450)
+		}
+	}
+	const onWheel = () => {
+		dragUntil = performance.now() + 400
+	}
+	const onVis = () => {
+		if (!document.hidden) settle()
+	}
+
+	activeSyncKb = sync
+	vv?.addEventListener('resize', settle)
 	window.addEventListener('resize', sync)
-	document.addEventListener('focusin', sync)
+	window.addEventListener('pageshow', settle)
+	window.addEventListener('scroll', onWinScroll, { passive: true })
+	window.addEventListener('wheel', onWheel, { passive: true })
+	document.addEventListener('focusin', onFocusIn)
 	document.addEventListener('focusout', onFocusOut)
+	document.addEventListener('touchstart', onTouchStart, { passive: true })
+	document.addEventListener('touchend', onTouchEnd, { passive: true })
+	document.addEventListener('touchcancel', onTouchEnd, { passive: true })
+	document.addEventListener('visibilitychange', onVis)
 	sync()
+	if (opts.onTopTap) requestAnimationFrame(park)
 	onCleanup(() => {
+		clearTimeout(parkTimer)
 		clearTimeout(blur1)
 		clearTimeout(blur2)
-		vv?.removeEventListener('resize', sync)
+		if (activeSyncKb === sync) activeSyncKb = null
+		vv?.removeEventListener('resize', settle)
 		window.removeEventListener('resize', sync)
-		document.removeEventListener('focusin', sync)
+		window.removeEventListener('pageshow', settle)
+		window.removeEventListener('scroll', onWinScroll)
+		window.removeEventListener('wheel', onWheel)
+		document.removeEventListener('focusin', onFocusIn)
 		document.removeEventListener('focusout', onFocusOut)
+		document.removeEventListener('touchstart', onTouchStart)
+		document.removeEventListener('touchend', onTouchEnd)
+		document.removeEventListener('touchcancel', onTouchEnd)
+		document.removeEventListener('visibilitychange', onVis)
 		doc.classList.remove('kb')
 		doc.style.removeProperty('--kb')
+		if (opts.onTopTap && scrollY <= 2) scrollTo(0, 0)
 	})
+	return { sync }
 }

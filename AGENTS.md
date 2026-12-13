@@ -309,7 +309,16 @@ keyboard open, and on top-aligned content it pushes visible items down
 and back up. Use `trackKeyboard()` from `src/dom.ts` to set `html.kb`
 and `--kb` for top scroll padding and one-shot Emoji-open bottom
 settling, and keep touch inputs at `font-size: max(16px, 1rem)` so iOS
-Safari never auto-zooms on focus.
+Safari never auto-zooms on focus. Wire every scrollable web pane with
+`topJump()` and `onHeaderTopTap()` from `src/dom.ts` and pass
+`onTopTap`/`isTopJumping` to `trackKeyboard()`: on iOS WebKit
+(`@supports (-webkit-touch-callout: none)`), give `html:has(.app) body`
+`height: calc(100% + 1px)` and `padding-top: 1px` so `window.scrollY`
+parks at `1` while idle and an iOS status-bar tap (idle or frame-1 with
+the keyboard open) scrolls the active inner pane to its top. Pause
+older-page loading while a top jump is in flight so prepends never
+cancel a smooth scroll or shift a fade jump, and never mark unread
+messages read on an upward top jump.
 
 In Swift, never parse Server-Sent Events (or any protocol where blank
 lines delimit frames) with `URLSession.AsyncBytes.lines`, because

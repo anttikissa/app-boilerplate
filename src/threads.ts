@@ -4,7 +4,7 @@ import { type Message, type User, nameOf } from '../shared/chat'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { getOwner, onCleanup } from 'solid-js'
-import { append, bind, h, list, scope, toast } from './dom'
+import { append, bind, h, list, onHeaderTopTap, scope, toast, topJump } from './dom'
 import {
 	channelOf,
 	clearLocalDivider,
@@ -557,7 +557,27 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 		jumpLatest.hidden = !hasAfter && dist < 140
 	}
 
+	const top = topJump(scroller, {
+		onStart: () => {
+			atBottom = false
+		},
+		onLand: () => {
+			atBottom = false
+			const first = [...repliesEl.children].find(
+				(el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight > scroller.scrollTop,
+			)
+			anchor = first
+				? { el: first, next: first.nextElementSibling, top: (first as HTMLElement).offsetTop - scroller.scrollTop }
+				: null
+			updateJumpButton()
+			const tid = activeThreadId()
+			if (tid && state.threads[tid]?.before) requestAnimationFrame(() => loadOlderThread(tid))
+		},
+	})
+	onHeaderTopTap(head, top)
+
 	jumpLatest.addEventListener('click', async () => {
+		top.cancel()
 		const tid = activeThreadId()
 		if (!tid) return
 		if (state.threads[tid]?.after) await openThread(tid)
@@ -578,7 +598,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 			: null
 		updateJumpButton()
 		readSeen()
-		if (scroller.scrollTop < 160 && state.threads[tid]?.before) loadOlderThread(tid)
+		if (!top.active() && scroller.scrollTop < 160 && state.threads[tid]?.before) loadOlderThread(tid)
 		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160 && state.threads[tid]?.after)
 			loadNewerThread(tid)
 	})
@@ -650,6 +670,7 @@ export function threadPaneView(deps: ThreadPaneDeps) {
 			return [tid, cid, joined, signedIn, readOnly] as const
 		},
 		([tid, cid, joined, signedIn, readOnly]) => {
+			top.cancel()
 			const show = !!(tid && cid)
 			pane.hidden = !show
 			resizer.hidden = !show

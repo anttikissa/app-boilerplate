@@ -4,7 +4,7 @@ import { nameOf, type Message, type SearchResult, type User } from '../shared/ch
 import { api } from './api'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
-import { bind, h } from './dom'
+import { bind, h, onHeaderTopTap, topJump } from './dom'
 import { chevronLeftIcon } from './threads'
 import { channelOf, navigate, navigateToMessage, openProfile, setState, slide, state } from './state'
 
@@ -394,20 +394,16 @@ export function searchView() {
 		if (next !== null && !loading && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 400)
 			load(asked, next)
 	})
-	return h(
-		'section',
-		{ class: 'search-view' },
+	const head = h(
+		'header',
+		{},
 		h(
-			'header',
-			{},
-			h(
-				'button',
-				{ type: 'button', class: 'quiet back search-back', 'aria-label': copy.back, onclick: leave },
-				chevronLeftIcon(),
-			),
-			searchInput,
+			'button',
+			{ type: 'button', class: 'quiet back search-back', 'aria-label': copy.back, onclick: leave },
+			chevronLeftIcon(),
 		),
-		h('div', { class: 'search-summary' }, title, count),
-		scroller,
+		searchInput,
 	)
+	onHeaderTopTap(head, topJump(scroller))
+	return h('section', { class: 'search-view' }, head, h('div', { class: 'search-summary' }, title, count), scroller)
 }

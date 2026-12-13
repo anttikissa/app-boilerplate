@@ -893,6 +893,73 @@ try {
 		},
 	])
 
+	// Tap-top-to-scroll-up: on a multi-page channel, a far header tap fades out, lands on the top loaded
+	// message, fades back in, and preloads the next older page anchored in place above it.
+	const topCheck = await bob.evaluate(`(() => {
+		const t = document.querySelector('.timeline');
+		t.scrollTop = t.scrollHeight;
+		const msgs = document.querySelectorAll('.timeline .message');
+		return { firstId: msgs[0].id, count: msgs.length };
+	})()`)
+	await bob.until(
+		`(() => { const t = document.querySelector('.timeline'); return t.scrollTop > 2 * t.clientHeight })()`,
+		'Bob scrolled far down long channel',
+	)
+	const sawFade = await bob.evaluate(`(() => {
+		document.querySelector('.channel > header h1').click();
+		return document.querySelector('.timeline').classList.contains('top-fade');
+	})()`)
+	assert.equal(sawFade, true, 'far header tap starts fade-out immediately')
+	await bob.until(
+		`(() => {
+			const t = document.querySelector('.timeline');
+			return !t.classList.contains('top-fade') && document.querySelectorAll('.timeline .message').length > ${topCheck.count};
+		})()`,
+		'far header tap fades back in and preloads older page above',
+	)
+	const landedOffset = await bob.evaluate(`(() => {
+		const t = document.querySelector('.timeline');
+		const el = document.getElementById('${topCheck.firstId}');
+		return Math.round(el.getBoundingClientRect().top - t.getBoundingClientRect().top);
+	})()`)
+	assert.ok(
+		landedOffset >= -20 && landedOffset <= 150,
+		`top loaded message stays anchored at viewport top (got ${landedOffset}px)`,
+	)
+
+	// On a finite pane (Settings), a near header tap smooth-scrolls to 0 without fade, and an iOS-style
+	// parked status-bar tap (window scrollY 1 -> 0) scrolls the active pane to 0 and re-parks at 1.
+	await bob.go('/settings')
+	await bob.until(
+		`document.querySelector('.settings-body')?.scrollHeight > document.querySelector('.settings-body')?.clientHeight`,
+		'settings body scrolls',
+	)
+	await bob.evaluate(`document.querySelector('.settings-body').scrollTop = 200`)
+	const nearFaded = await bob.evaluate(`(() => {
+		document.querySelector('.settings > header h1').click();
+		return document.querySelector('.settings-body').classList.contains('top-fade');
+	})()`)
+	assert.equal(nearFaded, false, 'near header tap smooth-scrolls without fade')
+	await bob.until(`document.querySelector('.settings-body').scrollTop === 0`, 'near header tap reaches top')
+	await bob.evaluate(`(async () => {
+		document.body.style.height = 'calc(100% + 1px)';
+		document.body.style.paddingTop = '1px';
+		window.scrollTo(0, 1);
+		await new Promise((r) => setTimeout(r, 750));
+		document.querySelector('.settings-body').scrollTop = 240;
+		window.scrollTo(0, 0);
+	})()`)
+	await bob.until(
+		`document.querySelector('.settings-body').scrollTop === 0`,
+		'parked status-bar tap scrolls pane to top',
+	)
+	await bob.until(`window.scrollY === 1`, 'status-bar tap re-parks window scrollY at 1')
+	await bob.evaluate(`(() => {
+		document.body.style.height = '';
+		document.body.style.paddingTop = '';
+		window.scrollTo(0, 0);
+	})()`)
+
 	// Update pill stays hidden when up to date, and Settings -> What's new marks the current version.
 	assert.equal(
 		await alice.evaluate(`document.querySelector('.pill.update').hidden`),

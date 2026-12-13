@@ -366,6 +366,23 @@ obvious.
   the keyboard slides in, and settles once to true
   bottom when the keyboard grows (such as switching to Emoji). Touch
   inputs stay at least `16px` so iOS Safari never auto-zooms on focus.
+- Tap-top-to-scroll-up works in every scrollable web view from both the
+  iOS status bar and a tap on the pane header's non-interactive area
+  (`topJump()` and `onHeaderTopTap()` in `src/dom.ts`). On iOS WebKit,
+  `body` is 1 px taller than the viewport (`height: calc(100% + 1px)`
+  with `padding-top: 1px`) and `trackKeyboard()` parks `window.scrollY`
+  at `1` while idle, so a status-bar tap drops `scrollY` to `0` (or
+  drops it on frame 1 while the keyboard is open without a touch or
+  resize) and scrolls the active inner pane to the top. Jumps within
+  two viewport heights scroll smoothly; longer jumps fade the list out
+  over 180 ms, dismiss the keyboard in parallel if open, jump to the
+  top, and fade back in. In channels with multi-year histories, tapping
+  the top scrolls to the top of the currently loaded messages rather
+  than teleporting years back to message #1, then loads the next older
+  page quietly above the landed message so another swipe or tap steps
+  further back; threads land on their root message at the top of the
+  pane. Any view that wants a first-page jump instead (such as a short
+  1-on-1 chat) passes `hasEarlier` and `loadTop` to `topJump()`.
 
 ## Web controls
 

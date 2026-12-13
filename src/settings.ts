@@ -4,7 +4,7 @@ import { nameOf, type Session } from '../shared/chat'
 import { passwordProblem } from '../shared/rules'
 import { api } from './api'
 import { copy } from './copy'
-import { bind, dialog, h, replace, toast } from './dom'
+import { bind, dialog, h, onHeaderTopTap, replace, toast, topJump } from './dom'
 import { field, form } from './form'
 import { upload } from './attach'
 import { avatar, paintAvatar } from './avatar'
@@ -170,45 +170,45 @@ export function settingsView() {
 	const section = (title: string, ...children: (Node | false | null | undefined)[]) =>
 		h('section', { class: 'settings-section' }, h('h2', {}, title), ...children)
 
-	el.append(
-		h(
-			'header',
-			{},
-			h('a', { href: '/', class: 'back', 'aria-label': copy.back }, chevronLeftIcon()),
-			h('h1', {}, copy.settings),
-		),
+	const head = h(
+		'header',
+		{},
+		h('a', { href: '/', class: 'back', 'aria-label': copy.back }, chevronLeftIcon()),
+		h('h1', {}, copy.settings),
+	)
+	const body = h(
+		'div',
+		{ class: 'settings-body' },
 		h(
 			'div',
-			{ class: 'settings-body' },
-			h(
-				'div',
-				{ class: 'settings-content' },
-				section(
-					copy.profile,
+			{ class: 'settings-content' },
+			section(
+				copy.profile,
+				h(
+					'div',
+					{ class: 'profile-photo' },
+					photo,
 					h(
 						'div',
-						{ class: 'profile-photo' },
-						photo,
-						h(
-							'div',
-							{ class: 'settings-stack' },
-							profileSummary,
-							h('div', { class: 'actions' }, editProfileBtn, viewProfileBtn, changePhoto, removeButton),
-						),
-						picker,
+						{ class: 'settings-stack' },
+						profileSummary,
+						h('div', { class: 'actions' }, editProfileBtn, viewProfileBtn, changePhoto, removeButton),
 					),
+					picker,
 				),
-				section('Chat style', h('a', { href: '/settings/chat-style' }, 'Customize chat style')),
-				section(copy.clock, h('label', { for: 'clock', class: 'visually-hidden' }, copy.clock), clock),
-				section(copy.notifications, pushStatus, h('div', { class: 'actions' }, pushButton)),
-				section(copy.devices, sessions, h('div', { class: 'actions' }, logOutOthers)),
-				section(copy.connectAgent, pairingForm(load)),
-				section(copy.changePassword, passwordForm()),
-				section(copy.updateApp, update),
-				section(copy.account, h('div', { class: 'actions' }, logOut, del)),
 			),
+			section('Chat style', h('a', { href: '/settings/chat-style' }, 'Customize chat style')),
+			section(copy.clock, h('label', { for: 'clock', class: 'visually-hidden' }, copy.clock), clock),
+			section(copy.notifications, pushStatus, h('div', { class: 'actions' }, pushButton)),
+			section(copy.devices, sessions, h('div', { class: 'actions' }, logOutOthers)),
+			section(copy.connectAgent, pairingForm(load)),
+			section(copy.changePassword, passwordForm()),
+			section(copy.updateApp, update),
+			section(copy.account, h('div', { class: 'actions' }, logOut, del)),
 		),
 	)
+	onHeaderTopTap(head, topJump(body))
+	el.append(head, body)
 	return el
 }
 

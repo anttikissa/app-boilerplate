@@ -9,4 +9,5 @@ data
 .idea
 .env.dev
 .env.prod
+AGENTS.local.md
 seed/*/out
