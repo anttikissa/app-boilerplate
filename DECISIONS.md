@@ -249,6 +249,9 @@ obvious.
   2048 px at quality 0.85, WebP with JPEG fallback on web and JPEG on
   iOS). Replies to file-only messages and push notifications summarize
   files as `📎 <name>`.
+- Channel names follow Slack's rules on every client: 1 to 80
+  lowercase letters in any script, digits, dashes, or underscores, so
+  a Slack mirror can keep every name as it is (such as `bönthö`).
 
 ## Accounts
 
@@ -666,9 +669,6 @@ component; later uses reuse it.
   backfill, the read position takes Slack's `last_read` even backward,
   once, so channels unread in Slack with older messages are unread
   here. Imported history never sends pushes.
-- Channel names follow Slack's rules on every client: 1 to 80
-  lowercase letters in any script, digits, dashes, or underscores. A
-  mirror keeps the outside name as it is.
 - Read positions sync both ways at channel level: reading a channel here
   calls `conversations.mark`, and Slack's `*_marked` events move the
   position here. Each sync's `last_read` only moves it forward, because
