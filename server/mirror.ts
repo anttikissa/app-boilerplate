@@ -266,20 +266,16 @@ export function mirror(source: string) {
 			})()
 		},
 
-		// Adds or renames a read-only channel. The name keeps letters, digits, dashes and underscores.
+		// Adds or renames a read-only channel. The name stays as the outside service has it (Slack's rules match ours).
 		channel(c: { id: string; name: string; createdAt: number }) {
-			const name =
-				c.name
-					.normalize('NFD')
-					.replace(/[^\w-]/g, '')
-					.slice(0, 40) || 'channel'
+			const name = c.name
 			return db.transaction(() => {
 				const id = row(c.id)?.local_id
 				if (!id) {
 					const created = tidAt('c', c.createdAt, 4)
 					db.query('INSERT INTO channels (id, name, private, read_only, created_at) VALUES (?, ?, 0, 1, ?)').run(
 						created,
-						free('channels', 'name', name, 40),
+						free('channels', 'name', name, 80),
 						c.createdAt,
 					)
 					map(c.id, created)

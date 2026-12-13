@@ -1,4 +1,4 @@
-// Mirrors the Slack channels one person is in, read-only: a week of history at first, then live changes
+// Mirrors the Slack channels one person is in, read-only: 90 days of history at first, then live changes
 // over Slack's real-time WebSocket. It signs in as that person with their web session (SLACK_TOKEN, an
 // xoxc- token, and the d and dbd cookies SLACK_COOKIE and SLACK_DBD), as their own browser does.
 import { existsSync, readFileSync } from 'node:fs'
@@ -63,6 +63,7 @@ type SlackUnfurl = {
 type SlackFile = { id?: string; name?: string; title?: string; size?: number; mode?: string; url_private?: string }
 
 const week = 7 * 24 * 3600 * 1000
+const historyWindow = 90 * 24 * 3600 * 1000
 const userAgent = slackUserAgent
 const emoji = new Map(
 	readFileSync(new URL('emoji.txt', import.meta.url), 'utf8')
@@ -547,17 +548,53 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		for (const r of replies) await message(channel, r, undefined, r.ts === liveTs)
 	}
 
-	// New messages since the channel's last sync, or a week of them for a new channel.
-	async function history(channel: string) {
-		const since = mirror.find(channel)?.meta || String((Date.now() - week) / 1000)
-		const list = (await all<SlackMessage>('conversations.history', 'messages', { channel, oldest: since })).reverse()
+	// The Slack timestamps between which a channel's history is complete, saved as "last from". From is empty
+	// for channels mirrored before the history window grew to 90 days.
+	const span = (channel: string) => {
+		const [last = '', from = ''] = (mirror.find(channel)?.meta ?? '').split(' ')
+		return { last, from }
+	}
+	const saveSpan = (channel: string, s: { last: string; from: string }) => mirror.note(channel, `${s.last} ${s.from}`)
+	const windowStart = () => String((Date.now() - historyWindow) / 1000)
+	const needsBackfill = (channel: string) => {
+		const { last, from } = span(channel)
+		return !!last && (!from || +from > +windowStart())
+	}
+
+	// Messages and threads since a Slack timestamp, oldest first.
+	async function messagesSince(channel: string, oldest: string) {
+		const list = (await all<SlackMessage>('conversations.history', 'messages', { channel, oldest })).reverse()
 		for (const m of list) {
 			await message(channel, m)
 			if (m.reply_count) await thread(channel, m.ts)
 		}
-		const last = list.at(-1)?.ts
-		if (last) mirror.note(channel, last)
-		return list.length
+		return { count: list.length, last: list.at(-1)?.ts ?? '' }
+	}
+
+	// New messages since the channel's last sync, or the history window for a new channel.
+	async function history(channel: string) {
+		const s = span(channel)
+		const start = windowStart()
+		const { count, last } = await messagesSince(channel, s.last || start)
+		if (last) saveSpan(channel, { last, from: s.from || (s.last ? '' : start) })
+		return count
+	}
+
+	// Fills in the history window of a channel mirrored with a shorter one. Its read position then follows Slack
+	// even backward, once, so channels unread there with older messages are unread here too.
+	async function backfill(channel: string) {
+		const start = windowStart()
+		const { count, last } = await messagesSince(channel, start)
+		const s = span(channel)
+		saveSpan(channel, { last: +last > +s.last ? last : s.last, from: start })
+		mirror.member(channel, me, true)
+		await slackRead(channel, false)
+		return count
+	}
+
+	async function slackRead(channel: string, forwardOnly = true) {
+		const info = await call<{ channel: { last_read?: string } }>('conversations.info', { channel }).catch(() => null)
+		if (info?.channel.last_read) mirror.setRead(channel, me, ms(info.channel.last_read), forwardOnly)
 	}
 
 	async function follow(c: SlackChannel, liveJoin = false) {
@@ -566,10 +603,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		if (joinNow) mirror.member(c.id, me, true)
 		const count = await history(c.id)
 		mirror.member(c.id, me, true)
-		const info = await call<{ channel: { last_read?: string } }>('conversations.info', { channel: c.id }).catch(
-			() => null,
-		)
-		if (info?.channel.last_read) mirror.setRead(c.id, me, ms(info.channel.last_read), true)
+		await slackRead(c.id)
 		return count
 	}
 
@@ -763,6 +797,14 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		await repairRemote()
 		log(`synced ${channels.length} channels, ${count} new messages`)
 		if (emojiOk) scheduleEmojiSync()
+		const older = channels.filter((c) => needsBackfill(c.id))
+		// One job per channel, so live events wait for at most one channel's history.
+		older.forEach((c, i) =>
+			run('backfill', async () => {
+				if (!needsBackfill(c.id)) return
+				log(`backfilled #${c.name}: ${await backfill(c.id)} messages (${i + 1}/${older.length})`)
+			}),
+		)
 	}
 
 	// One job at a time, so live events, catch-up and relayed writes never interleave.
@@ -785,7 +827,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			if (e.subtype === 'message_changed') return message(e.channel, e.message)
 			if (e.subtype === 'message_replied') return
 			await message(e.channel, e as SlackMessage, undefined, true)
-			if (!e.thread_ts) mirror.note(e.channel, e.ts)
+			if (!e.thread_ts) saveSpan(e.channel, { last: e.ts, from: span(e.channel).from })
 		} else if ((e.type === 'reaction_added' || e.type === 'reaction_removed') && e.item?.type === 'message') {
 			const emoji = reactionEmoji(e.reaction)
 			if (!emoji || !following(e.item.channel)) return

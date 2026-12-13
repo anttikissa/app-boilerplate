@@ -38,7 +38,7 @@ public struct NewChannelSheet: View {
                         Text(errorMessage)
                             .foregroundStyle(Theme.destructive)
                     } else {
-                        Text("Use up to 40 letters, digits, dashes, or underscores.")
+                        Text("Use up to 80 lowercase letters, digits, dashes, or underscores.")
                     }
                 }
                 Section {

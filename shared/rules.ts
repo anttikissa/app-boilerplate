@@ -15,8 +15,8 @@ export const passwordProblem = (s: string) =>
 export const channelNameProblem = (s: string) =>
 	!s
 		? 'Enter a channel name.'
-		: !/^[a-zA-Z0-9_-]{1,40}$/.test(s)
-			? 'Use up to 40 letters, digits, dashes or underscores.'
+		: !/^[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_-]{1,80}$/u.test(s)
+			? 'Use up to 80 lowercase letters, digits, dashes or underscores.'
 			: ''
 
 export const messageProblem = (s: string) =>

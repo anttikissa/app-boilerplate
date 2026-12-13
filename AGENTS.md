@@ -433,6 +433,11 @@ users) through the upstream API with caching, treating empty labels
 (such as `<#C123|>`) as missing (`||`, never `??`) so imported messages
 never store raw outside IDs or bare `#`.
 
+Field rules for anything a mirror copies (channel names, usernames)
+must accept everything the outside service allows, and a mirror stores
+the outside value as it is. Never strip or transliterate it to fit a
+narrower local rule (it turned `bönthö` into `bontho`).
+
 When refreshing mirrored reactions, keep unchanged rows so their live
 reaction times survive changes to other reactions on the same message.
 

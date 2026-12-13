@@ -632,7 +632,8 @@ component; later uses reuse it.
 - The Slack plugin signs in with a person's web session (an xoxc-
   token plus the `d` and `dbd` cookies), because a public workspace
   will not install an app for a non-admin. It mirrors only the
-  channels that person is in: a week of history at first, then live
+  channels that person is in: 90 days of history at first (all that
+  free Slack shows), then live
   changes over Slack's real-time WebSocket, with catch-up after each
   reconnect. Referenced channel ids (`<#C...>`) resolve against known
   channel names first and `conversations.info` otherwise, redundant
@@ -659,6 +660,15 @@ component; later uses reuse it.
   shown as cards under the message. Preview images are fetched only
   through Slack's image proxy and saved as channel files, so neither the
   browser nor the server loads arbitrary outside URLs.
+- Channels mirrored with a shorter history window are backfilled to 90
+  days once, one channel per queued job so live events keep flowing.
+  The channel's sync meta is `<last ts> <window start ts>`. After a
+  backfill, the read position takes Slack's `last_read` even backward,
+  once, so channels unread in Slack with older messages are unread
+  here. Imported history never sends pushes.
+- Channel names follow Slack's rules on every client: 1 to 80
+  lowercase letters in any script, digits, dashes, or underscores. A
+  mirror keeps the outside name as it is.
 - Read positions sync both ways at channel level: reading a channel here
   calls `conversations.mark`, and Slack's `*_marked` events move the
   position here. Each sync's `last_read` only moves it forward, because

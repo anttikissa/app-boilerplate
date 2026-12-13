@@ -130,7 +130,8 @@ function parseChannel(dir: string, files: string[], problems: string[]) {
 				reactions: [],
 				files: [],
 			}
-			const system = /^ (created|joined|left)( private)?$|^ (renamed|added) ([\w-]{1,40})$/.exec(rest)
+			const system =
+				/^ (created|joined|left)( private)?$|^ (renamed|added) ([\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_-]{1,80})$/u.exec(rest)
 			if (system && system[2] && system[1] !== 'created') return bad('only "created" can be private')
 			if (system) {
 				event.kind = (system[1] ?? system[3]) as Event['kind']

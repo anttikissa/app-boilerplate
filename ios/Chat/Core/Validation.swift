@@ -23,9 +23,9 @@ public enum Validation {
     public static func channelNameProblem(_ raw: String) -> String? {
         let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.isEmpty { return "Enter a channel name." }
-        let pattern = #"^[a-zA-Z0-9_-]{1,40}$"#
+        let pattern = #"^[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_-]{1,80}$"#
         if s.range(of: pattern, options: .regularExpression) == nil {
-            return "Use up to 40 letters, digits, dashes, or underscores."
+            return "Use up to 80 lowercase letters, digits, dashes, or underscores."
         }
         return nil
     }

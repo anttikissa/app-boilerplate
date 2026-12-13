@@ -68,7 +68,7 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 
 - `username`: 2 to 20 characters matching `^[a-zA-Z0-9_]{2,20}$`.
 - `password`: 8 to 200 characters.
-- `name` (channel): 1 to 40 characters matching `^[a-zA-Z0-9_-]{1,40}$`.
+- `name` (channel): 1 to 80 lowercase letters (any script), digits, dashes, or underscores, as in Slack: `^[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_-]{1,80}$` (Unicode).
 - `text` (message): at most 4000 characters; must be non-empty after trimming unless `files` is non-empty.
 - `files` (message): array of at most 10 uploaded `{ file, name }` entries (each file at most 100 MB).
 - `text` (status): 1 to 100 characters after trimming.
@@ -717,7 +717,7 @@ Create a new channel and join it automatically.
 - **Auth:** User.
 - **Content-Type:** `application/json`
 - **Fields:**
-  - `name` (string, required): 1 to 40 letters, digits, dashes, or underscores.
+  - `name` (string, required): 1 to 80 lowercase letters, digits, dashes, or underscores.
   - `private` (boolean, optional, default `false`): if `true`, creates a private channel visible only to its members. Privacy is fixed at creation and cannot be changed later.
 - **Retry behavior:** Retrying with the same name after a dropped response returns `409 taken`; look up the channel via `GET /api/channels?q=<name>`. Creating a channel with a name already used by a hidden private channel also returns `409 taken`.
 
@@ -776,7 +776,7 @@ Rename a channel you have joined.
 - **Auth:** User (must be a member of the channel).
 - **Content-Type:** `application/json`
 - **Fields:**
-  - `name` (string, required): 1 to 40 letters, digits, dashes, or underscores.
+  - `name` (string, required): 1 to 80 lowercase letters, digits, dashes, or underscores.
 - **Retry behavior:** Idempotent. Renaming to the channel's current name returns `200 OK` without adding a duplicate change-log entry.
 
 Sample request:
