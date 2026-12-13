@@ -42,7 +42,10 @@ import {
 } from './dom'
 import { field, form } from './form'
 import { messageNodes, mentionSuggest } from './mentions'
+import { rememberEmoji } from './emoji'
 import { pickEmoji } from './emoji-picker'
+import { bindReactionPreview } from './emoji-preview'
+import { emojiSuggest } from './emoji-suggest'
 import { tooltip } from './tooltip'
 import {
 	buildVersion,
@@ -1538,6 +1541,37 @@ const deleteIcon = () =>
 		'M4.5 4.5l.6 8.25a1 1 0 0 0 1 .95h3.8a1 1 0 0 0 1-.95l.6-8.25',
 	])
 
+const emojiIconPaths = ['M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12Z', 'M5.5 9.5a3 3 0 0 0 5 0', 'M6 6.5h.01', 'M10 6.5h.01']
+
+function insertEmoji(input: HTMLTextAreaElement, emoji: string) {
+	const start = input.selectionStart ?? input.value.length
+	const end = input.selectionEnd ?? start
+	input.setRangeText(`${emoji} `, start, end, 'end')
+	input.dispatchEvent(new Event('input', { bubbles: true }))
+	input.focus({ preventScroll: true })
+}
+
+function composerEmojiButton(input: HTMLTextAreaElement) {
+	const btn: HTMLButtonElement = h(
+		'button',
+		{
+			type: 'button',
+			class: 'attach composer-emoji',
+			'aria-label': copy.addEmoji,
+			title: copy.addEmoji,
+			onclick: () => pickEmoji(btn, (emoji) => insertEmoji(input, emoji), { custom: true }),
+		},
+		menuIcon(emojiIconPaths),
+	)
+	return btn
+}
+
+function toggleMessageReaction(m: Message, emoji: string) {
+	if (!state.me) return openAuthModal(true, copy.guestReactReason(state.channels[m.channelId]?.name ?? ''))
+	if (!m.reactions.some((r) => r.emoji === emoji && r.mine)) rememberEmoji(emoji)
+	toggleReaction(m, emoji).catch((x) => toast(x.message))
+}
+
 function reactionPillView(messageId: string, emoji: string) {
 	const slot = h('span', { class: 'reaction-slot' })
 	let activeNode: HTMLElement | null = null
@@ -1547,7 +1581,7 @@ function reactionPillView(messageId: string, emoji: string) {
 		const file = customName && Object.hasOwn(state.customEmoji, customName) ? state.customEmoji[customName] : null
 		if (file) {
 			node.replaceChildren(
-				h('img', { class: 'custom-emoji', src: `/files/${file}`, alt: emoji, title: emoji, loading: 'lazy' }),
+				h('img', { class: 'custom-emoji', src: `/files/${file}`, alt: emoji, loading: 'lazy', decoding: 'async' }),
 				h('span', {}, String(r.count)),
 			)
 		} else {
@@ -1569,14 +1603,15 @@ function reactionPillView(messageId: string, emoji: string) {
 					onclick: () => {
 						const raw = state.messages[messageId]
 						if (!raw) return
-						if (guest) return openAuthModal(true, copy.guestReactReason(state.channels[raw.channelId]?.name ?? ''))
-						toggleReaction(snapshot(deep(raw)), emoji).catch((e) => toast(e.message))
+						toggleMessageReaction(snapshot(deep(raw)), emoji)
 					},
 				})
+				bindReactionPreview(btn, readReaction)
 				activeNode = btn
 				slot.replaceChildren(btn)
 			} else {
 				const span = h('span', { class: 'reaction reaction-static' })
+				bindReactionPreview(span, readReaction)
 				activeNode = span
 				slot.replaceChildren(span)
 			}
@@ -1876,6 +1911,7 @@ function messageEditor(
 	}
 	save.addEventListener('click', submit)
 	if (!resending) bindFilePaste(input, tray.addFiles)
+	const emojiAc = emojiSuggest(input)
 	input.addEventListener('keydown', (e) => {
 		if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
 			e.preventDefault()
@@ -1885,13 +1921,14 @@ function messageEditor(
 	const box = h(
 		'div',
 		{ class: 'edit-box' },
+		emojiAc,
 		tray.el,
 		input,
 		error,
 		h(
 			'div',
 			{ class: 'edit-actions' },
-			!resending && [tray.attachButton(), tray.picker],
+			h('div', { class: 'edit-tools' }, !resending && [tray.attachButton(), tray.picker], composerEmojiButton(input)),
 			h('div', { class: 'actions' }, cancel, save),
 		),
 	)
@@ -2068,9 +2105,17 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 
 	const hoverBar = hoverBarView(id, {
 		inThread,
-		onReact: (m, emoji) => {
+		onReact: (m, emoji) => toggleMessageReaction(snapshot(deep(m)), emoji),
+		onPickReact: (m, btn) => {
 			if (!state.me) return openAuthModal(true, copy.guestReactReason(state.channels[m.channelId]?.name ?? ''))
-			toggleReaction(snapshot(deep(m)), emoji).catch((x) => toast(x.message))
+			pickEmoji(
+				btn,
+				(emoji) => {
+					const latest = state.messages[id]
+					if (latest) toggleMessageReaction(snapshot(deep(latest)), emoji)
+				},
+				{ custom: true },
+			)
 		},
 		onReply: (m) => openThreadRoute(m.channelId, m.threadId ?? m.id),
 		onMarkUnread: (m) => markUnreadFor(snapshot(deep(m)), inThread),
@@ -2139,7 +2184,31 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 	const editSlot = h('div', { class: 'edit-slot', hidden: true })
 	const filesEl = h('div', { class: 'files', hidden: true })
 	const previewsEl = h('div', { class: 'previews', hidden: true })
-	const reactionsEl = h('div', { class: 'reactions', hidden: true })
+	const reactionPillsEl = h('span', { class: 'reaction-pills' })
+	const reactionAddBtn: HTMLButtonElement = h(
+		'button',
+		{
+			type: 'button',
+			class: 'reaction-add',
+			'aria-label': copy.react,
+			title: copy.react,
+			onclick: () => {
+				const raw = state.messages[id]
+				if (!raw) return
+				if (!state.me) return openAuthModal(true, copy.guestReactReason(state.channels[raw.channelId]?.name ?? ''))
+				pickEmoji(
+					reactionAddBtn,
+					(emoji) => {
+						const latest = state.messages[id]
+						if (latest) toggleMessageReaction(snapshot(deep(latest)), emoji)
+					},
+					{ custom: true },
+				)
+			},
+		},
+		'+',
+	)
+	const reactionsEl = h('div', { class: 'reactions', hidden: true }, reactionPillsEl, reactionAddBtn)
 	const threadStrip = inThread ? null : threadStripView(id)
 
 	append(el, [
@@ -2332,13 +2401,22 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 		},
 	)
 	list(
-		reactionsEl,
+		reactionPillsEl,
 		() => state.messages[id]?.reactions.map((r) => r.emoji) ?? [],
 		(emoji) => reactionPillView(id, emoji),
 	)
 	bind(
-		() => (state.messages[id]?.reactions.length ?? 0) === 0,
-		(empty) => (reactionsEl.hidden = empty),
+		() => {
+			const m = state.messages[id]
+			const cid = m?.channelId
+			const empty = (m?.reactions.length ?? 0) === 0
+			const canReact = !!(cid && !readOnly(cid) && (!state.me || state.channels[cid]?.joined))
+			return [empty, canReact] as const
+		},
+		([empty, canReact]) => {
+			reactionsEl.hidden = empty
+			reactionAddBtn.hidden = !canReact
+		},
 	)
 
 	return el
@@ -2515,23 +2593,47 @@ function openMessageMenu(
 	anchor.dispatchEvent(new Event('message-menu', { bubbles: true }))
 	const mine = new Set(m.reactions.filter((r) => r.mine).map((r) => r.emoji))
 	const writable = !readOnly(m.channelId) && (!state.me || !!state.channels[m.channelId]?.joined)
-	const reactionButtons = emojis.map((e) =>
+	const reactionButtons = [
+		...emojis.map((e) =>
+			h(
+				'button',
+				{
+					type: 'button',
+					class: 'menu-emoji',
+					'aria-label': e,
+					'aria-pressed': String(mine.has(e)),
+					onclick: () => {
+						d.close()
+						toggleMessageReaction(m, e)
+					},
+				},
+				e,
+			),
+		),
 		h(
 			'button',
 			{
 				type: 'button',
-				class: 'menu-emoji',
-				'aria-label': e,
-				'aria-pressed': String(mine.has(e)),
-				onclick: () => {
+				class: 'menu-emoji menu-emoji-add',
+				'aria-label': copy.moreReactions,
+				title: copy.moreReactions,
+				onclick: (ev: MouseEvent) => {
+					const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect()
 					d.close()
 					if (!state.me) return openAuthModal(true, copy.guestReactReason(state.channels[m.channelId]?.name ?? ''))
-					toggleReaction(m, e).catch((x) => toast(x.message))
+					pickEmoji(
+						anchor,
+						(emoji) => {
+							const latest = state.messages[m.id] ?? m
+							toggleMessageReaction(latest === m ? m : snapshot(deep(latest)), emoji)
+						},
+						{ custom: true, anchorRect: rect },
+					)
 				},
 			},
-			e,
+			'+',
 		),
-	)
+	]
 	const replyButton =
 		m.kind || opts.inThread
 			? null
@@ -2719,6 +2821,7 @@ function composerView(channelId: string, threadId: string | null = null) {
 	onCleanup(() => tray.dispose())
 	bindFilePaste(input, tray.addFiles)
 	const mentions = mentionSuggest(input, channelId, () => state.me?.id)
+	const emojiAc = emojiSuggest(input)
 	const submitLabel = isThread ? copy.reply : copy.send
 	const submit = () => {
 		if (tray.hasUploading()) return (error.textContent = copy.waitForUploads)
@@ -2760,8 +2863,9 @@ function composerView(channelId: string, threadId: string | null = null) {
 		'div',
 		{ class: isThread ? 'composer thread-composer' : 'composer' },
 		mentions,
+		emojiAc,
 		tray.el,
-		h('div', { class: 'composer-row' }, tray.attachButton(), tray.picker, input, button),
+		h('div', { class: 'composer-row' }, tray.attachButton(), composerEmojiButton(input), tray.picker, input, button),
 		alsoSendRow,
 		error,
 	)

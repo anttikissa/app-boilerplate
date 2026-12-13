@@ -292,9 +292,26 @@ describe('writes', () => {
 		await call('PUT', path, alice.token)
 		await call('PUT', path, alice.token)
 		const both = (await call('PUT', path, bob.token)).body
-		expect(both.reactions).toEqual([{ emoji: '👍', count: 2, mine: true }])
+		expect(both.reactions).toEqual([
+			{
+				emoji: '👍',
+				count: 2,
+				mine: true,
+				users: [
+					{ id: alice.id, username: alice.username, displayName: null },
+					{ id: bob.id, username: bob.username, displayName: null },
+				],
+			},
+		])
 		const after = (await call('DELETE', path, bob.token)).body
-		expect(after.reactions).toEqual([{ emoji: '👍', count: 1, mine: false }])
+		expect(after.reactions).toEqual([
+			{
+				emoji: '👍',
+				count: 1,
+				mine: false,
+				users: [{ id: alice.id, username: alice.username, displayName: null }],
+			},
+		])
 		expect((await call('PUT', `/api/messages/${m.id}/reactions/x`, bob.token)).status).toBe(422)
 	})
 
@@ -1526,7 +1543,14 @@ describe('custom emoji', () => {
 		expect(badStatus.status).toBe(422)
 		const added = await call('PUT', `/api/messages/${msg.id}/reactions/${encodeURIComponent(':torille:')}`, alice.token)
 		expect(added.status).toBe(200)
-		expect(added.body.reactions).toEqual([{ emoji: ':torille:', count: 1, mine: true }])
+		expect(added.body.reactions).toEqual([
+			{
+				emoji: ':torille:',
+				count: 1,
+				mine: true,
+				users: [{ id: alice.id, username: alice.username, displayName: null }],
+			},
+		])
 
 		db.query('DELETE FROM custom_emoji WHERE name = ?').run('torille')
 		const removed = await call(

@@ -35,9 +35,13 @@ try {
 	assert.match(md404.headers.get('content-type') ?? '', /^text\/markdown\b/)
 	assert.match(await md404.text(), /\/llms\.txt/)
 	const user = (username: string) =>
-		call<{ token: string }>('/api/users', 'POST', '', { username, password: secretId(16), label: 'Smoke check' })
+		call<{ token: string; user: { id: string; username: string } }>('/api/users', 'POST', '', {
+			username,
+			password: secretId(16),
+			label: 'Smoke check',
+		})
 	const { token: alice } = await user(tid('u'))
-	const { token: bob } = await user(tid('u'))
+	const { token: bob, user: bobUser } = await user(tid('u'))
 	const { id } = await call<{ id: string }>('/api/channels', 'POST', alice, { name: tid('c') })
 	const messages = `/api/channels/${id}/messages`
 	const { id: original } = await call<{ id: string }>(messages, 'POST', alice, {
@@ -68,7 +72,14 @@ try {
 	)
 	const [first] = history.filter((m) => !m.kind)
 	assert.equal(first.thread?.count, 1)
-	assert.deepEqual(first.reactions, [{ emoji: '👍', count: 1, mine: false }])
+	assert.deepEqual(first.reactions, [
+		{
+			emoji: '👍',
+			count: 1,
+			mine: false,
+			users: [{ id: bobUser.id, username: bobUser.username, displayName: null }],
+		},
+	])
 	const thread = await call<{ parent: import('../shared/chat').Message; messages: import('../shared/chat').Message[] }>(
 		`/api/messages/${original}/replies`,
 		'GET',

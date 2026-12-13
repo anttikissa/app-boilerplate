@@ -266,6 +266,15 @@ export type Channel = {
 	markedUnread: boolean
 }
 
+// A reaction pill on a message: the emoji (Unicode or :custom_name:), total count, whether the viewer
+// reacted, and the people who reacted in chronological order.
+export type Reaction = {
+	emoji: string
+	count: number
+	mine: boolean
+	users: { id: string; username: string; displayName: string | null }[]
+}
+
 export type Message = {
 	id: string
 	nonce?: string
@@ -287,7 +296,7 @@ export type Message = {
 	threadParent: ThreadParent | null
 	// Non-null on root messages that have at least one non-deleted reply.
 	thread: ThreadSummary | null
-	reactions: { emoji: string; count: number; mine: boolean }[]
+	reactions: Reaction[]
 	// The users the text mentions; clients highlight their @username.
 	mentions: { id: string; username: string }[]
 }

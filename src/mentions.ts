@@ -3,6 +3,7 @@
 import { messageParts, nameOf, type User } from '../shared/chat'
 import { api } from './api'
 import { bind, h } from './dom'
+import { bindInlineEmojiPreview } from './emoji-preview'
 import { bindProfileTrigger } from './profile'
 import { state } from './state'
 
@@ -20,13 +21,24 @@ export function messageNodes(
 			return h('a', { class: 'msg-link', href: part.href, target: '_blank', rel: 'noopener noreferrer' }, part.text)
 		}
 		if (part.type === 'emoji') {
-			return h('img', {
-				class: 'custom-emoji',
-				src: `/files/${part.emoji.file}`,
-				alt: part.text,
-				title: part.text,
-				loading: 'lazy',
-			})
+			const wrap = h(
+				'span',
+				{
+					class: 'inline-emoji',
+					role: 'button',
+					tabindex: '0',
+					'aria-label': part.text,
+				},
+				h('img', {
+					class: 'custom-emoji',
+					src: `/files/${part.emoji.file}`,
+					alt: part.text,
+					loading: 'lazy',
+					decoding: 'async',
+				}),
+			)
+			bindInlineEmojiPreview(wrap, part.emoji.name)
+			return wrap
 		}
 		const btn = h('button', { type: 'button', class: part.user.id === me ? 'mention me' : 'mention' }, part.text)
 		bindProfileTrigger(btn, () => ({ username: part.user.username }))

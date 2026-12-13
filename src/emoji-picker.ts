@@ -1,49 +1,47 @@
-// The emoji picker: search by English name, jump to a group, and pick again from your recent emoji. The list
-// (public/emoji.txt, made by scripts/emoji-data.ts) loads on first open, so pages that never open it stay light.
+// Full emoji picker popover: recent/frequent, workspace custom emoji (incrementally rendered so 2,000+ custom
+// emoji open instantly), standard Unicode groups, search by :shortcode: or English name, and bottom preview bar.
 import { copy } from './copy'
 import { h, replace } from './dom'
+import { type StandardGroup, customEmojiList, emojiInfo, loadStandardEmoji, recentEmoji, rememberEmoji } from './emoji'
 
-type Group = { icon: string; name: string; emoji: [string, string][] }
-
-const recentKey = 'recent-emoji'
-const recentMax = 16
-let groups: Promise<Group[]> | undefined
-
-const split = (line: string) =>
-	[line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1)] as [string, string]
-
-function load() {
-	groups ??= fetch('/emoji.txt')
-		.then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.statusText))))
-		.then((text) =>
-			text
-				.trim()
-				.split('\n\n')
-				.map((block) => {
-					const [head, ...lines] = block.split('\n')
-					const [icon, name] = split(head)
-					return { icon, name, emoji: lines.map(split) }
-				}),
-		)
-	groups.catch(() => (groups = undefined))
-	return groups
+export type PickEmojiOptions = {
+	onRemove?: () => void
+	custom?: boolean
+	anchorRect?: DOMRect
 }
 
-function recent(): string[] {
-	try {
-		return JSON.parse(localStorage.getItem(recentKey) ?? '[]')
-	} catch {
-		return []
-	}
+type CellItem =
+	| { kind: 'custom'; key: string; name: string; file: string }
+	| { kind: 'unicode'; key: string; name: string; glyph: string }
+
+type SectionSpec = {
+	id: string
+	title: string
+	items: CellItem[]
 }
 
-function remember(emoji: string) {
-	localStorage.setItem(recentKey, JSON.stringify([emoji, ...recent().filter((e) => e !== emoji)].slice(0, recentMax)))
-}
+const batchSize = 96
+const cellRowHeight = 38
+const cols = 8
 
-// Opens the picker under anchor; onPick gets the chosen emoji. With onRemove, a "No emoji" button undoes a choice.
-export function pickEmoji(anchor: HTMLElement, onPick: (emoji: string) => void, onRemove?: () => void) {
-	const search = h('input', { type: 'search', placeholder: copy.searchEmoji, 'aria-label': copy.searchEmoji })
+// Opens the picker anchored near anchor (or opts.anchorRect); onPick receives a Unicode glyph or ":custom_name:".
+export function pickEmoji(
+	anchor: HTMLElement,
+	onPick: (emoji: string) => void,
+	opts?: (() => void) | PickEmojiOptions,
+) {
+	const {
+		onRemove,
+		custom = false,
+		anchorRect,
+	}: PickEmojiOptions = typeof opts === 'function' ? { onRemove: opts } : (opts ?? {})
+
+	const search = h('input', {
+		type: 'search',
+		placeholder: copy.searchEmoji,
+		'aria-label': copy.searchEmoji,
+		autocomplete: 'off',
+	})
 	const remove =
 		onRemove &&
 		h(
@@ -57,98 +55,256 @@ export function pickEmoji(anchor: HTMLElement, onPick: (emoji: string) => void, 
 			},
 			copy.noEmoji,
 		)
-	const grid = h('div', { class: 'emoji-grid' })
 	const tabs = h('div', { class: 'emoji-tabs' })
+	const grid = h('div', { class: 'emoji-grid' })
+	const footPreview = h('div', { class: 'emoji-foot-preview', 'aria-hidden': 'true' })
+	const footName = h('div', { class: 'emoji-foot-name' })
+	const footCode = h('div', { class: 'emoji-foot-code' })
+	const foot = h(
+		'div',
+		{ class: 'emoji-foot' },
+		footPreview,
+		h('div', { class: 'emoji-foot-meta' }, footName, footCode),
+	)
 	const el = h(
 		'div',
-		{ class: 'emoji-picker', popover: 'auto' },
+		{ class: 'emoji-picker', popover: 'auto', role: 'dialog', 'aria-label': copy.chooseEmoji },
+		tabs,
 		h('div', { class: 'emoji-head' }, search, remove),
 		grid,
-		tabs,
+		foot,
 	)
-	let all: Group[] = []
-	let first = ''
 
-	const choose = (emoji: string) => {
-		remember(emoji)
-		el.hidePopover()
-		onPick(emoji)
+	let standardGroups: StandardGroup[] = []
+	let firstKey = ''
+	let hydrators: { el: HTMLElement; step: () => boolean }[] = []
+
+	const hydrateVisible = () => {
+		const gRect = grid.getBoundingClientRect()
+		const topEdge = gRect.top - 120
+		const bottomEdge = gRect.bottom + 320
+		for (const item of hydrators) {
+			if (!item.el.isConnected) continue
+			let guard = 0
+			while (guard++ < 6) {
+				const r = item.el.getBoundingClientRect()
+				if (r.top > bottomEdge || r.bottom < topEdge) break
+				if (!item.step()) break
+			}
+		}
 	}
-	const section = (name: string, emoji: [string, string][]) => [
-		h('h4', {}, name),
+
+	const setPreview = (key: string) => {
+		if (!key) {
+			footPreview.replaceChildren()
+			footName.textContent = ''
+			footCode.textContent = ''
+			return
+		}
+		const info = emojiInfo(key)
+		footPreview.className = info.kind === 'unicode' ? 'emoji-foot-preview glyph' : 'emoji-foot-preview'
+		if (info.kind === 'custom') {
+			footPreview.replaceChildren(h('img', { src: `/files/${info.file}`, alt: '', decoding: 'async' }))
+		} else {
+			footPreview.textContent = info.glyph
+		}
+		footName.textContent = info.name
+		const alias = info.aliases[0] ? ` · :${info.aliases[0]}:` : ''
+		footCode.textContent = `${info.code}${alias}`
+	}
+
+	const choose = (key: string) => {
+		rememberEmoji(key)
+		el.hidePopover()
+		onPick(key)
+	}
+
+	const cellButton = (item: CellItem) =>
 		h(
-			'div',
-			{ class: 'emoji-cells' },
-			emoji.map(([e, title]) => h('button', { type: 'button', title, onclick: () => choose(e) }, e)),
-		),
-	]
+			'button',
+			{
+				type: 'button',
+				'aria-label': item.kind === 'custom' ? item.key : item.name,
+				onpointerenter: () => setPreview(item.key),
+				onfocus: () => setPreview(item.key),
+				onclick: () => choose(item.key),
+			},
+			item.kind === 'custom'
+				? h('img', { src: `/files/${item.file}`, alt: '', loading: 'lazy', decoding: 'async' })
+				: item.glyph,
+		)
+
+	const toCell = (key: string): CellItem | null => {
+		const info = emojiInfo(key)
+		if (info.kind === 'custom') return { kind: 'custom', key: info.key, name: info.name, file: info.file }
+		return { kind: 'unicode', key: info.key, name: info.name, glyph: info.glyph }
+	}
+
+	// Builds one section with progressive chunk hydration so 2,000+ custom emoji mount only what is near view.
+	const sectionHydrators = new Map<string, () => void>()
+	const buildSection = (spec: SectionSpec, eager: boolean) => {
+		const cells = h('div', { class: 'emoji-cells' })
+		let rendered = 0
+		const spacer = h('div', { class: 'emoji-spacer' })
+		const syncSpacer = () => {
+			const remaining = spec.items.length - rendered
+			if (remaining <= 0) {
+				spacer.remove()
+				return
+			}
+			spacer.style.height = `${Math.ceil(remaining / cols) * cellRowHeight}px`
+		}
+		const appendBatch = (count = batchSize) => {
+			if (rendered >= spec.items.length) return false
+			const end = Math.min(spec.items.length, rendered + count)
+			const frag = document.createDocumentFragment()
+			for (let i = rendered; i < end; i++) frag.append(cellButton(spec.items[i]))
+			cells.append(frag)
+			rendered = end
+			syncSpacer()
+			return rendered < spec.items.length
+		}
+		const sec = h('div', { class: 'emoji-section', 'data-group': spec.id }, h('h4', {}, spec.title), cells, spacer)
+		sectionHydrators.set(spec.id, () => void appendBatch(batchSize))
+		if (eager) appendBatch(batchSize)
+		else syncSpacer()
+		if (rendered < spec.items.length) hydrators.push({ el: spacer, step: () => appendBatch(batchSize) })
+		return sec
+	}
+
 	const render = () => {
-		const q = search.value.trim().toLowerCase()
-		const shown = all
-			.map((g) => ({ ...g, emoji: q ? g.emoji.filter(([, n]) => n.includes(q)) : g.emoji }))
-			.filter((g) => g.emoji.length)
-		const names = new Map(all.flatMap((g) => g.emoji))
-		const mine = q ? [] : recent().map((e) => [e, names.get(e) ?? e] as [string, string])
-		first = shown[0]?.emoji[0][0] ?? ''
+		hydrators = []
+		sectionHydrators.clear()
+
+		const rawQ = search.value.trim().toLowerCase()
+		const q = rawQ.replace(/^:+|:+$/g, '')
+		const sections: SectionSpec[] = []
+
+		if (!q) {
+			const recents = recentEmoji(custom)
+				.map(toCell)
+				.filter((x): x is CellItem => x !== null)
+			if (recents.length) sections.push({ id: 'recent', title: copy.recentEmoji, items: recents })
+		}
+
+		if (custom) {
+			const allCustom = customEmojiList()
+			const matchedCustom = q ? allCustom.filter((c) => c.search.includes(q)) : allCustom
+			if (matchedCustom.length) {
+				sections.push({
+					id: 'custom',
+					title: `${copy.customEmoji} (${matchedCustom.length})`,
+					items: matchedCustom.map((c) => ({ kind: 'custom', key: `:${c.name}:`, name: c.name, file: c.file })),
+				})
+			}
+		}
+
+		for (const g of standardGroups) {
+			const matched = q ? g.items.filter((e) => e.search.includes(q)) : g.items
+			if (matched.length) {
+				sections.push({
+					id: g.name,
+					title: g.name,
+					items: matched.map((e) => ({ kind: 'unicode', key: e.glyph, name: e.name, glyph: e.glyph })),
+				})
+			}
+		}
+
+		firstKey = sections[0]?.items[0]?.key ?? ''
+		setPreview(firstKey)
+
+		let eagerBudget = 2
 		replace(
 			grid,
-			mine.length ? section(copy.recentEmoji, mine) : [],
-			shown.map((g) => h('div', { 'data-group': g.name }, section(g.name, g.emoji))),
-			shown.length ? [] : h('p', { class: 'emoji-empty' }, copy.noEmojiFound),
+			sections.length
+				? sections.map((sec) => {
+						const eager = eagerBudget > 0
+						if (eager) eagerBudget--
+						return buildSection(sec, eager)
+					})
+				: h('p', { class: 'emoji-empty' }, copy.noEmojiFound),
 		)
 		grid.scrollTop = 0
+		queueMicrotask(hydrateVisible)
+	}
+
+	grid.addEventListener('scroll', hydrateVisible, { passive: true })
+
+	const renderTabs = () => {
+		const tabSpecs: { id: string; icon: string; label: string }[] = []
+		if (recentEmoji(custom).length) tabSpecs.push({ id: 'recent', icon: '🕒', label: copy.recentEmoji })
+		if (custom && customEmojiList().length) tabSpecs.push({ id: 'custom', icon: '⭐', label: copy.customEmoji })
+		for (const g of standardGroups) tabSpecs.push({ id: g.name, icon: g.icon, label: g.name })
+		replace(
+			tabs,
+			tabSpecs.map((t) =>
+				h(
+					'button',
+					{
+						type: 'button',
+						title: t.label,
+						'aria-label': t.label,
+						onclick: () => {
+							if (search.value) {
+								search.value = ''
+								render()
+							}
+							sectionHydrators.get(t.id)?.()
+							const at = grid.querySelector<HTMLElement>(`[data-group="${CSS.escape(t.id)}"]`)
+							if (at) {
+								grid.scrollTop = at.offsetTop
+								hydrateVisible()
+							}
+						},
+					},
+					t.icon,
+				),
+			),
+		)
 	}
 
 	search.addEventListener('input', render)
-	search.addEventListener('keydown', (e) => e.key === 'Enter' && first && (e.preventDefault(), choose(first)))
+	search.addEventListener('keydown', (e) => {
+		if (e.key === 'Enter' && firstKey) {
+			e.preventDefault()
+			choose(firstKey)
+		}
+	})
 	el.addEventListener('toggle', (e) => {
 		if ((e as ToggleEvent).newState === 'closed') {
 			el.remove()
-			anchor.focus()
+			if (anchor.isConnected) anchor.focus({ preventScroll: true })
 		}
 	})
 
 	;(anchor.closest('dialog') ?? document.body).append(el)
 	el.showPopover()
-	// Below the anchor, else above it, else as low as fits; again once the group buttons make it taller.
+
 	const place = () => {
-		const a = anchor.getBoundingClientRect()
+		const a = anchorRect ?? anchor.getBoundingClientRect()
 		const r = el.getBoundingClientRect()
 		el.style.left = `${Math.min(Math.max(8, a.left), innerWidth - r.width - 8)}px`
 		const top = a.bottom + 6 + r.height <= innerHeight - 8 ? a.bottom + 6 : a.top - r.height - 6
 		el.style.top = `${top >= 8 ? top : Math.max(8, innerHeight - r.height - 8)}px`
 	}
-	place()
-	search.focus()
 
-	load().then(
-		(g) => {
-			all = g
-			replace(
-				tabs,
-				g.map((group) =>
-					h(
-						'button',
-						{
-							type: 'button',
-							title: group.name,
-							'aria-label': group.name,
-							onclick: () => {
-								if (search.value) {
-									search.value = ''
-									render()
-								}
-								const at = grid.querySelector<HTMLElement>(`[data-group="${CSS.escape(group.name)}"]`)
-								if (at) grid.scrollTop = at.offsetTop
-							},
-						},
-						group.icon,
-					),
-				),
-			)
+	// Render recent + custom immediately before /emoji.txt finishes, then append standard groups when loaded.
+	renderTabs()
+	render()
+	place()
+	if (matchMedia('(hover: hover)').matches) search.focus()
+
+	loadStandardEmoji().then(
+		(groups) => {
+			if (!el.isConnected) return
+			standardGroups = groups
+			renderTabs()
 			render()
 			place()
 		},
-		() => replace(grid, h('p', { class: 'emoji-empty' }, copy.emojiLoadFailed)),
+		() => {
+			if (!el.isConnected) return
+			if (!custom || !customEmojiList().length) replace(grid, h('p', { class: 'emoji-empty' }, copy.emojiLoadFailed))
+		},
 	)
 }

@@ -1,0 +1,102 @@
+// Composer :shortcode autocomplete for custom and standard emoji. Wire it before the textarea's own keydown
+// listener so Enter and Tab pick an emoji instead of submitting the message.
+import { h } from './dom'
+import { type SuggestItem, loadStandardEmoji, rememberEmoji, searchEmojiSuggest, standardEmojiReady } from './emoji'
+
+// The :shortcode being typed right before the caret (at least 2 chars after start of text, whitespace, or "(").
+const typing = (input: HTMLTextAreaElement) =>
+	/(?:^|[\s(]):([a-zA-Z0-9_+-]{2,32})$/.exec(input.value.slice(0, input.selectionStart))
+
+let seq = 0
+
+export function emojiSuggest(input: HTMLTextAreaElement) {
+	const listId = `emoji-suggest-${++seq}`
+	const el = h('div', { class: 'mention-list emoji-suggest', id: listId, role: 'listbox', hidden: true })
+	let shown: SuggestItem[] = []
+	let active = 0
+	let open = false
+
+	const close = () => {
+		if (!open && el.hidden) return
+		open = false
+		el.hidden = true
+		if (input.getAttribute('aria-activedescendant')?.startsWith(listId)) {
+			input.removeAttribute('aria-activedescendant')
+		}
+	}
+
+	const pick = (item: SuggestItem) => {
+		const m = typing(input)
+		if (!m) return close()
+		const end = input.selectionStart
+		const start = end - (m[1].length + 1)
+		const text = item.kind === 'custom' ? `${item.code} ` : `${item.glyph} `
+		input.setRangeText(text, start, end, 'end')
+		rememberEmoji(item.key)
+		close()
+		input.focus({ preventScroll: true })
+	}
+
+	const render = () => {
+		const m = typing(input)
+		if (!m) return close()
+		shown = searchEmojiSuggest(m[1], 8)
+		if (!shown.length) return close()
+		active = Math.min(active, shown.length - 1)
+		open = true
+		el.replaceChildren(
+			...shown.map((item, i) =>
+				h(
+					'div',
+					{
+						id: `${listId}-${i}`,
+						class: 'mention-option emoji-suggest-option',
+						role: 'option',
+						'aria-selected': i === active ? 'true' : 'false',
+						onmousedown: (e: MouseEvent) => e.preventDefault(),
+						onclick: () => pick(item),
+					},
+					h(
+						'span',
+						{ class: 'emoji-suggest-preview', 'aria-hidden': 'true' },
+						item.kind === 'custom' ? h('img', { src: `/files/${item.file}`, alt: '', decoding: 'async' }) : item.glyph,
+					),
+					h('span', { class: 'mention-name' }, item.code),
+					h('span', { class: 'mention-username' }, item.sub),
+				),
+			),
+		)
+		el.hidden = false
+		input.setAttribute('aria-activedescendant', `${listId}-${active}`)
+	}
+
+	input.addEventListener('input', () => {
+		const m = typing(input)
+		if (!m) return close()
+		if (!open) active = 0
+		render()
+		if (!standardEmojiReady()) {
+			loadStandardEmoji().then(
+				() => {
+					if (typing(input)) render()
+				},
+				() => {},
+			)
+		}
+	})
+	input.addEventListener('blur', close)
+	input.addEventListener('keydown', (e) => {
+		if (el.hidden || e.isComposing) return
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			active = (active + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length
+			render()
+		} else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+			pick(shown[active])
+		} else if (e.key === 'Escape') {
+			close()
+		} else return
+		e.preventDefault()
+		e.stopImmediatePropagation()
+	})
+	return el
+}

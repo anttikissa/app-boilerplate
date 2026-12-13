@@ -127,6 +127,18 @@ export const jumpLatestButton = () =>
 		svgIcon(['M8 3.25v9.5', 'M4.25 9 8 12.75 11.75 9'], 20),
 	)
 const broadcastIcon = () => svgIcon(['M6.25 4.25 3 7.5l3.25 3.25', 'M3.5 7.5H9.5a3.5 3.5 0 0 1 3.5 3.5v1'], 13)
+const addReactionIcon = () =>
+	svgIcon(
+		[
+			'M13.5 8.2A5.5 5.5 0 1 1 7.8 2.5',
+			'M5.75 9.5a2.75 2.75 0 0 0 4.5 0',
+			'M6.1 6.6h.01',
+			'M9.9 6.6h.01',
+			'M12.25 2v3.5',
+			'M10.5 3.75H14',
+		],
+		15,
+	)
 const threadReplyIcon = () =>
 	svgIcon(
 		['M3 4.25A1.25 1.25 0 0 1 4.25 3h7.5A1.25 1.25 0 0 1 13 4.25v5.5A1.25 1.25 0 0 1 11.75 10H6.5L3 13V4.25Z'],
@@ -312,29 +324,47 @@ export function hoverBarView(
 	opts: {
 		inThread: boolean
 		onReact: (m: Message, emoji: string) => void
+		onPickReact: (m: Message, btn: HTMLElement) => void
 		onReply: (m: Message) => void
 		onMarkUnread: (m: Message) => void
 		onMore: (m: Message, btn: HTMLElement) => void
 	},
 ) {
 	const bar = h('div', { class: 'hover-bar', role: 'toolbar', 'aria-label': copy.moreActions, hidden: true })
-	const reactButtons = quickEmojis.map((emoji) =>
+	const reactButtons = [
+		...quickEmojis.map((emoji) =>
+			h(
+				'button',
+				{
+					type: 'button',
+					class: 'hover-btn',
+					title: emoji,
+					'aria-label': `${copy.react} ${emoji}`,
+					onclick: (e: MouseEvent) => {
+						e.stopPropagation()
+						const m = state.messages[messageId]
+						if (m) opts.onReact(m, emoji)
+					},
+				},
+				emoji,
+			),
+		),
 		h(
 			'button',
 			{
 				type: 'button',
 				class: 'hover-btn',
-				title: emoji,
-				'aria-label': `${copy.react} ${emoji}`,
+				title: copy.moreReactions,
+				'aria-label': copy.moreReactions,
 				onclick: (e: MouseEvent) => {
 					e.stopPropagation()
 					const m = state.messages[messageId]
-					if (m) opts.onReact(m, emoji)
+					if (m) opts.onPickReact(m, e.currentTarget as HTMLElement)
 				},
 			},
-			emoji,
+			addReactionIcon(),
 		),
-	)
+	]
 	const replyBtn = opts.inThread
 		? null
 		: h(

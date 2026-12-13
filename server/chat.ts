@@ -6,6 +6,7 @@ import {
 	type CustomEmoji,
 	type Message,
 	type MessageKind,
+	type Reaction,
 	type ThreadRead,
 	mentionNames,
 	renameMentions,
@@ -294,10 +295,26 @@ const messageSql = `SELECT m.id, m.nonce, m.channel_id, m.user_id, u.username, u
 const excerpt = (text: string) => (text.length > 100 ? text.slice(0, 99).trimEnd() + '…' : text)
 
 function toMessages(rows: MessageRow[], viewer: string): Message[] {
-	const reactions = db.query<{ emoji: string; count: number; mine: number }, [string, string]>(
-		`SELECT emoji, count(*) AS count, max(user_id = ?2) AS mine FROM reactions WHERE message_id = ?1
-		GROUP BY emoji ORDER BY min(created_at)`,
+	const reactionRows = db.query<{ emoji: string; id: string; username: string; display_name: string | null }, [string]>(
+		`SELECT r.emoji, r.user_id AS id, u.username, u.display_name
+		FROM reactions r JOIN users u ON u.id = r.user_id
+		WHERE r.message_id = ?1
+		ORDER BY r.created_at, r.user_id`,
 	)
+	const reactionsOf = (messageId: string): Reaction[] => {
+		const byEmoji = new Map<string, Reaction>()
+		for (const row of reactionRows.all(messageId)) {
+			let entry = byEmoji.get(row.emoji)
+			if (!entry) {
+				entry = { emoji: row.emoji, count: 0, mine: false, users: [] }
+				byEmoji.set(row.emoji, entry)
+			}
+			entry.count++
+			if (row.id === viewer) entry.mine = true
+			entry.users.push({ id: row.id, username: row.username, displayName: row.display_name })
+		}
+		return [...byEmoji.values()]
+	}
 	const mentions = db.query<{ id: string; username: string }, [string]>(
 		'SELECT u.id, u.username FROM mentions JOIN users u ON u.id = mentions.user_id WHERE message_id = ?',
 	)
@@ -391,9 +408,7 @@ function toMessages(rows: MessageRow[], viewer: string): Message[] {
 			alsoSend: !!m.also_send,
 			threadParent,
 			thread,
-			reactions: m.deleted_at
-				? []
-				: reactions.all(m.id, viewer).map((r) => ({ emoji: r.emoji, count: r.count, mine: !!r.mine })),
+			reactions: m.deleted_at ? [] : reactionsOf(m.id),
 			mentions: m.deleted_at ? [] : mentions.all(m.id),
 		}
 	})

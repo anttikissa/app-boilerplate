@@ -527,6 +527,14 @@ function applyUser(s: State, u: Profile, renamed = false) {
 			m.pinned.by.photo = u.photo
 			m.pinned.by.status = u.status
 		}
+		for (const r of m.reactions) {
+			for (const reactor of r.users) {
+				if (reactor.id === u.id) {
+					reactor.displayName = u.displayName
+					reactor.username = u.username
+				}
+			}
+		}
 	}
 	if (renamed) s.renames++
 }
