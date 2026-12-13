@@ -173,3 +173,7 @@ If a release containing a `-- breaking` migration fails after the migration has 
 - `public/`: Static assets, app icons, and published external agent guides (`llms.txt`, `api.md`).
 - `design/`: Client behavior specs linked to code via `Code:` lines.
 - `ops/`: systemd user unit and Caddy configuration templates.
+
+## TODO
+
+- Mentions of a deleted account keep its old `@name` text, so a new account that takes the freed name looks mentioned in old messages (it is not notified or linked). Slack instead shows the deleted person's old name.
