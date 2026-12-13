@@ -141,7 +141,8 @@ function syncDividersOnNav(s: State, prevPath: string, nextPath: string) {
 
 // On phones, a view change slides like a native app: a deeper view comes in from the right, and going back
 // moves the view out to the right. The browser's own swipe Back already animates, so it gets no second slide.
-const depth = () => (state.profile ? 3 : threadOf(state.path) ? 2 : state.path === '/' ? 0 : 1)
+const depth = () =>
+	state.profile ? 3 : threadOf(state.path) || state.path === '/settings/chat-style' ? 2 : state.path === '/' ? 0 : 1
 // The view changes one frame later inside a slide, so code that acts on the new view awaits the result.
 export async function slide(change: () => void, native = false) {
 	if (native || !document.startViewTransition || !matchMedia('(max-width: 40em)').matches) return change()

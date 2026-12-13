@@ -3,6 +3,7 @@
 import { dialog, h, toast } from './dom'
 import { field, form } from './form'
 import { tooltip } from './tooltip'
+import { rangeControl } from './range'
 
 function section(title: string, ...rows: Node[]) {
 	return h('section', { class: 'gallery-section' }, h('h2', {}, title), ...rows)
@@ -90,6 +91,7 @@ export function galleryView() {
 				),
 			),
 		),
+		section('Sliders', rangeControl('Leading', 19, 27, 22, () => {}).el),
 		section('Dropdowns', row('Default', options()), row('Disabled', options(true))),
 		section(
 			'Checkboxes',

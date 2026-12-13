@@ -1,4 +1,5 @@
 /* Hello web client styles: crisp neutral surfaces, blue accents, and responsive multi-pane layout. */
+@import './chat-style.css';
 :root {
 	color-scheme: light dark;
 	--bg: light-dark(#ffffff, #141519);
@@ -850,6 +851,40 @@ svg.lock {
 .sidebar-foot .settings-link[aria-current] {
 	color: var(--accent);
 }
+.sidebar :is(.channel-list a, .settings-link):is(:active, .pressed) {
+	background-color: var(--surface-active);
+	transition: none;
+}
+@media (pointer: coarse) {
+	.sidebar-body {
+		gap: var(--space-2);
+		padding: var(--space-2);
+	}
+	.sidebar-section,
+	.channel-list {
+		gap: 0;
+	}
+	.sidebar-section-head {
+		padding: 0 0 0 var(--space-3);
+	}
+	.sidebar h2 {
+		font-size: 0.8125rem;
+	}
+	.sidebar .channel-list a,
+	.sidebar .settings-link,
+	.sidebar-foot button.me-btn {
+		min-height: 36px;
+		font-size: 1rem;
+	}
+	.channel-list a,
+	.settings-link {
+		padding: 0 var(--space-3);
+	}
+	button.quiet.new-channel-btn {
+		width: 36px;
+		height: 36px;
+	}
+}
 main {
 	display: flex;
 	flex-direction: column;
@@ -1026,11 +1061,16 @@ button.back {
 		-webkit-touch-callout: none;
 	}
 }
+.message-main > :is(header, .text) {
+	font: var(--chat-weight) var(--chat-size)/var(--chat-leading) var(--chat-face);
+}
+.message:not(.continued) .message-main > header + .text:not(:empty) {
+	margin-top: calc(var(--chat-name-gap) - var(--space-1));
+}
 .message header {
 	display: flex;
 	align-items: baseline;
 	gap: var(--space-2);
-	font-size: 0.9375rem;
 }
 .message time,
 .meta {
@@ -1042,6 +1082,7 @@ button.back {
 	font-weight: var(--fw-semibold);
 }
 button.nick {
+	font: inherit;
 	display: inline;
 	min-height: 0;
 	padding: 0;
@@ -1371,7 +1412,7 @@ dialog.crop input[type='range'] {
 	display: block;
 }
 .text .para + .para {
-	margin-top: 0.5em;
+	margin-top: var(--chat-paragraph);
 }
 .text a.msg-link {
 	text-decoration: underline;
@@ -1535,7 +1576,7 @@ dialog.crop input[type='range'] {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
-	padding-top: 2px;
+	padding-top: calc(var(--chat-detail) - var(--space-1));
 }
 .reaction {
 	display: inline-flex;
@@ -3354,7 +3395,7 @@ dialog.dialog-profile[open] {
 }
 
 .thread-strip {
-	margin-top: 6px;
+	margin-top: calc(var(--chat-detail) - var(--space-1));
 	display: flex;
 	align-items: center;
 	justify-content: flex-start;

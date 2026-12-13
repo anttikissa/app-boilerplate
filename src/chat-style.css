@@ -1,0 +1,293 @@
+/* Shared message typography, preview and device settings. */
+@font-face {
+	font-family: 'Atkinson Hyperlegible Next';
+	font-weight: 300 600;
+	font-display: swap;
+	src: url(./fonts/atkinsonhyperlegiblenext.woff2) format('woff2');
+}
+@font-face {
+	font-family: 'DM Sans';
+	font-weight: 300 600;
+	font-display: swap;
+	src: url(./fonts/dmsans.woff2) format('woff2');
+}
+@font-face {
+	font-family: 'Geist';
+	font-weight: 300 600;
+	font-display: swap;
+	src: url(./fonts/geist.woff2) format('woff2');
+}
+@font-face {
+	font-family: 'Hanken Grotesk';
+	font-weight: 300 600;
+	font-display: swap;
+	src: url(./fonts/hankengrotesk.woff2) format('woff2');
+}
+@font-face {
+	font-family: 'IBM Plex Sans';
+	font-weight: 300 600;
+	font-display: swap;
+	src: url(./fonts/ibmplexsans.woff2) format('woff2');
+}
+@font-face {
+	font-family: 'Inter';
+	font-weight: 300 600;
+	font-display: swap;
+	src: url(./fonts/inter.woff2) format('woff2');
+}
+@font-face {
+	font-family: 'Lato';
+	font-weight: 300;
+	font-display: swap;
+	src: url(./fonts/lato-300.woff2) format('woff2');
+}
+@font-face {
+	font-family: 'Lato';
+	font-weight: 400;
+	font-display: swap;
+	src: url(./fonts/lato-400.woff2) format('woff2');
+}
+@font-face {
+	font-family: 'Lato';
+	font-weight: 700;
+	font-display: swap;
+	src: url(./fonts/lato-700.woff2) format('woff2');
+}
+@font-face {
+	font-family: 'Plus Jakarta Sans';
+	font-weight: 300 600;
+	font-display: swap;
+	src: url(./fonts/plusjakartasans.woff2) format('woff2');
+}
+@font-face {
+	font-family: 'Work Sans';
+	font-weight: 300 600;
+	font-display: swap;
+	src: url(./fonts/worksans.woff2) format('woff2');
+}
+:root {
+	--chat-weight: var(--chat-light);
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--chat-weight: var(--chat-dark);
+	}
+}
+.range-control {
+	position: relative;
+	display: flex;
+	align-items: center;
+	width: 100%;
+	height: 52px;
+	touch-action: manipulation;
+	cursor: pointer;
+}
+.range-control input[type='range'] {
+	appearance: none;
+	pointer-events: none;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	min-height: 0;
+	height: 6px;
+	border: 0;
+	border-radius: 4px;
+	background: linear-gradient(to right, var(--accent) var(--fill), var(--divider) var(--fill));
+	box-shadow: none;
+}
+.range-control input::-webkit-slider-thumb {
+	appearance: none;
+	opacity: 0;
+	width: 26px;
+	height: 26px;
+}
+.range-control input::-moz-range-thumb {
+	opacity: 0;
+	width: 26px;
+	height: 26px;
+}
+.range-control span {
+	position: absolute;
+	left: var(--fill);
+	translate: calc(-1 * var(--fill));
+	height: 26px;
+	width: 26px;
+	border-radius: 50%;
+	border: 2px solid var(--bg);
+	background: var(--accent);
+	touch-action: none;
+}
+@media (hover: hover) {
+	.range-control input:focus-visible + span {
+		border: 1px solid var(--fg);
+	}
+}
+@media (forced-colors: active) {
+	.range-control span {
+		background: Highlight;
+	}
+	.range-control input[type='range'] {
+		background: CanvasText;
+	}
+}
+.chat-style {
+	container-type: inline-size;
+}
+.chat-style .back {
+	display: inline-flex;
+}
+.chat-style h1 {
+	margin-right: auto;
+}
+.chat-style > header button {
+	padding-inline: 8px;
+	white-space: nowrap;
+}
+.style-layout {
+	min-height: 0;
+	flex: 1;
+	display: grid;
+	grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
+	gap: 24px;
+	padding: 16px;
+	max-width: 960px;
+	width: 100%;
+	margin: auto;
+}
+.style-preview,
+.style-controls {
+	overflow: auto;
+	min-width: 0;
+	overscroll-behavior: contain;
+}
+.style-preview {
+	align-self: start;
+	max-height: 100%;
+	background: var(--bg);
+	color: var(--fg);
+	border: 1px solid var(--divider);
+	border-radius: var(--radius-lg);
+	padding: 4px;
+}
+.style-preview img {
+	border-radius: 50%;
+}
+.style-preview .meta {
+	padding: 8px;
+}
+.style-preview strong {
+	color: var(--accent);
+	white-space: nowrap;
+}
+.style-preview .thread-strip {
+	flex-wrap: wrap;
+	font-size: 0.875rem;
+	gap: 4px;
+}
+.style-controls {
+	padding: 0 4px 24px;
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+}
+.style-controls > * {
+	flex: none;
+}
+.style-controls h2 {
+	border-top: 1px solid var(--divider);
+	padding-top: 16px;
+	font-size: 1.2rem;
+}
+.style-controls fieldset {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+}
+.style-controls legend,
+.style-line {
+	font-weight: var(--fw-semibold);
+	padding: 0 0 8px;
+}
+.style-line {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 0;
+}
+.style-line output {
+	font-weight: var(--fw-regular);
+	font-variant-numeric: tabular-nums;
+}
+.style-options {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 8px;
+}
+.style-options.face {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.style-options button {
+	min-height: 44px;
+	padding: 6px 2px;
+	flex-direction: column;
+	gap: 4px;
+	line-height: 1.35;
+	text-wrap: balance;
+	touch-action: manipulation;
+}
+.style-options small {
+	font: var(--fw-regular) 12px/1.3 system-ui;
+	color: var(--muted);
+}
+.style-options button[aria-pressed='true']:enabled {
+	background: var(--accent-tint);
+	color: var(--accent);
+	border-color: var(--accent);
+}
+@media (hover: hover) {
+	.style-options button[aria-pressed='true']:enabled:hover {
+		background: var(--accent-tint-hover);
+	}
+	.style-options button[aria-pressed='true']:enabled:focus-visible {
+		border-color: var(--fg);
+	}
+}
+.style-options button[aria-pressed='true']:enabled:active {
+	background: var(--surface-active);
+}
+@container (max-width:760px) {
+	.style-layout {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
+		gap: 12px;
+		padding: 8px 12px 0;
+	}
+	.style-preview {
+		height: 40svh;
+	}
+	.style-controls {
+		padding-inline: 2px;
+	}
+	.chat-style > header {
+		gap: 8px;
+		padding-inline: 12px;
+	}
+	.style-options.face button {
+		font-size: 16px;
+	}
+}
+@container (max-width:360px) {
+	.chat-style > header button {
+		font-size: 13px;
+		padding-inline: 4px;
+	}
+	.chat-style h1 {
+		font-size: 16px;
+	}
+	.style-options small {
+		font-size: 11px;
+	}
+}

@@ -366,6 +366,11 @@ obvious.
 
 ## Web controls
 
+- Chat style belongs to the browser, like the clock setting. It applies
+  to channels and threads. Serve the Latin web fonts locally so reading
+  a chat never contacts a font provider. Keep separate light and dark
+  weights because light text on a dark background looks heavier.
+
 The first time the app needs one of these, build it as an app
 component; later uses reuse it.
 

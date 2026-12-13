@@ -1,6 +1,6 @@
 # Settings, devices, and agent pairing
 
-Code: src/settings.ts, src/profile.ts, src/avatar.ts, src/crop.ts, src/copy.ts, ios/Chat/Views/SettingsView.swift, ios/Chat/Views/ProfileSheet.swift, ios/Chat/Views/EditProfileSheet.swift, ios/Chat/Views/AvatarView.swift, ios/Chat/Views/PhotoCropView.swift
+Code: src/settings.ts, src/chat-style.ts, src/range.ts, src/profile.ts, src/avatar.ts, src/crop.ts, src/copy.ts, ios/Chat/Views/SettingsView.swift, ios/Chat/Views/ProfileSheet.swift, ios/Chat/Views/EditProfileSheet.swift, ios/Chat/Views/AvatarView.swift, ios/Chat/Views/PhotoCropView.swift
 
 This spec describes account settings, device management, push notifications, and external agent pairing across the web and iOS clients.
 
@@ -10,6 +10,9 @@ This spec describes account settings, device management, push notifications, and
 - **Control spacing:** Form controls stack cleanly with labels paired above their fields, and related buttons (such as `Log out` and `Delete account`, or `Update app` and `What's new?`) sit inside explicit action rows with clear separation.
 
 ## Preferences
+
+- **Chat style (web):** Settings opens a live preview at `/settings/chat-style`. Users can shuffle the examples, preview either theme, choose a preset or adjust the typeface, size, leading, space after a name, paragraph spacing and each theme's message weight. Changes save immediately in this browser. The Hello default uses the system font at 16/22 px, 1.25 lines after the name, half a line between paragraphs and weights of 400 in light mode and 300 in dark mode.
+- **Slider gestures:** Only a drag that starts on the thumb adjusts the value. A tap on the track sets it on release. Check that a vertical swipe on the track scrolls without changing the value and that a thumb drag can start vertically without scrolling.
 
 - **Profile and photo:** A `Profile` section at the top of Settings on both web and iOS displays the user's current round photo (or deterministic initials), shown name, `@username`, optional title, `Edit profile` and `View profile` actions, a `Change photo` button, and a `Remove photo` button (hidden when no photo is set). Picking an image opens a `Move and zoom` circular crop dialog (`src/crop.ts`) or sheet (`PhotoCropView.swift`) supporting drag, wheel, arrow keys, or a zoom slider on web and drag, pinch, or a zoom slider on iOS (1x to 4x zoom, clamped to cover the circle). Confirming exports a 256 px square (WebP with JPEG fallback on web, JPEG on iOS), uploads it via `POST /api/files`, and sets it with `PUT /api/me/photo`; removing calls `DELETE /api/me/photo`. `Edit profile` updates display name, title, IANA time zone, and `About` `{ label, value }` fields via `PUT /api/me/profile`.
 - **User status (iOS):** A `Status` section in Settings (below `Profile`) opens the status sheet (`Emoji`, `Status`, `Clear after`, plus `Keep until <time>` when an end time is set, and `Clear status`, `Cancel`, and `Save`). On web, the same dialog opens from the user's name in the sidebar footer or from the user's own profile card (see `design/chat.md`).

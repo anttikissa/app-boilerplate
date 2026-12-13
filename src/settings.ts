@@ -198,6 +198,7 @@ export function settingsView() {
 						picker,
 					),
 				),
+				section('Chat style', h('a', { href: '/settings/chat-style' }, 'Customize chat style')),
 				section(copy.clock, h('label', { for: 'clock', class: 'visually-hidden' }, copy.clock), clock),
 				section(copy.notifications, pushStatus, h('div', { class: 'actions' }, pushButton)),
 				section(copy.devices, sessions, h('div', { class: 'actions' }, logOutOthers)),

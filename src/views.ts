@@ -68,6 +68,7 @@ import {
 	unpinMessage,
 } from './state'
 import { settingsView } from './settings'
+import { applyChatStyle, chatStyleView } from './chat-style'
 import { bindProfileTrigger, profilePane } from './profile'
 import {
 	broadcastBannerView,
@@ -221,9 +222,15 @@ export function authView() {
 }
 
 export function appView() {
+	applyChatStyle()
 	const guest = !state.me
 	const channelId = () => channelOf(state.path)
 	const sidebar = h('nav', { class: 'sidebar', 'aria-label': copy.channels })
+	sidebar.onpointerdown = (e) => {
+		if (e.isPrimary && e.pointerType === 'touch')
+			(e.target as Element).closest('.channel-list a, .settings-link')?.classList.add('pressed')
+	}
+	sidebar.onpointerup = sidebar.onpointercancel = () => sidebar.querySelector('.pressed')?.classList.remove('pressed')
 	const plusIcon = () => {
 		const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
 		svg.setAttribute('viewBox', '0 0 16 16')
@@ -400,7 +407,7 @@ export function appView() {
 		)
 		const settingsLink = h('a', { href: '/settings', class: 'settings-link' }, copy.settings)
 		bind(
-			() => state.path === '/settings',
+			() => state.path.startsWith('/settings'),
 			(current) => {
 				if (current) settingsLink.setAttribute('aria-current', 'page')
 				else settingsLink.removeAttribute('aria-current')
@@ -448,8 +455,8 @@ export function appView() {
 				? 'activity'
 				: searching()
 					? 'search'
-					: state.path === '/settings'
-						? 'settings'
+					: state.path.startsWith('/settings')
+						? state.path
 						: (channelId() ?? 'empty'),
 		(mode) => {
 			// Opening or closing a thread keeps the channel mounted; remounting resets its scroll.
@@ -459,7 +466,8 @@ export function appView() {
 			content.replaceChildren()
 			if (mode === 'activity') return activity!.mount(content)
 			if (mode === 'search') return mountSearch(content, results)
-			if (mode === 'settings') {
+			if (mode === '/settings/chat-style' && settings) return content.append(chatStyleView())
+			if (mode.startsWith('/settings')) {
 				if (settings) return content.append(settings)
 				queueMicrotask(() => openAuthModal(false, copy.guestSettingsReason))
 				return content.append(h('p', { class: 'empty' }, copy.guestSettingsReason))
@@ -567,7 +575,7 @@ document.addEventListener('click', (e) => {
 	const a = (e.target as Element).closest?.('a')
 	if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.origin !== location.origin)
 		return
-	if (!/^\/(c\/|settings$|activity$|$)/.test(a.pathname)) return
+	if (!/^\/(c\/|settings(?:\/chat-style)?$|activity$|$)/.test(a.pathname)) return
 	e.preventDefault()
 	if (a.matches('.channel .back') && history.state?.fromActivity) return history.back()
 	navigate(a.pathname)
@@ -1884,7 +1892,11 @@ function pendingMessageView(id: string) {
 				'div',
 				{ class: 'message-main' },
 				h('header', {}, h('span', { class: 'nick' }, nameOf(author)), status),
-				h('p', { class: 'text' }, pending.text),
+				h(
+					'p',
+					{ class: 'text' },
+					pending.text.split(/\n\s*\n/).map((p) => h('span', { class: 'para' }, p)),
+				),
 				pending.files.length
 					? h(
 							'div',
