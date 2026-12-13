@@ -440,8 +440,8 @@ public final class ChatStore {
                 )
             }
             countUnread(message, previous: previous, inserted: insertedInChannel, created: created)
-        case .user(let user):
-            applyUser(user, change: true)
+        case .user(let user, let renamed):
+            applyUser(user, renamed: renamed)
         case .threadRead(let read):
             applyThreadRead(read)
         case .emoji(let name, let file):
@@ -556,13 +556,9 @@ public final class ChatStore {
     }
 
     /// Updates the cached profile, current user, and loaded message authors from a user change or profile fetch.
-    /// A user change for someone this app holds nothing of may still rename a mention in pins or search.
-    private func applyUser(_ user: User, change: Bool = false) {
-        let all = Array(messagesByChannel.values.joined()) + Array(threadParentsById.values) + Array(repliesByThread.values.joined())
-        let previous = profilesByUsername.values.first { $0.id == user.id }
-        let known = previous != nil || all.contains { $0.shows(user) }
-        let renamed = (previous.map { $0.username != user.username } ?? false) || all.contains { $0.showsOldName(of: user) }
-        if renamed || (change && !known && currentUser?.id != user.id) { renames += 1 }
+    /// renamed: the server says the change renames the user, so views that hold names as text reload.
+    private func applyUser(_ user: User, renamed: Bool = false) {
+        if renamed { renames += 1 }
         for (key, profile) in profilesByUsername where profile.id == user.id { profilesByUsername.removeValue(forKey: key) }
         profilesByUsername[user.username.lowercased()] = user
         if currentUser?.id == user.id { currentUser = user }
@@ -579,8 +575,9 @@ public final class ChatStore {
         stale = []
         for id in ids {
             refetches += 1
-            refetching[id] = refetches
-            Task { await refetchMessage(id, request: refetches) }
+            let request = refetches
+            refetching[id] = request
+            Task { await refetchMessage(id, request: request) }
         }
     }
 

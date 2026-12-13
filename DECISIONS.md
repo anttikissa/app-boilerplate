@@ -264,7 +264,8 @@ obvious.
   excerpt changed), however many messages it touches; each client
   rewrites the mentions in what it holds, refetches a message it cannot
   patch safely (two people swapped names), and reloads open pins,
-  search results, Activity and mention suggestions. A message change
+  search results, Activity and mention suggestions when the user change
+  is marked `renamed`. A message change
   says whether it adds the message (`created`), so a later change that
   reaches a reader who never held the message does not count it as
   unread again.

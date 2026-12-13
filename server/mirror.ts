@@ -431,7 +431,7 @@ export function mirror(source: string) {
 				}
 				map(m.id, id, m.meta ?? existing?.meta ?? null)
 				if (changed) {
-					record('message', id, channelId, null, !existing)
+					record('message', id, channelId, null, { created: !existing })
 					if (threadId) record('message', threadId, channelId)
 				}
 				const created = !existing && !m.deleted

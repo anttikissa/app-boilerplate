@@ -872,9 +872,12 @@ function openPins(channelId: string) {
 			),
 		)
 	}
-	const load = () =>
+	// Only the latest request may show its answer.
+	let request = 0
+	const load = (n = ++request) =>
 		getPins(channelId).then(
 			(list) => {
+				if (n !== request) return
 				items = list
 				if (d.open) render()
 			},
@@ -890,7 +893,7 @@ function openPins(channelId: string) {
 		scope(() =>
 			bind(
 				() => state.renames,
-				(n) => n && load(),
+				(r) => r && load(),
 			),
 		),
 	)

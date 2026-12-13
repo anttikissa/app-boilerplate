@@ -13,22 +13,24 @@ type Row = {
 	channel_id: string | null
 	user_id: string | null
 	created: number
+	renamed: number
 }
 
-// created marks the message change that adds the message.
+// created marks the message change that adds the message; renamed, the user change that renames the user.
 export function record(
 	type: Change['type'],
 	itemId: string,
 	channelId: string | null,
 	userId: string | null = null,
-	created = false,
+	{ created = false, renamed = false } = {},
 ) {
-	db.query('INSERT INTO changes (type, item_id, channel_id, user_id, created) VALUES (?, ?, ?, ?, ?)').run(
+	db.query('INSERT INTO changes (type, item_id, channel_id, user_id, created, renamed) VALUES (?, ?, ?, ?, ?, ?)').run(
 		type,
 		itemId,
 		channelId,
 		userId,
 		created ? 1 : 0,
+		renamed ? 1 : 0,
 	)
 	queueMicrotask(wake)
 }
@@ -40,7 +42,7 @@ export const lastSeq = () =>
 // only the member, message changes the channel's members. Built on first use: chat.ts imports this module.
 const visible = () =>
 	db.query<Row, [string, number, number]>(
-		`SELECT seq, type, item_id, channel_id, user_id, created FROM changes WHERE seq > ?2 AND (type = 'user'
+		`SELECT seq, type, item_id, channel_id, user_id, created, renamed FROM changes WHERE seq > ?2 AND (type = 'user'
 	OR type = 'emoji'
 	OR (type = 'channel' AND channel_id IN (SELECT c.id FROM channels c WHERE ${visibleSql}))
 	OR (type = 'member' AND user_id = ?1)
@@ -69,7 +71,8 @@ export function changes(since: number, viewer: string, limit = 500) {
 				out.push({ seq: r.seq, type: 'member', channel: channelAfterLeaving(r.item_id, viewer), userId: r.user_id! })
 			else if (r.type === 'thread_read')
 				out.push({ seq: r.seq, type: 'thread_read', read: threadReadState(r.item_id, viewer) })
-			else if (r.type === 'user') out.push({ seq: r.seq, type: 'user', user: user(r.item_id) })
+			else if (r.type === 'user')
+				out.push({ seq: r.seq, type: 'user', user: user(r.item_id), ...(r.renamed ? { renamed: true } : {}) })
 			else if (r.type === 'emoji') out.push({ seq: r.seq, type: 'emoji', ...customEmojiItem(r.item_id) })
 			else out.push({ seq: r.seq, type: 'channel', channel: channel(r.item_id, viewer) })
 		}

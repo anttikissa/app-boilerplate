@@ -100,12 +100,19 @@ export function mentionSuggest(input: HTMLTextAreaElement, channelId: string, me
 		el.hidden = false
 		input.setAttribute('aria-activedescendant', `${listId}-${active}`)
 	}
+	// Only the latest request may set the members.
+	let request = 0
+	async function load() {
+		const n = ++request
+		const got = (await api<{ members: User[] }>('GET', `/api/channels/${channelId}/members`)).members
+		if (n === request) members = got
+	}
 	// A rename changes members' names, so an open list asks again.
 	bind(
 		() => state.renames,
-		async (n) => {
-			if (!n || !open) return
-			members = (await api<{ members: User[] }>('GET', `/api/channels/${channelId}/members`)).members
+		async (r) => {
+			if (!r || !open) return
+			await load()
 			if (open) render()
 		},
 	)
@@ -114,7 +121,7 @@ export function mentionSuggest(input: HTMLTextAreaElement, channelId: string, me
 		if (!open) {
 			open = true
 			active = 0
-			members = (await api<{ members: User[] }>('GET', `/api/channels/${channelId}/members`)).members
+			await load()
 		}
 		if (open) render()
 	})

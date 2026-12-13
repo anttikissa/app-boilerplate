@@ -106,8 +106,9 @@ function openSearch() {
 	const rows: { el: HTMLElement; open: () => void }[] = []
 	const list = h('div', { class: 'quick-list', role: 'listbox' })
 	let selected = 0
-	let asked = ''
 	let timer: ReturnType<typeof setTimeout> | undefined
+	// Only the latest search may show its answer.
+	let asks = 0
 	const d = h(
 		'dialog',
 		{ class: 'quick-search', 'aria-label': copy.searchPlaceholder },
@@ -232,11 +233,11 @@ function openSearch() {
 		const q = boxInput.value.trim()
 		render(q)
 		clearTimeout(timer)
-		asked = q
+		const n = ++asks
 		if (!q) return
 		timer = setTimeout(async () => {
 			const a = await api<Answer>('GET', `/api/search?q=${encodeURIComponent(q)}`).catch(() => null)
-			if (a && q === asked && d.open) render(q, a.people, a.results)
+			if (a && n === asks && d.open) render(q, a.people, a.results)
 		}, 150)
 	}
 	boxInput.onkeydown = (e) => {
@@ -420,6 +421,7 @@ export function searchView() {
 			title.hidden = !q
 			clearTimeout(timer)
 			if (!q) {
+				request++
 				asked = ''
 				next = null
 				hits = []

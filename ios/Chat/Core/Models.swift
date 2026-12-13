@@ -346,17 +346,6 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     public var isEdited: Bool { editedAt != nil && deletedAt == nil }
     public var isSystem: Bool { kind != nil }
 
-    /// Whether this copy shows user, as its author or in its @mentions.
-    public func shows(_ user: User) -> Bool {
-        author.id == user.id || mentions.contains { $0.id == user.id }
-    }
-
-    /// Whether this copy shows an older username for user, as its author or in its @mentions.
-    public func showsOldName(of user: User) -> Bool {
-        (author.id == user.id && author.username != user.username)
-            || mentions.contains { $0.id == user.id && $0.username != user.username }
-    }
-
     /// Writes user's current username into the @mentions of them, as the server did on the rename. Returns
     /// false, changing nothing, when another person here already has that name (two people swapped names while
     /// the app was away); then only a fresh copy from the server is right. Matches followRename in shared/chat.ts.
@@ -485,7 +474,8 @@ public enum ChangePayload: Equatable, Sendable {
     case member(channel: Channel, userId: String)
     /// created: this change adds the message, so readers count it as unread once.
     case message(Message, created: Bool = false)
-    case user(User)
+    /// renamed: this change renames the user, so views that hold names as text reload.
+    case user(User, renamed: Bool = false)
     case threadRead(ThreadRead)
     case emoji(name: String, file: String?)
     /// A change type this build does not know; newer servers may send one, and clients skip it.
@@ -497,7 +487,7 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
     public let payload: ChangePayload
 
     private enum CodingKeys: String, CodingKey {
-        case seq, type, channel, userId, message, created, user, read, name, file
+        case seq, type, channel, userId, message, created, user, renamed, read, name, file
     }
 
     public init(seq: Int, payload: ChangePayload) {
@@ -522,7 +512,10 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
                 created: try container.decodeIfPresent(Bool.self, forKey: .created) ?? false
             )
         case "user":
-            self.payload = .user(try container.decode(User.self, forKey: .user))
+            self.payload = .user(
+                try container.decode(User.self, forKey: .user),
+                renamed: try container.decodeIfPresent(Bool.self, forKey: .renamed) ?? false
+            )
         case "thread_read":
             self.payload = .threadRead(try container.decode(ThreadRead.self, forKey: .read))
         case "emoji":
@@ -549,9 +542,10 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
             try container.encode("message", forKey: .type)
             try container.encode(msg, forKey: .message)
             if created { try container.encode(true, forKey: .created) }
-        case .user(let user):
+        case .user(let user, let renamed):
             try container.encode("user", forKey: .type)
             try container.encode(user, forKey: .user)
+            if renamed { try container.encode(true, forKey: .renamed) }
         case .threadRead(let read):
             try container.encode("thread_read", forKey: .type)
             try container.encode(read, forKey: .read)

@@ -10,6 +10,8 @@ public struct ChannelListView: View {
     @State private var query = ""
     @State private var search: SearchResponse?
     @State private var searched = ""
+    /// Counts search requests (new query, rename refresh, next page), so only the latest one shows its answer.
+    @State private var searches = 0
 
     public init(
         showingNewChannel: Binding<Bool>,
@@ -31,9 +33,11 @@ public struct ChannelListView: View {
         .searchable(text: $query, prompt: "Search messages")
         .task(id: query) {
             let q = query.trimmingCharacters(in: .whitespaces)
+            searches += 1
+            let request = searches
             guard !q.isEmpty else { return search = nil }
             try? await Task.sleep(nanoseconds: 250_000_000)
-            guard !Task.isCancelled, let found = try? await store.search(q), !Task.isCancelled else { return }
+            guard !Task.isCancelled, let found = try? await store.search(q), request == searches else { return }
             search = found
             searched = q
         }
@@ -42,13 +46,15 @@ public struct ChannelListView: View {
         .onChange(of: store.renames) {
             guard let shown = search?.results.count, !searched.isEmpty else { return }
             let q = searched
+            searches += 1
+            let request = searches
             Task {
                 guard var found = try? await store.search(q) else { return }
                 while let next = found.next, found.results.count < shown {
                     guard let more = try? await store.search(q, offset: next) else { return }
                     found = SearchResponse(results: found.results + more.results, total: more.total, next: more.next)
                 }
-                if searched == q { search = found }
+                if request == searches { search = found }
             }
         }
         .listStyle(.insetGrouped)
@@ -96,12 +102,11 @@ public struct ChannelListView: View {
                     }
                     .onAppear {
                         guard result.id == search.results.last?.id, let next = search.next else { return }
+                        // A page keeps the current request, so a later rename refresh or query drops it.
                         let q = searched
+                        let request = searches
                         Task {
-                            // A search again after a rename replaces the results; drop this page then.
-                            guard let more = try? await store.search(q, offset: next), searched == q,
-                                self.search?.next == next, self.search?.results.count == search.results.count
-                            else { return }
+                            guard let more = try? await store.search(q, offset: next), request == searches else { return }
                             self.search = SearchResponse(results: search.results + more.results, total: more.total, next: more.next)
                         }
                     }

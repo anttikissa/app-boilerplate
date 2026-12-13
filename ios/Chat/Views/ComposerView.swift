@@ -59,6 +59,17 @@ public struct ComposerView: View {
     @State private var importing = false
     /// Channel members for @mention suggestions, loaded when the user starts an @word.
     @State private var members: [User]?
+    /// Counts member requests, so only the latest one sets the members.
+    @State private var memberRequests = 0
+
+    private func loadMembers() {
+        memberRequests += 1
+        let request = memberRequests
+        Task {
+            let got = await onLoadMembers()
+            if request == memberRequests { members = got }
+        }
+    }
 
     /// The range of the @word being typed at the end of the draft, or nil.
     private var mentionRange: Range<String.Index>? {
@@ -200,10 +211,10 @@ public struct ComposerView: View {
         }
         .onChange(of: mentionRange != nil) { _, typing in
             members = nil
-            if typing { Task { members = await onLoadMembers() } }
+            if typing { loadMembers() }
         }
         .onChange(of: renames) {
-            if members != nil { Task { members = await onLoadMembers() } }
+            if mentionRange != nil { loadMembers() }
         }
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty else { return }

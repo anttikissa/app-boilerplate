@@ -108,13 +108,13 @@ describe('mirror message repair', () => {
 		])
 		m.user({ id: 'U7', names: ['vj'], displayName: 'Ville' })
 		const changes = db
-			.query<{ type: string; text: string; created: number }, [number]>(
-				'SELECT c.type, coalesce(m.text, u.username) AS text, c.created FROM changes c LEFT JOIN messages m ON m.id = c.item_id LEFT JOIN users u ON u.id = c.item_id WHERE c.seq > ? ORDER BY c.seq',
+			.query<{ type: string; text: string; renamed: number }, [number]>(
+				'SELECT c.type, coalesce(m.text, u.username) AS text, c.renamed FROM changes c LEFT JOIN messages m ON m.id = c.item_id LEFT JOIN users u ON u.id = c.item_id WHERE c.seq > ? ORDER BY c.seq',
 			)
 			.all(seq)
 		expect(changes).toEqual([
-			{ type: 'message', text: 'yes', created: 0 },
-			{ type: 'user', text: 'vj', created: 0 },
+			{ type: 'message', text: 'yes', renamed: 0 },
+			{ type: 'user', text: 'vj', renamed: 1 },
 		])
 	})
 

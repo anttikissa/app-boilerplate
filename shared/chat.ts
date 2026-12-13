@@ -321,7 +321,8 @@ export type Change = { seq: number } & (
 	| { type: 'member'; channel: Channel; userId: string }
 	// created: this change adds the message, so readers count it as unread once.
 	| { type: 'message'; message: Message; created?: boolean }
-	| { type: 'user'; user: Profile }
+	// renamed: this change renames the user, so readers reload views that hold names as text.
+	| { type: 'user'; user: Profile; renamed?: boolean }
 	| { type: 'thread_read'; read: ThreadRead }
 	| { type: 'emoji'; name: string; file: string | null }
 )

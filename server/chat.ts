@@ -249,7 +249,7 @@ function system(channelId: string, userId: string, kind: MessageKind, text = '')
 	db.query(
 		'INSERT INTO messages (id, channel_id, user_id, kind, text, nonce, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
 	).run(id, channelId, userId, kind, text, id, Date.now())
-	record('message', id, channelId, null, true)
+	record('message', id, channelId, null, { created: true })
 }
 
 type MessageRow = StatusRow & {
@@ -465,7 +465,7 @@ export function renameUser(id: string, username: string) {
 			update.run(text, m.id)
 			for (const r of replies.all(m.id)) record('message', r.id, r.channel_id)
 		}
-		record('user', id, null)
+		record('user', id, null, null, { renamed: true })
 	})()
 }
 
@@ -665,7 +665,7 @@ export async function post(
 				viewer,
 			)
 		}
-		record('message', id, channelId, null, true)
+		record('message', id, channelId, null, { created: true })
 		if (rootId) {
 			record('message', rootId, channelId)
 			watchReply(channelId, rootId, id, viewer)

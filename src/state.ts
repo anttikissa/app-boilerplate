@@ -452,7 +452,7 @@ function applyDraft(s: State, c: Change) {
 		return
 	}
 	if (c.type === 'thread_read') return applyThreadRead(s, c.read)
-	if (c.type === 'user') return applyUser(s, c.user, true)
+	if (c.type === 'user') return applyUser(s, c.user, c.renamed)
 	if (c.type === 'emoji') {
 		if (c.file) s.customEmoji[c.name] = c.file
 		else delete s.customEmoji[c.name]
@@ -466,27 +466,17 @@ function applyDraft(s: State, c: Change) {
 	}
 }
 
-// A change about a user the client never saw may be a rename of someone shown only in Activity or search.
-function applyUser(s: State, u: Profile, change = false) {
+// renamed: the server says the change renames u, so views that hold names as text reload.
+function applyUser(s: State, u: Profile, renamed = false) {
 	const key = u.username.toLowerCase()
-	let renamed = s.me?.id === u.id && s.me.username !== u.username
-	let known = false
-	for (const [k, p] of Object.entries(s.profiles)) {
-		if (p?.id !== u.id) continue
-		known = true
-		if (p.username !== u.username) renamed = true
-		if (k !== key) delete s.profiles[k]
-	}
+	for (const [k, p] of Object.entries(s.profiles)) if (p?.id === u.id && k !== key) delete s.profiles[k]
 	const copy = structuredClone(u)
 	if (s.profiles[key]) reconcile(copy)(s.profiles[key])
 	else s.profiles[key] = copy
 	delete s.profileErrors[key]
 	if (s.me?.id === u.id) reconcile(structuredClone(u))(s.me)
 	for (const m of Object.values(s.messages)) {
-		if (m.author.id === u.id || m.mentions.some((x) => x.id === u.id)) known = true
-		if (m.author.id === u.id && m.author.username !== u.username) renamed = true
 		if (m.mentions.some((x) => x.id === u.id && x.username !== u.username)) {
-			renamed = true
 			// A refetch in flight may predate this rename, so fetch again.
 			if (!followRename(m, u) || refetching.has(m.id)) refetchMessage(m.id)
 		}
@@ -519,7 +509,7 @@ function applyUser(s: State, u: Profile, change = false) {
 			m.pinned.by.status = u.status
 		}
 	}
-	if (renamed || (change && !known && s.me?.id !== u.id)) s.renames++
+	if (renamed) s.renames++
 }
 
 // Held messages a rename could not patch safely, each with its latest request. A message change for one
