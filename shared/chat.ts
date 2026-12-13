@@ -26,8 +26,10 @@ export type Status = { text: string; emoji: string | null; expiresAt: string | n
 // The name shown for a user: the display name, else the username.
 export const nameOf = (u: User) => u.displayName ?? u.username
 
-// An @username in message text: not inside a word or an email address. Group 1 is the username.
-export const mentionPattern = /(?<![\w@])@([A-Za-z0-9_]{2,20})(?!\w)/g
+// An @username in message text: not inside a word or an email address, and a period after it ends the sentence.
+// Group 1 is the username.
+export const mentionPattern =
+	/(?<![\p{L}\p{M}\p{N}_@])@([\p{L}\p{M}\p{N}_.-]{1,20}[\p{L}\p{M}\p{N}_-])(?![\p{L}\p{M}\p{N}_-])/gu
 
 // An http(s) URL in message text, before trimming trailing punctuation and unmatched closing brackets.
 const urlPattern = /(?<![\w])https?:\/\/[^\s<>"`]+/gi
@@ -92,6 +94,15 @@ export type MessagePart =
 	| { type: 'link'; text: string; href: string }
 	| { type: 'mention'; text: string; user: { id: string; username: string } }
 	| { type: 'emoji'; text: string; emoji: CustomEmoji }
+
+// The text with every @from mention (any case, outside HTTP(S) URLs) written as @to.
+export function renameMentions(text: string, from: string, to: string) {
+	const urls = urlSpans(text)
+	const key = from.toLowerCase()
+	return text.replace(mentionPattern, (whole: string, name: string, start: number) =>
+		name.toLowerCase() === key && !urls.some((u) => start < u.end && start + whole.length > u.start) ? `@${to}` : whole,
+	)
+}
 
 // Usernames mentioned with @username outside HTTP(S) URLs.
 export function mentionNames(text: string) {

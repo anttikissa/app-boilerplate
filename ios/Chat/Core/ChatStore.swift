@@ -526,11 +526,13 @@ public final class ChatStore {
         var m = m
         if m.author.id == user.id {
             m.author.displayName = user.displayName
+            m.author.username = user.username
             m.author.photo = user.photo
             m.author.status = user.status
         }
         if m.threadParent?.author.id == user.id {
             m.threadParent?.author.displayName = user.displayName
+            m.threadParent?.author.username = user.username
             m.threadParent?.author.photo = user.photo
             m.threadParent?.author.status = user.status
         }
@@ -538,6 +540,7 @@ public final class ChatStore {
             var changed = false
             for idx in th.participants.indices where th.participants[idx].id == user.id {
                 th.participants[idx].displayName = user.displayName
+                th.participants[idx].username = user.username
                 th.participants[idx].photo = user.photo
                 th.participants[idx].status = user.status
                 changed = true
@@ -549,6 +552,7 @@ public final class ChatStore {
 
     /// Updates the cached profile, current user, and loaded message authors from a user change or profile fetch.
     private func applyUser(_ user: User) {
+        for (key, profile) in profilesByUsername where profile.id == user.id { profilesByUsername.removeValue(forKey: key) }
         profilesByUsername[user.username.lowercased()] = user
         if currentUser?.id == user.id { currentUser = user }
         for (channelId, list) in messagesByChannel {

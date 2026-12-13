@@ -1,6 +1,6 @@
 // Unit tests for shared inline message link and @mention tokenization.
 import { describe, expect, test } from 'bun:test'
-import { mentionNames, messageParts } from './chat'
+import { mentionNames, messageParts, renameMentions } from './chat'
 
 const alice = { id: 'u1', username: 'alice' }
 
@@ -39,6 +39,16 @@ describe('messageParts', () => {
 				href: 'https://mastodon.social/@alice/123',
 			},
 		])
+	})
+
+	test('matches Slack-style usernames and leaves a final period out', () => {
+		expect(mentionNames('thanks @jääskeläinen. and @antti.k-2, but not a@b or @x')).toEqual([
+			'jääskeläinen',
+			'antti.k-2',
+		])
+		expect(renameMentions('@Old hi @old. https://example.com/@old @olde', 'old', 'new.name')).toBe(
+			'@new.name hi @new.name. https://example.com/@old @olde',
+		)
 	})
 
 	test('ignores unsafe schemes and malformed URLs', () => {

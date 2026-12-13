@@ -6,10 +6,11 @@ public enum Validation {
     public static func usernameProblem(_ raw: String) -> String? {
         let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.isEmpty { return "Enter a username." }
-        let pattern = #"^[a-zA-Z0-9_]{2,20}$"#
+        let pattern = #"^[\p{L}\p{M}\p{N}_.-]{1,20}[\p{L}\p{M}\p{N}_-]$"#
         if s.range(of: pattern, options: .regularExpression) == nil {
-            return "Use 2 to 20 letters, digits, or underscores."
+            return "Use 2 to 21 letters, digits, underscores, periods or dashes, not ending with a period."
         }
+        if s.lowercased().hasPrefix("deleted-") { return "This username is reserved." }
         return nil
     }
 

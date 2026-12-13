@@ -37,6 +37,7 @@ import {
 	statusTextProblem,
 	timezoneProblem,
 	titleProblem,
+	usernameKey,
 } from '../shared/rules'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
@@ -299,8 +300,8 @@ export async function importHistory(dir: string) {
 		if (db.query('SELECT 1 FROM users LIMIT 1').get())
 			throw new Error('This database already has users. Choose an empty directory with --data.')
 		const user = db.query(
-			`INSERT INTO users (id, username, display_name, password_hash, created_at, status_text, status_emoji, status_expires_at, photo, photo_large, title, timezone, profile_fields)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO users (id, username, username_key, display_name, password_hash, created_at, status_text, status_emoji, status_expires_at, photo, photo_large, title, timezone, profile_fields)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		)
 		for (const u of users) {
 			const at = firstSeen.get(u.username)
@@ -314,6 +315,7 @@ export async function importHistory(dir: string) {
 			user.run(
 				id,
 				u.username,
+				usernameKey(u.username),
 				u.name,
 				'',
 				at - 60_000,

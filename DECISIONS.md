@@ -252,6 +252,14 @@ obvious.
 - Channel names follow Slack's rules on every client: 1 to 80
   lowercase letters in any script, digits, dashes, or underscores, so
   a Slack mirror can keep every name as it is (such as `bönthö`).
+- Usernames follow Slack handles: 2 to 21 letters in any script,
+  digits, underscores, periods or dashes, not ending with a period, and
+  unique without regard to case. A period right after a mention ends
+  the sentence. A mirrored person takes their Slack display name when
+  it fits, else their handle, and follows Slack renames. Message text
+  keeps readable `@name` mentions; a rename rewrites the person's
+  mentions in stored messages, so search and every reader keep working
+  without id tokens in the text.
 
 ## Accounts
 

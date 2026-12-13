@@ -464,6 +464,7 @@ function applyDraft(s: State, c: Change) {
 
 function applyUser(s: State, u: Profile) {
 	const key = u.username.toLowerCase()
+	for (const [k, p] of Object.entries(s.profiles)) if (p?.id === u.id && k !== key) delete s.profiles[k]
 	const copy = structuredClone(u)
 	if (s.profiles[key]) reconcile(copy)(s.profiles[key])
 	else s.profiles[key] = copy
@@ -472,11 +473,13 @@ function applyUser(s: State, u: Profile) {
 	for (const m of Object.values(s.messages)) {
 		if (m.author.id === u.id) {
 			m.author.displayName = u.displayName
+			m.author.username = u.username
 			m.author.photo = u.photo
 			m.author.status = u.status
 		}
 		if (m.threadParent?.author.id === u.id) {
 			m.threadParent.author.displayName = u.displayName
+			m.threadParent.author.username = u.username
 			m.threadParent.author.photo = u.photo
 			m.threadParent.author.status = u.status
 		}
@@ -484,6 +487,7 @@ function applyUser(s: State, u: Profile) {
 			for (const p of m.thread.participants) {
 				if (p.id === u.id) {
 					p.displayName = u.displayName
+					p.username = u.username
 					p.photo = u.photo
 					p.status = u.status
 				}
@@ -491,6 +495,7 @@ function applyUser(s: State, u: Profile) {
 		}
 		if (m.pinned?.by.id === u.id) {
 			m.pinned.by.displayName = u.displayName
+			m.pinned.by.username = u.username
 			m.pinned.by.photo = u.photo
 			m.pinned.by.status = u.status
 		}

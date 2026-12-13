@@ -426,6 +426,12 @@ matching URL-first span exclusion in Swift): allow only validated
 unmatched closing brackets while keeping balanced brackets inside URLs,
 and never let `@username` matches split a URL path.
 
+Mentions keep pointing at the same person across renames: change a
+username only through `renameUser()` in `server/chat.ts`, which also
+rewrites that person's `@mentions` in stored messages, and look usernames
+up by `username_key` (`usernameKey()`), never by `username`, because
+SQLite's `NOCASE` folds only A to Z.
+
 Persist each web send before clearing the composer. Show its status
 inline and reconcile with the confirmed message by nonce, never by text.
 An uncertain upstream write must not retry automatically without

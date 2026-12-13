@@ -72,6 +72,18 @@ describe('mirror message repair', () => {
 		])
 	})
 
+	test('keeps outside names as they are and rewrites mentions on a rename', () => {
+		const m = mirror('slack-rename-test')
+		m.user({ id: 'U7', names: ['Jääskeläinen'], displayName: 'Jääskeläinen' })
+		m.user({ id: 'U8', names: ['Jaana Ö', 'jaana'], displayName: 'Jaana Ö' })
+		m.channel({ id: 'C7', name: 'renames', createdAt: 1_700_000_000_000 })
+		m.message({ id: 'C7/1', channel: 'C7', user: 'U8', text: 'hi @jääskeläinen.', createdAt: 1_700_000_001_000 })
+		expect([m.name('U7'), m.name('U8')]).toEqual(['Jääskeläinen', 'jaana'])
+		m.user({ id: 'U7', names: ['ville.j'], displayName: 'Ville' })
+		expect(m.name('U7')).toBe('ville.j')
+		expect(m.messagesMatching('*')).toContainEqual({ id: 'C7/1', text: 'hi @ville.j.' })
+	})
+
 	test('moves read positions back only on live marks, never on catch-up', () => {
 		const m = mirror('slack-read-test')
 		m.user({ id: 'U1', names: ['bob'], displayName: 'Bob' })

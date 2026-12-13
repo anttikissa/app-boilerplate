@@ -4,9 +4,9 @@
 // plugin can sync the same history again after a reconnect.
 import { parse, stringify } from '../shared/ason'
 import type { Attachment, Preview } from '../shared/chat'
-import { customEmojiNamePattern } from '../shared/rules'
+import { customEmojiNamePattern, usernameKey, usernameProblem } from '../shared/rules'
 import { tidAt } from '../shared/tid'
-import { message, readListeners, relays, saveMentions, watchReply } from './chat'
+import { message, readListeners, relays, renameUser, saveMentions, watchReply } from './chat'
 import { log } from './log'
 import { notify } from './push'
 import { config } from './config'
@@ -52,10 +52,12 @@ export function mirror(source: string) {
 		if (!r) throw new Error(`${source}: nothing mirrors ${externalId} yet`)
 		return r.local_id
 	}
-	const free = (table: 'users' | 'channels', column: string, name: string, max: number) => {
+	// The name, or the name with the lowest free number at its end; the row with id self counts as free.
+	const free = (table: 'users' | 'channels', column: string, name: string, max: number, self = '') => {
 		for (let n = 1; ; n++) {
 			const candidate = n === 1 ? name : name.slice(0, max - String(n).length) + n
-			if (!db.query(`SELECT 1 FROM ${table} WHERE ${column} = ?`).get(candidate)) return candidate
+			const key = table === 'users' ? usernameKey(candidate) : candidate
+			if (!db.query(`SELECT 1 FROM ${table} WHERE ${column} = ? AND id != ?`).get(key, self)) return candidate
 		}
 	}
 	const latest = (channelId: string) =>
@@ -136,7 +138,9 @@ export function mirror(source: string) {
 
 		// The outside id of the mirrored person with this username, or null.
 		outsideUser: (username: string) => {
-			const id = db.query<{ id: string }, [string]>('SELECT id FROM users WHERE username = ?').get(username)?.id
+			const id = db
+				.query<{ id: string }, [string]>('SELECT id FROM users WHERE username_key = ?')
+				.get(usernameKey(username))?.id
 			return (id && outside(id)) ?? null
 		},
 
@@ -219,8 +223,10 @@ export function mirror(source: string) {
 			return a
 		},
 
-		// Adds or updates a person. A new one gets a free username from the first usable name; it has no password,
-		// so only the CLI command "password" can let it log in. photo, from photoSizes(), replaces the photo when given.
+		// Adds or updates a person. The username is the first free name that fits the username rule, kept as it is
+		// (else the first with a number at its end), and follows later renames along with the person's @mentions. A new person
+		// has no password, so only the CLI command "password" can let it log in. photo, from photoSizes(), replaces
+		// the photo when given.
 		user(u: {
 			id: string
 			names: string[]
@@ -233,18 +239,18 @@ export function mirror(source: string) {
 			return db.transaction(() => {
 				const existing = row(u.id)
 				let id = existing?.local_id
+				const fits = u.names.filter((n) => !usernameProblem(n))
+				const pick = () =>
+					fits.find(
+						(n) => !db.query('SELECT 1 FROM users WHERE username_key = ? AND id != ?').get(usernameKey(n), id ?? ''),
+					) ?? free('users', 'username_key', fits[0]!, 21, id)
 				if (!id) {
-					const name =
-						u.names.map((n) => n.normalize('NFD').replace(/[^\w]/g, '').slice(0, 20)).find((n) => n.length >= 2) ??
-						'user'
+					const username = fits.length ? pick() : free('users', 'username_key', 'user', 21)
 					id = tidAt('u', Date.now(), 4)
-					db.query('INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)').run(
-						id,
-						free('users', 'username', name, 20),
-						'',
-						Date.now(),
-					)
-				}
+					db.query(
+						'INSERT INTO users (id, username, username_key, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+					).run(id, username, usernameKey(username), '', Date.now())
+				} else if (fits.length) renameUser(id, pick())
 				const photo = u.photo ? savePhoto(u.photo, id) : null
 				const changed = db
 					.query(

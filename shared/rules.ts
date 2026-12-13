@@ -1,7 +1,18 @@
 // Field rules shared by the server and the web client, so both give the same answer. Each returns a problem
 // to show under the field, or '' when the value is fine.
+// Usernames follow Slack handles, so a Slack mirror can keep them: letters in any script, digits, underscores,
+// periods and dashes, not ending with a period. `deleted-` names mark deleted accounts.
 export const usernameProblem = (s: string) =>
-	!s ? 'Enter a username.' : !/^[a-zA-Z0-9_]{2,20}$/.test(s) ? 'Use 2 to 20 letters, digits or underscores.' : ''
+	!s
+		? 'Enter a username.'
+		: !/^[\p{L}\p{M}\p{N}_.-]{1,20}[\p{L}\p{M}\p{N}_-]$/u.test(s)
+			? 'Use 2 to 21 letters, digits, underscores, periods or dashes, not ending with a period.'
+			: /^deleted-/i.test(s)
+				? 'This username is reserved.'
+				: ''
+
+// The case-free form of a username, for lookups and uniqueness.
+export const usernameKey = (s: string) => s.toLowerCase()
 
 export const passwordProblem = (s: string) =>
 	!s

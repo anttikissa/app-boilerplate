@@ -419,7 +419,9 @@ public struct MessageRowView: View {
 
         guard !mentions.isEmpty else { return out }
         let ids = Dictionary(mentions.map { ($0.username.lowercased(), $0.id) }, uniquingKeysWith: { a, _ in a })
-        let pattern = try! NSRegularExpression(pattern: #"(?<![\w@])@([A-Za-z0-9_]{2,20})(?!\w)"#)
+        // Matches shared/chat.ts mentionPattern: a period after a mention ends the sentence.
+        let pattern = try! NSRegularExpression(
+            pattern: #"(?<![\p{L}\p{M}\p{N}_@])@([\p{L}\p{M}\p{N}_.-]{1,20}[\p{L}\p{M}\p{N}_-])(?![\p{L}\p{M}\p{N}_-])"#)
         for match in pattern.matches(in: text, range: fullRange) {
             guard let name = Range(match.range(at: 1), in: text), let id = ids[text[name].lowercased()],
                 let whole = Range(match.range, in: text),

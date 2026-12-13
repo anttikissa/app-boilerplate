@@ -8,10 +8,11 @@ import {
 	type MessageKind,
 	type ThreadRead,
 	mentionNames,
+	renameMentions,
 	summaryOf,
 } from '../shared/chat'
 import { parse, stringify } from '../shared/ason'
-import { customEmojiNameOf, messageProblem } from '../shared/rules'
+import { customEmojiNameOf, messageProblem, usernameKey } from '../shared/rules'
 import { tid } from '../shared/tid'
 import { iso } from './auth'
 import { config } from './config'
@@ -192,9 +193,9 @@ export function addMember(id: string, viewer: string, username: string) {
 	writable(requireMember(id, viewer))
 	const user = db
 		.query<{ id: string; username: string; display_name: string | null }, [string]>(
-			'SELECT id, username, display_name FROM users WHERE username = ?',
+			'SELECT id, username, display_name FROM users WHERE username_key = ?',
 		)
-		.get(username)
+		.get(usernameKey(username))
 	if (!user) fail(404, 'user_not_found', 'No user has this username.', { field: 'username' })
 	db.transaction(() => {
 		const latest = latestChannelMessageId(id)
@@ -442,13 +443,34 @@ export function customEmojiItem(name: string): { name: string; file: string | nu
 	return { name: lower, file: row?.file ?? null }
 }
 
+// Renames a user and rewrites their @mentions in stored messages, so old mentions keep pointing at them.
+export function renameUser(id: string, username: string) {
+	db.transaction(() => {
+		const old = db.query<{ username: string }, [string]>('SELECT username FROM users WHERE id = ?').get(id)!.username
+		if (old === username) return
+		db.query('UPDATE users SET username = ?, username_key = ? WHERE id = ?').run(username, usernameKey(username), id)
+		const update = db.query('UPDATE messages SET text = ? WHERE id = ?')
+		for (const m of db
+			.query<{ id: string; text: string; channel_id: string }, [string]>(
+				'SELECT m.id, m.text, m.channel_id FROM mentions u JOIN messages m ON m.id = u.message_id WHERE u.user_id = ?',
+			)
+			.all(id)) {
+			const text = renameMentions(m.text, old, username)
+			if (text === m.text) continue
+			update.run(text, m.id)
+			record('message', m.id, m.channel_id)
+		}
+		record('user', id, null)
+	})()
+}
+
 // Saves which users the text mentions as @username (any case), replacing earlier mentions.
 export function saveMentions(messageId: string, text: string) {
 	db.query('DELETE FROM mentions WHERE message_id = ?').run(messageId)
 	const add = db.query(
-		'INSERT OR IGNORE INTO mentions (message_id, user_id) SELECT ?, id FROM users WHERE username = ?',
+		'INSERT OR IGNORE INTO mentions (message_id, user_id) SELECT ?, id FROM users WHERE username_key = ?',
 	)
-	for (const name of mentionNames(text)) add.run(messageId, name)
+	for (const name of mentionNames(text)) add.run(messageId, usernameKey(name))
 }
 
 // The channel's members, for @mention suggestions.

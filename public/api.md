@@ -66,7 +66,7 @@ All rate limits use sliding windows and return `429 rate_limited` with a `Retry-
 
 ### Field validation rules
 
-- `username`: 2 to 20 characters matching `^[a-zA-Z0-9_]{2,20}$`.
+- `username`: 2 to 21 characters matching `^[\p{L}\p{M}\p{N}_.-]{1,20}[\p{L}\p{M}\p{N}_-]$` (letters in any script, digits, `_`, `.` and `-`, not ending with `.`), like Slack handles, and not starting with `deleted-`. Usernames are unique without regard to case.
 - `password`: 8 to 200 characters.
 - `name` (channel): 1 to 80 lowercase letters (any script), digits, dashes, or underscores, as in Slack: `^[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}_-]{1,80}$` (Unicode).
 - `text` (message): at most 4000 characters; must be non-empty after trimming unless `files` is non-empty.

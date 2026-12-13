@@ -58,7 +58,7 @@ public struct ComposerView: View {
 
     /// The range of the @word being typed at the end of the draft, or nil.
     private var mentionRange: Range<String.Index>? {
-        draft.range(of: #"(?<![\w@])@\w{0,20}$"#, options: .regularExpression)
+        draft.range(of: #"(?<![\p{L}\p{M}\p{N}_@])@[\p{L}\p{M}\p{N}_.-]{0,21}$"#, options: .regularExpression)
     }
 
     /// Members whose username or a word of their display name starts with the typed @word, without the user.

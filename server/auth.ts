@@ -1,5 +1,6 @@
 // Accounts, device sessions and agent tokens: signup, login, pairing codes and who sends a request.
 import type { Session, User } from '../shared/chat'
+import { usernameKey } from '../shared/rules'
 import { readCode, secretId, tid } from '../shared/tid'
 import { config } from './config'
 import { db } from './db'
@@ -39,15 +40,16 @@ export function userById(id: string) {
 }
 
 export function userByName(username: string) {
-	return db.query<User, [string]>(`${userSql} WHERE username = ?`).get(username)
+	return db.query<User, [string]>(`${userSql} WHERE username_key = ?`).get(usernameKey(username))
 }
 
 export async function signup(username: string, password: string) {
 	if (userByName(username)) fail(409, 'taken', 'This username is taken. Pick another one.', { field: 'username' })
 	const user: User = { id: tid('u'), username, displayName: null, photo: null }
-	db.query('INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)').run(
+	db.query('INSERT INTO users (id, username, username_key, password_hash, created_at) VALUES (?, ?, ?, ?, ?)').run(
 		user.id,
 		username,
+		usernameKey(username),
 		await Bun.password.hash(password),
 		Date.now(),
 	)
@@ -58,9 +60,9 @@ export async function signup(username: string, password: string) {
 export async function checkPassword(username: string, password: string) {
 	const row = db
 		.query<User & { password_hash: string }, [string]>(
-			`SELECT id, username, display_name AS displayName, photo, password_hash FROM users WHERE username = ?`,
+			`SELECT id, username, display_name AS displayName, photo, password_hash FROM users WHERE username_key = ?`,
 		)
-		.get(username)
+		.get(usernameKey(username))
 	if (!row?.password_hash || !(await Bun.password.verify(password, row.password_hash))) return null
 	return { id: row.id, username: row.username, displayName: row.displayName, photo: row.photo }
 }

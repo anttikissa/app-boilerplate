@@ -14,7 +14,7 @@ public struct ProfileField: Codable, Equatable, Hashable, Sendable {
 
 public struct User: Codable, Equatable, Identifiable, Sendable {
     public let id: String
-    public let username: String
+    public var username: String
     public var displayName: String?
     public var status: Status?
     /// The small profile photo for avatars, served at /files/<photo>.

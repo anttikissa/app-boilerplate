@@ -2,6 +2,7 @@
 // and arbitrary label/value profile fields. Every update adds a user change for all signed-in clients.
 import { parse, stringify } from '../shared/ason'
 import type { Profile, ProfileField, Status } from '../shared/chat'
+import { usernameKey } from '../shared/rules'
 import { iso } from './auth'
 import { config } from './config'
 import { db } from './db'
@@ -67,8 +68,8 @@ export function user(id: string): Profile {
 
 export function profileByUsername(username: string): Profile | null {
 	const row = db
-		.query<ProfileRow, [string]>(`${profileSql} WHERE username = ? AND username NOT LIKE 'deleted-%'`)
-		.get(username)
+		.query<ProfileRow, [string]>(`${profileSql} WHERE username_key = ? AND username NOT LIKE 'deleted-%'`)
+		.get(usernameKey(username))
 	return row ? toProfile(row) : null
 }
 

@@ -34,7 +34,8 @@ export function messageNodes(
 }
 
 // The @word being typed just before the caret, or null.
-const typing = (input: HTMLTextAreaElement) => /(?<![\w@])@(\w{0,20})$/.exec(input.value.slice(0, input.selectionStart))
+const typing = (input: HTMLTextAreaElement) =>
+	/(?<![\p{L}\p{M}\p{N}_@])@([\p{L}\p{M}\p{N}_.-]{0,21})$/u.exec(input.value.slice(0, input.selectionStart))
 
 // A list of matching channel members above the message box. Arrows move, Enter or Tab picks, Escape closes.
 // Call it before adding the box's own keydown listener, so a pick is not also a send.

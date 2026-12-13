@@ -375,20 +375,20 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		return u
 	}
 
-	// Mirrors a person when new or when their name or photo changed.
+	// Mirrors a person, updating their names, and their photo when it changed.
 	async function user(id: string, botName?: string) {
 		const u = await person(id)
 		// The "2:" prefix marks photos mirrored in two sizes, so people mirrored with only a small photo get both.
 		const hash = `2:${u.profile.avatar_hash ?? ''}`
 		const known = mirror.find(id)
 		const displayName = botName ?? (u.profile.display_name || u.profile.real_name || u.name)
-		if (known && known.meta === hash && !botName) return
 		const p = u.profile
 		const url = known?.meta === hash ? null : p.image_1024 || p.image_512 || p.image_72
 		const data = url ? new Uint8Array(await (await fetch(url)).arrayBuffer()) : null
 		mirror.user({
 			id,
-			names: [displayName, u.name, u.profile.real_name ?? ''],
+			// A bot posts under many names, so it keeps its first one; a failed lookup (name = the id) renames no one.
+			names: known && (botName || u.name === id.toLowerCase()) ? [] : [displayName, u.name, u.profile.real_name ?? ''],
 			displayName,
 			title: u.profile.title,
 			timezone: u.tz,
@@ -797,6 +797,18 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		await repairRemote()
 		log(`synced ${channels.length} channels, ${count} new messages`)
 		if (emojiOk) scheduleEmojiSync()
+		// Name and photo changes made while disconnected; the list loads outside the queue so live events keep flowing.
+		void all<SlackUser>('users.list', 'members', {}).then(
+			(list) =>
+				run('people', async () => {
+					for (const u of list)
+						if (mirror.find(u.id)) {
+							people.set(u.id, u)
+							await user(u.id)
+						}
+				}),
+			(e) => log(`users.list failed: ${e instanceof Error ? e.message : e}`),
+		)
 		const older = channels.filter((c) => needsBackfill(c.id))
 		// One job per channel, so live events wait for at most one channel's history.
 		older.forEach((c, i) =>
