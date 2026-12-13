@@ -106,7 +106,12 @@ most apps built from it are chats and chat features are easy to get wrong
 
 ## 4. Create a new design, styles, and app icons
 
-Do not ship Hello's default look unchanged.
+Replace only the App identity section in STYLE.md. Keep everything from
+Shared rules onward, including the spacing, control states and review
+requirements. Keep the dev gallery at /components even when removing chat.
+Verify it in both themes and compare the retained rules with the original.
+Check the Web controls section of `DECISIONS.md` as well as `STYLE.md`
+before deciding that the boilerplate has no rule for a control.
 
 1. Agree on a visual direction with the user first — palette, typography,
    corner radius family, surface hierarchy, and both light and dark

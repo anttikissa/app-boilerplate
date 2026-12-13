@@ -92,7 +92,10 @@ reusable parts below. See `NEW-PROJECT.md` for the full procedure.
   `test`, `deploy`, `install`, `cli`, `ops/`, `design/auth.md`, and
   `design/settings.md`.
 
-**Design and styles (replace with your app's own look):**
+**Design and styles:**
+
+Replace only the App identity section in STYLE.md. Keep its Shared rules,
+the dev component gallery and the shared control styles. Adapt the look in:
 
 - `STYLE.md`, `src/style.css`, the icons (`public/icon*.svg` and their
   generated PNGs), `design/*.md`, and `ios/Chat/Theme/Theme.swift`.

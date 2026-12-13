@@ -1,13 +1,10 @@
 # Style
 
-The look of every client. Values marked placeholder are the
-boilerplate's; a new project replaces them.
+Replace only the app identity below. Keep the shared rules and the component gallery in every project.
 
-Every component uses these values and the app's existing CSS. When a
-needed value is missing, pick a plain default, add it here marked
-placeholder and tell the user.
+## App identity — replace this section
 
-## App icon
+### App icon
 
 - Two overlapping rounded speech bubbles on a white square (`#ffffff`):
   light pink (`#ff9cce`) at the upper right and light green (`#5edbac`)
@@ -18,19 +15,34 @@ placeholder and tell the user.
   the lower left, meeting in red (`#e02820`) at the overlap, so a dev
   tab or home screen icon never passes for production
   (`public/icon-dev.svg`).
+
+### Controls
+
+- This app uses slightly rounded corners across buttons, inputs, nav items
+  (8 px), badges (6 px), floating bars (12 px outside, 4 px padding, 8 px
+  inside), and dialogs (14 px). Chat reaction chips stay pills.
+- Dropdowns: the open list is a 12 px card with a 4 px inset, a soft
+  shadow, and 8 px rows. It opens below the field and flips up only
+  when it does not fit. The chosen row has a blue check at the left.
+
+## Shared rules — keep everything from here on
+
+Every component uses these values and the app's existing CSS. When a
+needed value is missing, pick a plain default, add it here marked
+placeholder and tell the user.
+
+### Dev environment
+
 - PNG sizes: 32 (favicon), 180 (iOS home screen), 192 and 512 (web
   manifest), 1024 (iOS app). `NEW-PROJECT.md` has the command that
   makes them.
-
-## Dev environment
-
 - The dev site is marked with orange, oklch(0.72 0.17 55) (`#f3821d`):
   the orange-and-black dev icon, the theme color, an orange DEV pill
   beside the app name and a 3 px orange stripe down the left edge of
   the window. The tab title starts with "Dev - ", and the installed web
-  app is named "Hello Dev". Everything else matches production.
+  app is named the app name followed by " Dev". Everything else matches production.
 
-## Look
+### Look
 
 - Contrast: every shape stands out from what lies behind it, by WCAG
   contrast ratio. A fill: at least 1.2:1 in a light theme and 1.35:1
@@ -57,13 +69,9 @@ placeholder and tell the user.
 - Review: with a dark theme, add dark screenshots for a new component
   or a new combination of colors or backgrounds; UI built from existing
   ones needs one theme.
-- Shapes: pick one family and keep it. This app uses slightly rounded
-  corners across buttons, inputs, nav items (`8 px`), badges (`6 px`),
-  concentric floating bars (`12 px` outer, `4 px` padding, `8 px` inner),
-  and dialogs (`14 px`); message reaction chips stay pills as the chat
-  standard. Do not mix pill controls or pill badges with lightly rounded
-  boxes. A rounded box inside another takes the parent's radius minus the
-  padding between them (concentric).
+- Shapes: pick one family and keep it. Do not mix pill controls or pill
+  badges with lightly rounded boxes. A rounded box inside another takes
+  the parent's radius minus the padding between them (concentric).
 - Pill padding: side padding at least half the pill's height; less
   only beside a trailing mark such as a chevron.
 - Focus: one focus style for the whole app, keyboard only
@@ -104,19 +112,19 @@ placeholder and tell the user.
   it exposes — the field, its arrow, the open list, each option, the
   check mark, and every state — or leave the control fully native. A
   half-styled control shows browser defaults that clash with the app.
+- Never use `alert()`, `confirm()` or `prompt()` in the web client.
+  Use the app's modal dialogs. Focus the first input or, for irreversible
+  actions, the safest button.
 - Component gallery: the dev site shows every basic control in its
   states at `/components` (`src/components.ts`). Add each new basic
   control there, and check the page in light and dark after a change
   to shared control styles.
-- Dropdowns: the open list is a 12 px card with a 4 px inset, a soft
-  shadow, and 8 px rows. It opens below the field and flips up only
-  when it does not fit. The chosen row has a blue check at the left.
 - Marks: icons are SVG paths centered in their view box. Their ink
   centers within 0.5 px on their shape, or on the middle of the
   capitals of the text beside them (above the line's middle). Measure
   in the pixels; fix any off-center mark on sight.
 
-## Animation rules
+### Animation rules
 
 Use motion to show what changed, where a view came from, or how the app
 responded. The more often someone sees it, the less it should move.
