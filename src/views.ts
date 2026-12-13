@@ -882,6 +882,7 @@ function openPins(channelId: string) {
 				if (d.open) render()
 			},
 			(e) => {
+				if (n !== request) return
 				toast((e as Error).message)
 				d.close()
 			},

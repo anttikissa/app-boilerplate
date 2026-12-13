@@ -44,7 +44,10 @@ public struct ChannelListView: View {
         // A rename rewrites mentions on the server and can change which messages match, so search again,
         // keeping as many results as are shown.
         .onChange(of: store.renames) {
-            guard let shown = search?.results.count, !searched.isEmpty else { return }
+            // A query still waiting for its answer fetches fresh results itself.
+            guard let shown = search?.results.count, !searched.isEmpty,
+                searched == query.trimmingCharacters(in: .whitespaces)
+            else { return }
             let q = searched
             searches += 1
             let request = searches
@@ -105,8 +108,11 @@ public struct ChannelListView: View {
                         // A page keeps the current request, so a later rename refresh or query drops it.
                         let q = searched
                         let request = searches
+                        guard q == query.trimmingCharacters(in: .whitespaces) else { return }
                         Task {
-                            guard let more = try? await store.search(q, offset: next), request == searches else { return }
+                            guard let more = try? await store.search(q, offset: next), request == searches,
+                                q == query.trimmingCharacters(in: .whitespaces)
+                            else { return }
                             self.search = SearchResponse(results: search.results + more.results, total: more.total, next: more.next)
                         }
                     }

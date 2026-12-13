@@ -672,12 +672,12 @@ private struct PinnedMessagesSheet: View {
             .task {
                 isLoading = true
                 defer { isLoading = false }
+                let renames = store.renames
                 do {
-                    let renames = store.renames
                     let fresh = try await store.pins(in: channel.id)
                     if renames == store.renames { pins = fresh }
                 } catch {
-                    loadError = error.localizedDescription
+                    if renames == store.renames { loadError = error.localizedDescription }
                 }
             }
             // A rename rewrites mentions on the server, so reload the pins.
