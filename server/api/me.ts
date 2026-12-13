@@ -6,10 +6,17 @@ import { body, fail, secret } from '../http'
 import { log } from '../log'
 import { setStatus, user } from '../status'
 import { given, logoutHeaders, ok, route } from '../route'
-import { closeSessions } from '../sync'
+import { currentVersion } from '../version'
+import { closeSessions, lastSeq, preferences } from '../sync'
 
 export const GET = route('user', (c) =>
-	ok({ user: user(c.auth.user.id), session: sessionOf(c.auth, c.auth.session.id) }),
+	ok({
+		seq: lastSeq(),
+		version: currentVersion(),
+		preferences: preferences(c.auth.user.id),
+		user: user(c.auth.user.id),
+		session: sessionOf(c.auth, c.auth.session.id),
+	}),
 )
 
 // Deleting an account keeps its messages, so others' timelines and replies stay whole, under a name that
@@ -24,7 +31,7 @@ export const DELETE = route('owner', body({ password: secret(given('password')) 
 	const ended = revokeOthers(id, '')
 	db.query('DELETE FROM pairing_codes WHERE user_id = ?').run(id)
 	db.query(
-		"UPDATE users SET username = 'deleted-' || id, username_key = 'deleted-' || id, display_name = NULL, password_hash = '', photo = NULL, photo_large = NULL, title = NULL, timezone = NULL, profile_fields = '[]' WHERE id = ?",
+		"UPDATE users SET username = 'deleted-' || id, username_key = 'deleted-' || id, display_name = NULL, password_hash = '', photo = NULL, photo_large = NULL, title = NULL, timezone = NULL, preferences = NULL, profile_fields = '[]' WHERE id = ?",
 	).run(id)
 	closeSessions(ended)
 	log(`deleted account ${id}`)

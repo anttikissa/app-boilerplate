@@ -237,7 +237,14 @@ export function authView() {
 }
 
 export function appView() {
-	applyChatStyle()
+	let editor: ReturnType<typeof chatStyleView> | undefined
+	bind(
+		() => ({ ...state.chatStyle }),
+		(style) => {
+			applyChatStyle(style)
+			editor?.render()
+		},
+	)
 	const guest = !state.me
 	const channelId = () => channelOf(state.path)
 	const sidebar = h('nav', { class: 'sidebar', 'aria-label': copy.channels })
@@ -477,7 +484,7 @@ export function appView() {
 			content.replaceChildren()
 			if (mode === 'activity') return activity!.mount(content)
 			if (mode === 'search') return mountSearch(content, results)
-			if (mode === '/settings/chat-style' && settings) return content.append(chatStyleView())
+			if (mode === '/settings/chat-style' && settings) return content.append((editor ??= chatStyleView()).el)
 			if (mode.startsWith('/settings')) {
 				if (settings) return content.append(settings)
 				queueMicrotask(() => openAuthModal(false, copy.guestSettingsReason))

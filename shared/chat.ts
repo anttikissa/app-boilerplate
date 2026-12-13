@@ -324,5 +324,6 @@ export type Change = { seq: number } & (
 	// renamed: this change renames the user, so readers reload views that hold names as text.
 	| { type: 'user'; user: Profile; renamed?: boolean }
 	| { type: 'thread_read'; read: ThreadRead }
+	| { type: 'preferences'; preferences: import('./preferences').Preferences }
 	| { type: 'emoji'; name: string; file: string | null }
 )

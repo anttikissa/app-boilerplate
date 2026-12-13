@@ -10,7 +10,7 @@ import { upload } from './attach'
 import { avatar, paintAvatar } from './avatar'
 import { cropPhoto } from './crop'
 import { openEditProfile } from './profile'
-import { buildVersion, type Clock, openProfile, removePhoto, setClock, setPhoto, setState, state } from './state'
+import { buildVersion, type Clock, openProfile, removePhoto, savePreferences, setPhoto, setState, state } from './state'
 import { showChangelog } from './views'
 import { chevronLeftIcon } from './threads'
 
@@ -94,7 +94,13 @@ export function settingsView() {
 			] as const
 		).map(([v, t]) => h('option', { value: v, selected: state.clock === v }, t)),
 	)
-	clock.addEventListener('change', () => setClock(clock.value as Clock))
+	bind(
+		() => state.clock,
+		(value) => {
+			clock.value = value
+		},
+	)
+	clock.addEventListener('change', () => savePreferences({ clock: clock.value as Clock }))
 
 	const pushStatus = h('p', { class: 'status-note' })
 	const pushButton = h('button', { type: 'button' }, copy.turnOnNotifications)

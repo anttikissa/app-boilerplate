@@ -35,8 +35,7 @@ async function call(
 }
 
 let n = 0
-async function account() {
-	const username = `user${++n}`
+async function account(username = `user${++n}`) {
 	const res = await call('POST', '/api/users', undefined, { username, password: 'password1', label: 'test' }, ip())
 	expect(res.status).toBe(201)
 	return { ...res.body.user, token: res.body.token as string }
@@ -54,6 +53,29 @@ async function pair(owner: string, options = {}) {
 	expect(res.status).toBe(201)
 	return res.body.token as string
 }
+
+test('display preferences belong only to the signed-in account', async () => {
+	const a = await account(),
+		b = await account()
+	const path = '/api/me/preferences'
+	const prefs = async (token: string) => (await call('GET', '/api/me', token)).body.preferences
+	const style = { face: 'Inter', size: 16, leading: 22, name: 1.25, paragraph: 0.5, light: 500, dark: 300 } as const
+	expect(await prefs(a.token)).toBeNull()
+	const cursor = (await call('GET', '/api/version')).body.seq
+	expect((await call('PATCH', path, a.token, { chatStyle: style })).status).toBe(200)
+	await call('PATCH', path, a.token, { clock: '24' })
+	await call('PATCH', path, a.token, { initial: true, clock: '12' })
+	expect((await call('PATCH', path, a.token, { chatStyle: { ...style, leading: 90 } })).status).toBe(422)
+	const expected = { clock: '24', chatStyle: style } as const
+	expect(await prefs(a.token)).toEqual(expected)
+	expect(await prefs(b.token)).toBeNull()
+	const changes = async (token: string) =>
+		((await call('GET', '/api/changes?since=' + cursor, token)).body.changes as Change[]).filter(
+			(c) => c.type === 'preferences',
+		)
+	expect((await changes(a.token)).at(-1)?.preferences).toEqual(expected)
+	expect(await changes(b.token)).toEqual([])
+})
 
 describe('membership boundary', () => {
 	test('a non-member can preview messages, cannot post or react, and can write after joining', async () => {
@@ -165,7 +187,7 @@ describe('membership boundary', () => {
 				? x.message.channelId
 				: x.type === 'thread_read'
 					? x.read.channelId
-					: x.type === 'user' || x.type === 'emoji'
+					: x.type === 'user' || x.type === 'emoji' || x.type === 'preferences'
 						? null
 						: x.channel.id
 		expect(seen.some((x) => about(x) === c.id)).toBe(false)
@@ -1111,7 +1133,7 @@ describe('pinned messages', () => {
 describe('search', () => {
 	test('finds word starts without accents, phrase matches first, hides unseen channels, follows edits', async () => {
 		const alice = await account()
-		const bob = await account()
+		const bob = await account('prefixbob')
 		const w = `zq${tid('x').slice(-6)}`
 		const open: Channel = (await call('POST', '/api/channels', alice.token, { name: `s-${w}` })).body
 		const priv: Channel = (await call('POST', '/api/channels', alice.token, { name: `p-${w}`, private: true })).body

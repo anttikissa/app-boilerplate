@@ -408,8 +408,8 @@ obvious.
 
 ## Web controls
 
-- Chat style belongs to the browser, like the clock setting. It applies
-  to channels and threads. Serve the Latin web fonts locally so reading
+- Chat style and clock format belong to the account. Signed-in browsers
+  receive changes immediately. Chat style applies to channels and threads. Serve the Latin web fonts locally so reading
   a chat never contacts a font provider. Keep separate light and dark
   weights because light text on a dark background looks heavier.
 

@@ -375,6 +375,10 @@ Errors: `401 unauthenticated`, `401 invalid_token`, `401 token_expired`.
 
 ---
 
+### `PATCH /api/me/preferences`
+
+The account owner can update `clock` (`auto`, `12` or `24`) or `chatStyle` (face, size, leading, name, paragraph, light and dark). The response contains the saved preferences and change sequence. Only this account receives the `preferences` change. `GET /api/me` returns `preferences: null` until the first save.
+
 ### `GET /api/me/status`
 
 Return the signed-in user's current active status, or `null` when unset or expired.

@@ -1,5 +1,6 @@
-// Preview and store this device's chat typography for channels and threads.
-import { parse, stringify } from '../shared/ason'
+// Preview the account's chat typography for channels and threads.
+import { defaults, faces, limits } from '../shared/preferences'
+import { savePreferences } from './state'
 import { h, onHeaderTopTap, topJump } from './dom'
 import { rangeControl } from './range'
 import { chevronLeftIcon } from './threads'
@@ -68,7 +69,6 @@ const samples = [
 		],
 	],
 ] as const
-const defaults = { face: 'System', size: 16, leading: 22, name: 1.25, paragraph: 0.5, light: 400, dark: 300 }
 const presets: Record<string, typeof defaults> = {
 	'Hello default': defaults,
 	'Like Slack': { ...defaults, face: 'Lato', size: 17, leading: 20, paragraph: 1, dark: 400 },
@@ -76,8 +76,9 @@ const presets: Record<string, typeof defaults> = {
 	'Element (Matrix)': { ...defaults, face: 'Inter', leading: 24, name: 1, paragraph: 1, dark: 400 },
 }
 const family = (face: string) => (face === 'System' ? 'system-ui' : '"' + face + '", system-ui')
-const style = { ...defaults, ...(parse(localStorage.getItem('chatStyle') ?? '{}') as typeof defaults) }
-export function applyChatStyle() {
+const style = { ...defaults }
+export function applyChatStyle(value: typeof defaults) {
+	Object.assign(style, value)
 	const { face, size, leading, name, paragraph, light, dark } = style
 	const root = document.documentElement.style
 	root.setProperty('--chat-face', family(face))
@@ -166,7 +167,7 @@ export function chatStyleView() {
 		save()
 	}
 	const measure = h('output')
-	const limits = (size: number): [number, number] => [Math.round(size * 1.2), Math.round(size * 1.7)]
+
 	const slider = rangeControl('Leading', ...limits(style.size), style.leading, (value) => {
 		style.leading = value
 		save()
@@ -216,9 +217,7 @@ export function chatStyleView() {
 			style.light = Math.min(style.light, 400)
 			style.dark = Math.min(style.dark, 400)
 		}
-		applyChatStyle()
-		localStorage.setItem('chatStyle', stringify(style, 'short'))
-		render()
+		void savePreferences({ chatStyle: { ...style } })
 	}
 	function render() {
 		const { face, size, leading } = style
@@ -248,7 +247,13 @@ export function chatStyleView() {
 		choices('name', 'Leading after the name', [1, 1.25, 1.5, 2], ['1×', '1.25×', '1.5×', '2×']),
 		choices('paragraph', 'Paragraph spacing', [0.25, 0.5, 0.75, 1], ['¼ line', '½ line', '¾ line', '1 line']),
 		h('h2', {}, 'Typeface'),
-		choices('face', 'Font family', Object.keys(labels), undefined, Object.values(labels)),
+		choices(
+			'face',
+			'Font family',
+			[...faces],
+			undefined,
+			faces.map((face) => labels[face]),
+		),
 		choices('light', 'Light theme weight', weights, undefined, hints),
 		choices('dark', 'Dark theme weight', weights, undefined, hints),
 		note,
@@ -263,5 +268,8 @@ export function chatStyleView() {
 		theme,
 	)
 	onHeaderTopTap(head, topJump(controls))
-	return h('section', { class: 'settings chat-style' }, head, h('div', { class: 'style-layout' }, preview, controls))
+	return {
+		el: h('section', { class: 'settings chat-style' }, head, h('div', { class: 'style-layout' }, preview, controls)),
+		render,
+	}
 }

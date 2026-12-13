@@ -499,6 +499,9 @@ that could be libraries, for contracts between parts (API, stored
 data, sync) and for trust boundaries. Write no tests for experimental
 code; all UI code starts experimental.
 
+Give prefix search tests their own distinct prefix so earlier fixtures
+cannot fill a limited result list and hide the expected match.
+
 Tests never use the network. Delete a flaky test; never retry it,
 lengthen its timeout or skip it. Test behavior, not source text.
 

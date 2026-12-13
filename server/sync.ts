@@ -1,5 +1,7 @@
 // The change log and live updates: every write records a change; catch-up (GET /api/changes) and
 // server-sent event streams (GET /api/events) read it with the reader's permissions.
+import { parse } from '../shared/ason'
+import type { Preferences } from '../shared/preferences'
 import type { Change } from '../shared/chat'
 import { channel, channelAfterLeaving, customEmojiItem, message, threadReadState, visibleSql } from './chat'
 import { db } from './db'
@@ -35,6 +37,12 @@ export function record(
 	queueMicrotask(wake)
 }
 
+export function preferences(id: string) {
+	const raw = db
+		.query<{ preferences: string | null }, [string]>('SELECT preferences FROM users WHERE id = ?')
+		.get(id)!.preferences
+	return raw ? (parse(raw) as Preferences) : null
+}
 export const lastSeq = () =>
 	db.query<{ seq: number }, []>('SELECT coalesce(max(seq), 0) AS seq FROM changes').get()!.seq
 
@@ -45,8 +53,7 @@ const visible = () =>
 		`SELECT seq, type, item_id, channel_id, user_id, created, renamed FROM changes WHERE seq > ?2 AND (type = 'user'
 	OR type = 'emoji'
 	OR (type = 'channel' AND channel_id IN (SELECT c.id FROM channels c WHERE ${visibleSql}))
-	OR (type = 'member' AND user_id = ?1)
-	OR (type = 'thread_read' AND user_id = ?1)
+	OR (type IN ('member','thread_read','preferences') AND user_id = ?1)
 	OR (type = 'message' AND channel_id IN (SELECT channel_id FROM members WHERE user_id = ?1)))
 	ORDER BY seq LIMIT ?3`,
 	)
@@ -69,6 +76,8 @@ export function changes(since: number, viewer: string, limit = 500) {
 				})
 			else if (r.type === 'member')
 				out.push({ seq: r.seq, type: 'member', channel: channelAfterLeaving(r.item_id, viewer), userId: r.user_id! })
+			else if (r.type === 'preferences')
+				out.push({ seq: r.seq, type: 'preferences', preferences: preferences(viewer)! })
 			else if (r.type === 'thread_read')
 				out.push({ seq: r.seq, type: 'thread_read', read: threadReadState(r.item_id, viewer) })
 			else if (r.type === 'user')

@@ -14,6 +14,7 @@ import type {
 	ThreadRead,
 } from '../shared/chat'
 import { followRename } from '../shared/chat'
+import { defaults, type Preferences } from '../shared/preferences'
 import { tid, tidTime } from '../shared/tid'
 import { parse, stringify } from '../shared/ason'
 import { api, ApiError } from './api'
@@ -21,7 +22,7 @@ import { toast } from './dom'
 
 declare const BUILD_VERSION: string
 
-export type Clock = 'auto' | '12' | '24'
+export type Clock = Preferences['clock']
 // before: the cursor for older messages, after: for newer ones; null when the ids reach the first or the newest
 // message. A timeline opened far back at a message has an after cursor until the reader reaches the newest.
 type Timeline = { ids: string[]; before: string | null; after: string | null }
@@ -83,7 +84,8 @@ export const [state, setState] = createStore({
 	highlight: null as { id: string; inThread: boolean } | null,
 	// The text in the search field, kept in the URL as /search?q=; while it has words, results fill the main pane.
 	search: searchOf(location),
-	clock: (localStorage.getItem('clock') ?? 'auto') as Clock,
+	clock: 'auto' as Clock,
+	chatStyle: { ...defaults },
 	// The time, each half minute, so expired statuses disappear.
 	now: Date.now(),
 })
@@ -221,8 +223,9 @@ function popped() {
 // the lists, then the live stream from that cursor. When signed out on a public server, loads public
 // channels for read-only guest browsing instead of blocking behind a login wall.
 export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
+	let me: { user: Profile; session: Session; seq: number; version: string; preferences: Preferences | null }
 	try {
-		const me = await api<{ user: Profile; session: Session }>('GET', '/api/me')
+		me = await api('GET', '/api/me')
 		setState((s) => {
 			s.me = structuredClone(me.user)
 			s.profiles[me.user.username.toLowerCase()] = structuredClone(me.user)
@@ -258,11 +261,26 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 		if (state.profile) loadProfile(state.profile)
 		return 'guest'
 	}
-	const [{ seq, version }, { status }] = await Promise.all([
-		api<{ seq: number; version: string }>('GET', '/api/version'),
-		api<{ status: Status | null }>('GET', '/api/me/status'),
-	])
-	setState((s) => applyStatus(s, s.me!.id, status))
+	const { seq, version } = me
+	const clock = localStorage.getItem('clock'),
+		raw = localStorage.getItem('chatStyle')
+	if (clock || raw) {
+		try {
+			if (!me.preferences)
+				me.preferences = (
+					await api('PATCH', '/api/me/preferences', {
+						initial: true,
+						clock: clock ?? 'auto',
+						chatStyle: raw ? parse(raw) : defaults,
+					})
+				).preferences
+			localStorage.removeItem('clock')
+			localStorage.removeItem('chatStyle')
+		} catch (e) {
+			toast((e as Error).message)
+		}
+	}
+	if (me.preferences) setState((s) => receivePreferences(s, seq, me.preferences!))
 	const [{ channels }, { emoji }] = await Promise.all([
 		api<{ channels: Channel[] }>('GET', '/api/channels'),
 		api<{ emoji: CustomEmoji[] }>('GET', '/api/emoji').catch(() => ({ emoji: [] as CustomEmoji[] })),
@@ -410,6 +428,7 @@ function applyThreadRead(s: State, tr: ThreadRead) {
 }
 
 function applyDraft(s: State, c: Change) {
+	if (c.type === 'preferences') return receivePreferences(s, c.seq, c.preferences)
 	if (c.type === 'message') {
 		const m = c.message
 		refetching.delete(m.id)
@@ -1128,7 +1147,39 @@ export async function updateProfile(data: {
 	return user
 }
 
-export function setClock(clock: Clock) {
-	localStorage.setItem('clock', clock)
-	setState((s) => void (s.clock = clock))
+let confirmed: Preferences = { clock: 'auto', chatStyle: defaults }
+let preferenceSeq = 0
+let saving = false
+let queued: Partial<Preferences> | undefined
+function receivePreferences(s: State, seq: number, value: Preferences) {
+	if (seq < preferenceSeq) return
+	preferenceSeq = seq
+	confirmed = value
+	if (!saving) Object.assign(s, value)
+}
+export async function savePreferences(change: Partial<Preferences>) {
+	setState((s) => {
+		Object.assign(s, change)
+	})
+	queued = { ...queued, ...change }
+	if (saving) return
+	saving = true
+	while (queued) {
+		const update = queued
+		queued = undefined
+		try {
+			const { seq, preferences } = await api<{ seq: number; preferences: Preferences }>(
+				'PATCH',
+				'/api/me/preferences',
+				update,
+			)
+			setState((s) => receivePreferences(s, seq, preferences))
+		} catch (e) {
+			toast((e as Error).message)
+		}
+	}
+	saving = false
+	setState((s) => {
+		Object.assign(s, confirmed)
+	})
 }
