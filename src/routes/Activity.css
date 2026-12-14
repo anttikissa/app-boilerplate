@@ -1,0 +1,62 @@
+/* The Activity screen: filter buttons over a list of mentions, replies and reactions. */
+.Activity {
+	> header > h1 {
+		flex: 1;
+	}
+	> .filters {
+		display: flex;
+		gap: var(--space-2);
+		padding: var(--space-3) var(--space-4);
+		border-bottom: 1px solid var(--divider);
+		> button {
+			padding-inline: clamp(4px, 2vw, 12px);
+			font-size: 0.875rem;
+		}
+		> button:last-child {
+			margin-left: auto;
+		}
+	}
+	> .search-scroll {
+		padding: var(--space-1) var(--space-2) calc(var(--space-4) + env(safe-area-inset-bottom));
+		overflow-anchor: none;
+		> .empty:empty {
+			display: none;
+		}
+		> .search-results {
+			gap: 0;
+			> .item {
+				align-items: flex-start;
+				border-color: transparent;
+				border-radius: var(--radius-md);
+				padding-inline: var(--space-2);
+				color: var(--muted);
+				&:active {
+					background-color: var(--surface-active);
+				}
+				&.unread {
+					color: var(--fg);
+				}
+				> .search-hit-body > .search-hit-meta {
+					flex-wrap: nowrap;
+					> .dot {
+						width: 10px;
+						height: 10px;
+						border-radius: 50%;
+						background: var(--unread);
+						align-self: center;
+					}
+				}
+				&.unread > .search-hit-body > .search-hit-meta > .ch-name {
+					font-weight: var(--fw-semibold);
+				}
+				> .search-hit-body > .search-hit-text {
+					display: -webkit-box;
+					-webkit-line-clamp: 2;
+					-webkit-box-orient: vertical;
+					overflow: hidden;
+					margin-block: var(--space-1);
+				}
+			}
+		}
+	}
+}

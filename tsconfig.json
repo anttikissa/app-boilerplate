@@ -7,8 +7,10 @@
 		"noEmit": true,
 		"allowImportingTsExtensions": true,
 		"strict": true,
-		"types": ["bun"],
-		"skipLibCheck": true
+		"types": ["bun", "vite/client"],
+		"skipLibCheck": true,
+		"jsx": "preserve",
+		"jsxImportSource": "@solidjs/web"
 	},
-	"include": ["server", "src", "shared", "plugins"]
+	"include": ["server", "src", "shared", "plugins", "vite.config.ts"]
 }

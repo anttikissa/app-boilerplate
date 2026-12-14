@@ -10,7 +10,7 @@ const page = Bun.file(`${root}/index.html`)
 const guide = Bun.file(`${root}/llms.txt`)
 const serviceDoc = { link: '</llms.txt>; rel="service-doc"' }
 const fallbackTemplate =
-	'<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>Hello</title><!--head--></head><body><main id="loading"><!--body--></main></body></html>'
+	'<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>Hello</title></head><body><main id="loading"><!--body--></main></body></html>'
 
 const channelRoute = /^\/c\/([0-9a-z]+)(?:\/t\/([0-9a-z]+))?$/
 const wantsMarkdown = (req: Request) => (req.headers.get('accept') ?? '').includes('text/markdown')
@@ -29,7 +29,7 @@ async function renderHtml(
 	const tpl = (await page.exists()) ? await page.text() : fallbackTemplate
 	const html = tpl
 		.replace(/<title>[^<]*<\/title>/, () => `<title>${htmlEsc(meta.title)}</title>`)
-		.replace('<!--head-->', () => meta.head)
+		.replace('</head>', () => `${meta.head}</head>`)
 		.replace('<!--body-->', () => meta.body)
 	return new Response(html, {
 		headers: {

@@ -4,7 +4,7 @@ import { append, scope } from './dom'
 import { start } from './state'
 import { appView, authView } from './views'
 
-declare const BUILD_DEV: boolean
+const BUILD_DEV = import.meta.env.DEV
 
 if (BUILD_DEV) {
 	document.querySelector('meta[name=theme-color]')!.setAttribute('content', '#f3821d')

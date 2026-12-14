@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Runs the dev server and rebuilds the web client on every change.
+# Runs the dev server: Vite serves the web client with hot reload, and server edits restart the server.
 set -e
 cd "$(dirname "$0")"
-./build
-bun --no-env-file scripts/build.ts --watch &
-trap 'kill $!' EXIT
-bun --no-env-file --watch server/index.ts "$@"
+exec bun --no-env-file --watch server/dev.ts "$@"

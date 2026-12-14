@@ -11,3 +11,4 @@ data
 .env.prod
 AGENTS.local.md
 seed/*/out
+dist

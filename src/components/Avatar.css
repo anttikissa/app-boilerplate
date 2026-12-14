@@ -1,0 +1,24 @@
+/* The round profile photo or initials; parents set other sizes through a class of their own. */
+.Avatar {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	overflow: hidden;
+	color: #fff;
+	font-size: 0.8125rem;
+	font-weight: var(--fw-semibold);
+	line-height: 1;
+	> img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	&.large {
+		width: 88px;
+		height: 88px;
+		font-size: 2rem;
+	}
+}

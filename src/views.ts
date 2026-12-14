@@ -18,12 +18,13 @@ import {
 	statusTextProblem,
 	usernameProblem,
 } from '../shared/rules'
-import { activityView } from './activity'
+import Activity from './routes/Activity'
 import { api } from './api'
 import { upload } from './attach'
 import { avatar, paintAvatar } from './avatar'
 import { copy } from './copy'
 import { deep, getOwner, onCleanup, snapshot } from 'solid-js'
+import { render } from '@solidjs/web'
 import {
 	append,
 	bind,
@@ -103,7 +104,7 @@ import {
 import { openViewer } from './viewer'
 import { mountSearch, searchButton, searching, searchInput, searchView } from './search'
 
-declare const BUILD_DEV: boolean
+const BUILD_DEV = import.meta.env.DEV
 
 // A label that tells this browser apart in Settings, such as "Home screen web app on iPhone".
 export function deviceLabel() {
@@ -458,9 +459,12 @@ export function appView() {
 		{ el: HTMLElement; stick: () => void; leaveView: () => void; enterView: () => void }
 	>()
 	let shown: string | null = null
+	// Old and new screens live side by side until the port ends; a component screen mounts in its own root.
+	let disposeTsx = () => {}
+	const mountTsx = (el: HTMLElement, C: () => any) => void (disposeTsx = render(C, el))
 	const settings = guest ? null : settingsView()
 	const results = searchView()
-	const activity = guest ? null : activityView()
+	const activity = !guest
 	const owner = getOwner()
 	const threadPane = threadPaneView({
 		renderMessage: (mid, opts) => messageView(mid, opts),
@@ -484,8 +488,10 @@ export function appView() {
 			if (mode === shown) return
 			if (shown) timelines.get(shown)?.leaveView()
 			shown = null
+			disposeTsx()
+			disposeTsx = () => {}
 			content.replaceChildren()
-			if (mode === 'activity') return activity!.mount(content)
+			if (mode === 'activity') return mountTsx(content, Activity)
 			if (mode === 'search') return mountSearch(content, results)
 			if (mode === '/settings/chat-style' && settings) return content.append((editor ??= chatStyleView()).el)
 			if (mode.startsWith('/settings')) {

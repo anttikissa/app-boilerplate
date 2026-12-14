@@ -327,13 +327,13 @@ try {
 	await shows(bob, ['alice: Live', 'alice: Missed [👍 2 mine]'], 'alice reacting, seen by bob')
 	await alice.evaluate(`document.querySelector('a[href="/activity"]').click()`)
 	await alice.until(
-		`document.querySelectorAll('.activity-item').length === 1 && document.querySelector('.activity-item')?.textContent.includes('Reacted 👍: Missed')`,
+		`document.querySelectorAll('.Activity .item').length === 1 && document.querySelector('.Activity .item')?.textContent.includes('Reacted 👍: Missed')`,
 		'only the other person’s reaction in Activity',
 	)
 	await clickReaction(bob, 'Missed')
 	await shows(bob, ['alice: Live', 'alice: Missed [👍 1]'], 'bob removing his')
 	await alice.until(
-		`document.querySelector('.activity .empty')?.textContent === 'No activity yet.'`,
+		`document.querySelector('.Activity .empty')?.textContent === 'No activity yet.'`,
 		'live reaction removal in Activity',
 	)
 	await alice.evaluate('history.back()')
@@ -395,15 +395,15 @@ try {
 	await alice.until('window.badgeCount === 2', 'a broadcast reply counts once')
 	await alice.evaluate(`document.querySelector('a[href="/activity"]').click()`)
 	await alice.until(
-		`document.querySelector('.activity-item.unread')?.textContent.includes('Thread broadcast')`,
+		`document.querySelector('.Activity .item.unread')?.textContent.includes('Thread broadcast')`,
 		'activity previews the latest reply',
 	)
-	await alice.evaluate(`document.querySelector('.activity-filters button:last-child').click()`)
+	await alice.evaluate(`document.querySelector('.Activity .filters button:last-child').click()`)
 	await alice.until(
-		`location.search === '?unread=1' && document.querySelectorAll('.activity-item').length === 1`,
+		`location.search === '?unread=1' && document.querySelectorAll('.Activity .item').length === 1`,
 		'unread activity groups replies',
 	)
-	await alice.evaluate(`document.querySelector('.activity-item').click()`)
+	await alice.evaluate(`document.querySelector('.Activity .item').click()`)
 	await alice.until(
 		`document.querySelector('.thread-replies .highlight .text')?.textContent === 'Thread note'`,
 		'activity highlights the first unread reply',
@@ -414,12 +414,12 @@ try {
 	)
 	await alice.until('window.badgeCount === 2', 'marking a reply unread pauses thread reading')
 	await alice.evaluate(`document.querySelector('.thread-back').click()`)
-	await alice.until(`document.querySelector('.activity-item.unread') !== null`, 'the thread stays unread in Activity')
-	await alice.evaluate(`document.querySelector('.activity-item.unread').click()`)
+	await alice.until(`document.querySelector('.Activity .item.unread') !== null`, 'the thread stays unread in Activity')
+	await alice.evaluate(`document.querySelector('.Activity .item.unread').click()`)
 	await alice.until('window.badgeCount === 0', 'reopening the thread resumes reading')
 	await alice.evaluate(`document.querySelector('.thread-back').click()`)
 	await alice.until(
-		`location.search === '?unread=1' && document.querySelector('.activity') !== null`,
+		`location.search === '?unread=1' && document.querySelector('.Activity') !== null`,
 		'Back restores activity filters',
 	)
 	await alice.evaluate('history.back()')
