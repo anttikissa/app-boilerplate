@@ -1,0 +1,73 @@
+/* Styles for Workspace. */
+.Workspace {
+	display: grid;
+	grid-template-columns: 15.5rem minmax(0, 1fr);
+	height: 100%;
+	min-height: 0;
+	&:has(.Profile:not([hidden])) {
+		grid-template-columns: 15.5rem minmax(0, 1fr) min(21rem, 34vw);
+	}
+	> main {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		min-width: 0;
+	}
+	> main > .content {
+		flex: 1;
+		display: flex;
+		flex-direction: row;
+		min-width: 0;
+		min-height: 0;
+	}
+	.guest-empty {
+		margin: auto;
+		max-width: 24rem;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-4);
+	}
+	> main > .offline {
+		background: var(--surface);
+		text-align: center;
+		font-size: 0.875rem;
+		padding: var(--space-1) var(--space-3);
+	}
+	@media (max-width: 40em) {
+		& {
+			grid-template-columns: 1fr;
+			grid-template-rows: 1fr;
+		}
+		.Sidebar {
+			border-right: 0;
+		}
+		&:has(.content > :not(.empty)) > .Sidebar {
+			display: none;
+		}
+		&:not(:has(.content > :not(.empty))) {
+			grid-template-rows: 1fr 0;
+		}
+		&:not(:has(.content > :not(.empty))) > main > .content {
+			display: none;
+		}
+		&:has(.Profile:not([hidden])) {
+			grid-template-columns: 1fr;
+			grid-template-rows: 1fr;
+		}
+		&:has(.Profile:not([hidden])) > .Sidebar,
+		&:has(.Profile:not([hidden])) > main {
+			display: none;
+		}
+	}
+	@media (max-width: 70em) {
+		&:has(.Profile:not([hidden])) > main > .content > .Thread {
+			display: none;
+		}
+	}
+	@media (max-width: 48em) {
+		> main > .content:has(.Thread:not([hidden])) > .Channel {
+			display: none;
+		}
+	}
+}

@@ -1,0 +1,905 @@
+/* Hello web client styles: crisp neutral surfaces, blue accents, and responsive multi-pane layout. */
+@import './fonts.css';
+
+:root {
+	color-scheme: light dark;
+	--bg: light-dark(#ffffff, #141519);
+	--sidebar-bg: light-dark(#f8f9fb, #18191e);
+	--surface: light-dark(#eceef4, #252832);
+	--surface-hover: light-dark(#e2e5ee, #2f3340);
+	--surface-active: light-dark(#d6dae6, #393e4e);
+	--row-hover: light-dark(#f5f6fa, #1b1d24);
+	--line: light-dark(#c4c8d4, #494d59);
+	--line-strong: light-dark(#8e94a3, #6e7385);
+	--divider: light-dark(#dfe1e8, #282b34);
+	--fg: light-dark(#14161a, #f2f3f7);
+	--muted: light-dark(#595d69, #9da2b0);
+	--accent: light-dark(#0a5ec2, #63a8ff);
+	--accent-bg: light-dark(#0a5ec2, #1f6feb);
+	--accent-bg-hover: light-dark(#084da3, #2c7bf0);
+	--accent-bg-active: light-dark(#063d82, #185cc4);
+	--accent-tint: light-dark(#e3efff, #1b3150);
+	--accent-tint-hover: light-dark(#cfe4ff, #233f66);
+	--danger: light-dark(#b91c1c, #ff7373);
+	--unread: light-dark(#2a75dc, #5a9ef5);
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--danger-tint: light-dark(#fde8e8, #441c1f);
+	--danger-active: light-dark(#f9d2d2, #592327);
+	--btn-bg: #ffffff;
+	--btn-bg-hover: #f3f4f8;
+	--btn-bg-active: #e7e9f0;
+	--btn-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.6) 0%, rgb(16 24 40 / 0.03) 100%);
+	--btn-primary-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.14) 0%, rgb(0 0 0 / 0.04) 100%);
+	--btn-shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 1px rgb(16 24 40 / 0.04);
+	--btn-primary-shadow: 0 1px 2px rgb(10 94 194 / 0.24), inset 0 1px 0 rgb(255 255 255 / 0.2);
+	--input-shadow: inset 0 1px 2px rgb(16 24 40 / 0.04);
+	--bar-shadow: 0 6px 20px rgb(16 24 40 / 0.1), 0 1px 3px rgb(16 24 40 / 0.06);
+	--emoji-stage-bg: light-dark(transparent, #f2f3f7);
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 20px;
+	--space-6: 24px;
+	--space-7: 32px;
+	--radius-sm: 6px;
+	--radius-md: 8px;
+	--radius-bar: 12px;
+	--radius-lg: 14px;
+	--pane-head: 54px;
+	--pane-foot: 65px;
+	--fw-regular: 400;
+	--fw-medium: 500;
+	--fw-semibold: 600;
+	font:
+		15px/1.45 system-ui,
+		-apple-system,
+		sans-serif;
+	font-weight: var(--fw-regular);
+	color: var(--fg);
+	background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--btn-bg: #23252d;
+		--btn-bg-hover: #2d303b;
+		--btn-bg-active: #373b48;
+		--btn-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.06) 0%, rgb(0 0 0 / 0.08) 100%);
+		--btn-primary-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.12) 0%, rgb(0 0 0 / 0.06) 100%);
+		--btn-shadow: 0 1px 2px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.05);
+		--btn-primary-shadow: 0 1px 2px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.16);
+		--input-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25);
+		--bar-shadow: 0 10px 28px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3);
+		--fw-regular: 300;
+		--fw-medium: 400;
+		--fw-semibold: 500;
+	}
+}
+[hidden] {
+	display: none !important;
+}
+:where(*) {
+	touch-action: manipulation;
+}
+* {
+	box-sizing: border-box;
+}
+/* 100% normal-flow app shell: iOS pans the document cleanly for the keyboard and QWERTY <-> Emoji
+   switches without visualViewport chasing or tremble. min(100lvh, calc(100% + env(safe-area-inset-top)))
+   works around WebKit bug 301108 in iOS Home Screen web apps while letting Android's
+   interactive-widget=resizes-content shrink 100% cleanly. */
+html:has(.app) {
+	height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior-y: none;
+	scrollbar-width: none;
+}
+html:has(.app)::-webkit-scrollbar {
+	display: none;
+}
+/* Text is unselectable unless a rule below opts it in, so a touch long press always means the app's menu. */
+body {
+	margin: 0;
+	-webkit-user-select: none;
+	user-select: none;
+}
+/* WebKit blocks typing in fields that inherit user-select: none. */
+input,
+textarea {
+	-webkit-user-select: text;
+	user-select: text;
+}
+@media (hover: hover) {
+	.text,
+	.Profile dd,
+	.Settings .code,
+	.changelog-subject {
+		-webkit-user-select: text;
+		user-select: text;
+	}
+}
+html:has(.app) body {
+	height: 100%;
+	min-height: 0;
+}
+/* On iOS WebKit, adding 1 px lets window.scrollY park at 1 while idle so tapping the status bar
+   drops scrollY to 0 and triggers tap-top-to-scroll-up inside inner panes. Every inner scroller also
+   keeps at least 1 px of overflow so iOS activates overscroll-behavior-y: contain locally even when
+   a list is short instead of chaining drags into the outer shell. */
+@supports (-webkit-touch-callout: none) {
+	html:has(.app) body {
+		height: calc(100% + 1px);
+		padding-top: 1px;
+	}
+	:is(
+		.sidebar-body,
+		.Settings > .body,
+		.Search > .scroll,
+		.Activity > .scroll,
+		.Profile > .body,
+		.ChatStyle .controls
+	) {
+		position: relative;
+	}
+	:is(
+		.sidebar-body,
+		.Settings > .body,
+		.Search > .scroll,
+		.Activity > .scroll,
+		.Profile > .body,
+		.ChatStyle .controls
+	)::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 1px;
+		height: calc(100% + 1px);
+		pointer-events: none;
+	}
+	.thread-timeline-inner {
+		min-height: calc(100% + 1px);
+	}
+}
+.top-scroll {
+	transition: opacity 180ms ease-out;
+}
+.top-scroll.top-fade {
+	opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+	.top-scroll {
+		transition: none;
+	}
+}
+@media (hover: hover) {
+	.top-tap :is(h1, h2, .brand, .thread-title-wrap) {
+		cursor: pointer;
+	}
+}
+#loading {
+	max-width: 720px;
+	margin: 0 auto;
+	padding: var(--space-6) var(--space-4);
+}
+h1,
+h2,
+p {
+	margin: 0;
+}
+:focus {
+	outline: none;
+}
+/* Focus is a crisp 1px accent line, never a blur. Only text fields show it on touch devices, which have no
+   keyboard focus; elsewhere it marks keyboard use on devices that can hover. */
+@media (hover: hover) {
+	:focus-visible {
+		box-shadow: 0 0 0 1px var(--accent);
+	}
+}
+@media (forced-colors: active) {
+	:focus-visible {
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
+}
+dialog:focus-visible {
+	box-shadow: none;
+}
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+button,
+a {
+	-webkit-tap-highlight-color: transparent;
+}
+/* Keep touch inputs at least 16px so iOS Safari never auto-zooms the page on focus. */
+@media (pointer: coarse) {
+	input:not([type='checkbox']),
+	select,
+	textarea {
+		font-size: max(16px, 1rem);
+	}
+}
+button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	min-height: 36px;
+	padding: 0 14px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-md);
+	background-color: var(--btn-bg);
+	background-image: var(--btn-sheen);
+	box-shadow: var(--btn-shadow);
+	font-size: 0.9375rem;
+	font-weight: var(--fw-medium);
+	letter-spacing: -0.005em;
+	line-height: 1.2;
+	cursor: pointer;
+	transition:
+		background-color 110ms ease,
+		border-color 110ms ease,
+		box-shadow 110ms ease,
+		color 110ms ease,
+		transform 70ms ease;
+}
+@media (hover: hover) {
+	button:hover:not(:disabled) {
+		background-color: var(--btn-bg-hover);
+		border-color: var(--line-strong);
+	}
+}
+button:active:not(:disabled) {
+	background-color: var(--btn-bg-active);
+	box-shadow: none;
+}
+@media (hover: hover) {
+	button:active:not(:disabled) {
+		transform: translateY(0.5px);
+	}
+	button:focus-visible {
+		border-color: var(--accent);
+		box-shadow: none;
+	}
+}
+button:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+button.primary {
+	background-color: var(--accent-bg);
+	background-image: var(--btn-primary-sheen);
+	border-color: color-mix(in srgb, var(--accent-bg) 82%, black);
+	box-shadow: var(--btn-primary-shadow);
+	color: #ffffff;
+}
+@media (hover: hover) {
+	button.primary:hover:not(:disabled) {
+		background-color: var(--accent-bg-hover);
+		border-color: color-mix(in srgb, var(--accent-bg-hover) 82%, black);
+	}
+}
+button.primary:active:not(:disabled) {
+	background-color: var(--accent-bg-active);
+	border-color: color-mix(in srgb, var(--accent-bg-active) 82%, black);
+	box-shadow: none;
+}
+@media (hover: hover) {
+	button.primary:focus-visible {
+		border-color: var(--fg);
+		box-shadow: none;
+	}
+}
+button.danger {
+	color: var(--danger);
+	border-color: color-mix(in srgb, var(--danger) 55%, var(--line));
+	background-color: var(--btn-bg);
+	background-image: var(--btn-sheen);
+}
+@media (hover: hover) {
+	button.danger:hover:not(:disabled) {
+		background-color: var(--danger-tint);
+		border-color: var(--danger);
+	}
+}
+button.danger:active:not(:disabled) {
+	background-color: var(--danger-active);
+	border-color: var(--danger);
+	box-shadow: none;
+}
+button.quiet,
+button.link {
+	border: 1px solid transparent;
+	background-color: transparent;
+	background-image: none;
+	box-shadow: none;
+	min-height: 32px;
+	padding: 0 10px;
+}
+button.quiet {
+	color: var(--muted);
+}
+@media (hover: hover) {
+	button.quiet:hover:not(:disabled) {
+		color: var(--fg);
+		background-color: var(--surface);
+		border-color: transparent;
+	}
+}
+button.quiet:active:not(:disabled) {
+	color: var(--fg);
+	background-color: var(--surface-active);
+	border-color: transparent;
+}
+button.link {
+	color: var(--accent);
+}
+@media (hover: hover) {
+	button.link:hover:not(:disabled) {
+		background-color: var(--surface);
+		border-color: transparent;
+	}
+}
+button.link:active:not(:disabled) {
+	color: var(--fg);
+	background-color: var(--surface-active);
+	border-color: transparent;
+}
+select,
+::picker(select) {
+	appearance: base-select;
+}
+select {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	cursor: pointer;
+	text-align: start;
+}
+select::picker-icon {
+	content: '';
+	width: 16px;
+	height: 16px;
+	margin-inline-start: auto;
+	background-color: var(--muted);
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	transition: rotate 160ms ease;
+}
+select:open::picker-icon {
+	rotate: 180deg;
+}
+select:open {
+	border-color: var(--accent);
+}
+/* Chrome opens the list on the roomier side by default; open below and flip only when it does not fit. */
+::picker(select) {
+	margin-block: var(--space-1);
+	padding: var(--space-1);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-bar);
+	background-color: var(--bg);
+	color: var(--fg);
+	box-shadow: var(--bar-shadow);
+	position-area: block-end span-inline-end;
+	position-try-order: normal;
+	position-try-fallbacks: flip-block;
+	transition:
+		opacity 120ms ease,
+		translate 120ms ease,
+		display 120ms allow-discrete,
+		overlay 120ms allow-discrete;
+}
+select:not(:open)::picker(select) {
+	opacity: 0;
+	translate: 0 -4px;
+}
+@starting-style {
+	select:open::picker(select) {
+		opacity: 0;
+		translate: 0 -4px;
+	}
+}
+option {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 36px;
+	padding: 0 10px 0 var(--space-2);
+	border-radius: var(--radius-md);
+	background-color: transparent;
+	cursor: pointer;
+	outline: none;
+}
+option:checked {
+	font-weight: var(--fw-medium);
+	background-color: transparent;
+}
+option::checkmark {
+	content: '';
+	width: 16px;
+	height: 16px;
+	background-color: var(--accent);
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+/* One highlight: the pointer row, else the keyboard row. */
+select:not(:has(option:hover)) option:focus-visible {
+	background-color: var(--surface);
+}
+@media (hover: hover) {
+	option:hover {
+		background-color: var(--surface);
+	}
+}
+select,
+input:not([type='checkbox']),
+textarea {
+	min-height: 38px;
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-md);
+	background-color: var(--bg);
+	box-shadow: var(--input-shadow);
+	line-height: 1.4;
+	transition:
+		border-color 110ms ease,
+		box-shadow 110ms ease;
+}
+@media (hover: hover) {
+	select:hover:not(:disabled),
+	input:not([type='checkbox']):hover:not(:disabled),
+	textarea:hover:not(:disabled) {
+		border-color: var(--line-strong);
+	}
+}
+select:focus-visible,
+input:not([type='checkbox']):focus-visible,
+textarea:focus-visible {
+	border-color: var(--accent);
+	box-shadow: var(--input-shadow);
+}
+select:disabled,
+input:not([type='checkbox']):disabled,
+textarea:disabled {
+	background-color: var(--surface);
+	border-color: var(--divider);
+	box-shadow: none;
+	color: var(--muted);
+	cursor: not-allowed;
+}
+:is(select, input:not([type='checkbox']), textarea)[aria-invalid='true'] {
+	border-color: var(--danger);
+}
+@media (hover: hover) {
+	:is(select, input:not([type='checkbox']), textarea)[aria-invalid='true']:hover:not(:disabled) {
+		border-color: var(--danger);
+	}
+}
+:is(select, input:not([type='checkbox']), textarea)[aria-invalid='true']:focus-visible {
+	border-color: var(--danger);
+}
+input[type='checkbox'] {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	border-radius: 4px;
+	accent-color: var(--accent-bg);
+	cursor: pointer;
+}
+a {
+	color: var(--accent);
+	text-decoration: none;
+	border-radius: 4px;
+}
+@media (hover: hover) {
+	a:hover {
+		text-decoration: underline;
+	}
+}
+h1 {
+	font-size: 1.0625rem;
+	font-weight: var(--fw-semibold);
+	line-height: 1.3;
+}
+h2 {
+	font-size: 0.9375rem;
+	font-weight: var(--fw-semibold);
+	line-height: 1.35;
+}
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.field-error:empty,
+.form-error:empty,
+.replying:empty,
+.status-note:empty,
+.actions:empty {
+	display: none;
+}
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.field > label {
+	font-size: 0.875rem;
+	font-weight: var(--fw-medium);
+}
+.field-error,
+.form-error {
+	color: var(--danger);
+	font-size: 0.875rem;
+	line-height: 1.35;
+}
+.form-actions,
+.dialog-actions,
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+.checkbox {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	width: fit-content;
+	cursor: pointer;
+}
+.brand-icon {
+	width: 24px;
+	height: 24px;
+	border-radius: var(--radius-sm);
+	display: block;
+	flex-shrink: 0;
+}
+/* Dev builds only: an orange pill beside the app name and a stripe down the window's left edge. */
+.dev-pill {
+	margin-left: var(--space-2);
+	padding: 2px var(--space-2);
+	border-radius: 999px;
+	background: #f3821d;
+	color: #1b1d24;
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+.dev body::after {
+	content: '';
+	position: fixed;
+	inset: 0 auto 0 0;
+	width: 3px;
+	background: #f3821d;
+	pointer-events: none;
+	z-index: 100;
+}
+/* The lock before a private channel's name, in place of its "#". */
+svg.lock {
+	width: 0.85em;
+	height: 0.85em;
+	margin-right: 0.15em;
+	vertical-align: -0.08em;
+}
+.content > .empty,
+.channel {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+}
+.back {
+	display: none;
+	min-width: 34px;
+	min-height: 34px;
+	padding: 0;
+	margin-left: -8px;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+	color: var(--muted);
+}
+@media (hover: hover) {
+	.back:hover {
+		color: var(--fg);
+		background: var(--surface);
+	}
+}
+button.back {
+	padding: 0;
+}
+/* Holds a timeline and its jump-to-latest button in one grid cell, so the button floats over the timeline's
+   bottom right corner. It is not positioned, so message offsetTop stays measured from the same ancestor. */
+.scroll-wrap {
+	flex: 1 1 0;
+	min-height: 0;
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.scroll-wrap > * {
+	grid-area: 1 / 1;
+}
+.timeline [role='log'] {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+.timeline-start,
+.empty {
+	color: var(--muted);
+	text-align: center;
+	padding: var(--space-4);
+	font-size: 0.875rem;
+}
+.message time,
+.meta {
+	color: var(--muted);
+	font-size: 0.8125rem;
+	line-height: 1.4;
+}
+.nick {
+	font-weight: var(--fw-semibold);
+}
+.avatar-button {
+	display: block;
+	align-self: start;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	box-shadow: none;
+}
+.avatar-button:active:not(:disabled) {
+	background: none;
+	transform: none;
+}
+@media (hover: hover) {
+	.avatar-button:hover:not(:disabled) {
+		background: none;
+		transform: none;
+	}
+}
+.avatar-button:disabled {
+	opacity: 1;
+	cursor: default;
+}
+.text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.inline-emoji {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 1px;
+	margin: 0;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background-color: transparent;
+	vertical-align: -0.22em;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	transition: background-color 110ms ease;
+}
+@media (hover: hover) {
+	body:not(.selecting) .inline-emoji:hover {
+		background-color: var(--surface);
+	}
+	.inline-emoji:focus-visible {
+		outline: none;
+		border-color: var(--accent);
+	}
+}
+@media (forced-colors: active) {
+	.inline-emoji:focus-visible {
+		outline: 2px solid Highlight;
+	}
+}
+body:not(.selecting) .inline-emoji:active {
+	background-color: var(--surface-active);
+}
+.custom-emoji {
+	display: inline-block;
+	width: 1.25em;
+	height: 1.25em;
+	object-fit: contain;
+	vertical-align: middle;
+}
+.mention {
+	color: var(--accent);
+	font-weight: var(--fw-medium);
+}
+button.mention {
+	display: inline;
+	min-height: 0;
+	padding: 0 2px;
+	margin: 0 -2px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background-color: transparent;
+	background-image: none;
+	box-shadow: none;
+	line-height: inherit;
+	transition: background-color 110ms ease;
+}
+@media (hover: hover) {
+	button.mention:hover:not(:disabled) {
+		background-color: var(--accent-tint);
+	}
+}
+button.mention:active:not(:disabled) {
+	background-color: var(--accent-tint-hover);
+	transform: none;
+}
+.mention.me {
+	background-color: var(--accent-tint);
+	border-radius: var(--radius-sm);
+	padding: 0 2px;
+	margin: 0;
+}
+button.attach {
+	min-height: 40px;
+	min-width: 40px;
+	padding: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+.replying {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	color: var(--muted);
+	font-size: 0.875rem;
+}
+.join {
+	padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom));
+	text-align: center;
+	border-top: 1px solid var(--divider);
+	background: var(--surface);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-3);
+	flex-shrink: 0;
+}
+.join-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	flex-shrink: 0;
+}
+.badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 7px;
+	border-radius: var(--radius-sm);
+	background: var(--surface);
+	color: var(--muted);
+	font-size: 0.75rem;
+	font-weight: var(--fw-medium);
+}
+dialog {
+	border: 1px solid var(--line);
+	border-radius: var(--radius-lg);
+	padding: var(--space-5);
+	margin: auto;
+	width: min(26rem, calc(100vw - 32px));
+	max-width: calc(100vw - 32px);
+	background: var(--bg);
+	color: var(--fg);
+	box-shadow: 0 16px 40px rgb(0 0 0 / 0.18);
+}
+dialog[open] {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+dialog.auth-dialog .dialog-reason {
+	color: var(--muted);
+	font-size: 0.9375rem;
+	line-height: 1.45;
+}
+dialog.auth-dialog .auth-toggle-row {
+	display: flex;
+	justify-content: center;
+}
+dialog::backdrop {
+	background: rgb(0 0 0 / 0.45);
+}
+dialog p {
+	color: var(--muted);
+	font-size: 0.9375rem;
+}
+dialog.dialog-changelog[open],
+dialog.dialog-pins[open] {
+	width: min(32rem, calc(100vw - 32px));
+}
+.status-strip {
+	position: fixed;
+	inset: 0 0 auto;
+	height: 11px;
+	z-index: 10;
+	background-color: var(--bg);
+	-webkit-background-clip: text;
+	background-clip: text;
+	pointer-events: none;
+}
+@media (max-width: 40em) {
+	.back {
+		display: inline-flex;
+		align-items: center;
+	}
+}
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+/* Phone view changes slide like a native app (see slide() in state.ts): a deeper view comes in from the right
+   over the old one, and Back moves the view out to the right, uncovering the one beneath. */
+@media (max-width: 40em) and (prefers-reduced-motion: no-preference) {
+	html[data-slide='in']::view-transition-group(root) {
+		animation-duration: 250ms;
+	}
+	html[data-slide='out']::view-transition-group(root) {
+		animation-duration: 200ms;
+	}
+	html:is([data-slide='in'], [data-slide='out'])::view-transition-old(root),
+	html:is([data-slide='in'], [data-slide='out'])::view-transition-new(root) {
+		animation-duration: inherit;
+		animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+		animation-fill-mode: both;
+	}
+	html[data-slide='in']::view-transition-old(root) {
+		animation-name: slide-under;
+	}
+	html[data-slide='in']::view-transition-new(root) {
+		animation-name: slide-from-right;
+	}
+	html[data-slide='out']::view-transition-old(root) {
+		z-index: 1;
+		animation-name: slide-to-right;
+	}
+	html[data-slide='out']::view-transition-new(root) {
+		animation-name: slide-from-under;
+	}
+}
+@keyframes slide-from-right {
+	from {
+		translate: 100% 0;
+	}
+}
+@keyframes slide-under {
+	to {
+		translate: -30% 0;
+		filter: brightness(0.9);
+	}
+}
+@keyframes slide-to-right {
+	to {
+		translate: 100% 0;
+	}
+}
+@keyframes slide-from-under {
+	from {
+		translate: -30% 0;
+		filter: brightness(0.9);
+	}
+}

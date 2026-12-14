@@ -1,0 +1,17 @@
+/* Styles for Status. */
+.Status {
+	.status-row {
+		display: flex;
+		gap: 8px;
+	}
+	.status-row > input {
+		flex: 1;
+		min-width: 0;
+	}
+	.emoji-choose {
+		flex: none;
+		width: 44px;
+		padding: 0;
+		font-size: 1.25rem;
+	}
+}

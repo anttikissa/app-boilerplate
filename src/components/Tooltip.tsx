@@ -1,7 +1,7 @@
 // The app tooltip: it shows at once on hover and keyboard focus, and on tap for touch, which has no hover.
-import { h } from './dom'
+import './Tooltip.css'
 
-const tip = h('div', { class: 'tooltip', role: 'tooltip', popover: 'manual' })
+const tip = (<div class="Tooltip tooltip" role="tooltip" popover="manual" />) as HTMLDivElement
 let owner: HTMLElement | null = null
 
 function show(anchor: HTMLElement, text: string) {

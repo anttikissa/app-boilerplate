@@ -2,16 +2,9 @@
 import { createEffect } from 'solid-js'
 import { nameOf } from '../../shared/chat'
 import { copy } from '../copy'
-import {
-	type BasicUser,
-	hideQuickCard,
-	isFullProfile,
-	isOwn,
-	knownUser,
-	openEditProfile,
-	openStatus,
-} from '../lib/profile'
+import { type BasicUser, hideQuickCard, isFullProfile, isOwn, knownUser, openStatus } from '../lib/profile'
 import { openProfile, shownStatus, state } from '../state'
+import { openEditProfile } from './EditProfile'
 import Avatar from './Avatar'
 import ProfileMeta from './ProfileMeta'
 import './ProfileCard.css'

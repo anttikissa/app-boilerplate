@@ -4,13 +4,15 @@ import { createSignal, For, onSettled, Show } from 'solid-js'
 import { nameOf, type Session } from '../../shared/chat'
 import { passwordProblem } from '../../shared/rules'
 import { api } from '../api'
-import { upload } from '../attach'
+import { upload } from '../lib/attach'
 import Avatar from '../components/Avatar'
 import { copy } from '../copy'
-import { cropPhoto } from '../crop'
-import { dialog, h, onHeaderTopTap, toast, topJump } from '../dom'
-import { field, form } from '../form'
-import { openEditProfile } from '../lib/profile'
+import { cropPhoto } from '../components/Crop'
+import { dialog } from '../components/Dialog'
+import { toast } from '../components/Toast'
+import { onHeaderTopTap, topJump } from '../lib/dom'
+import { field, form } from '../components/Form'
+import { openEditProfile } from '../components/EditProfile'
 import {
 	buildVersion,
 	type Clock,
@@ -22,7 +24,7 @@ import {
 	state,
 } from '../state'
 import BackIcon from '../components/BackIcon'
-import { showChangelog } from '../views'
+import { showChangelog } from '../components/UpdatePill'
 import './Settings.css'
 
 const when = (iso: string) =>
@@ -326,11 +328,15 @@ function passwordForm() {
 		{ name: 'password', type: 'password', autocomplete: 'new-password' },
 		passwordProblem,
 	)
-	const f = form([current, next], h('button', { type: 'submit' }, copy.changePassword), async () => {
-		await api('PUT', '/api/me/password', { current: current.value(), password: next.value() })
-		f.reset()
-		toast(copy.passwordChanged)
-	})
+	const f = form(
+		[current, next],
+		(<button type="submit">{copy.changePassword}</button>) as HTMLButtonElement,
+		async () => {
+			await api('PUT', '/api/me/password', { current: current.value(), password: next.value() })
+			f.reset()
+			toast(copy.passwordChanged)
+		},
+	)
 	return f
 }
 
@@ -338,14 +344,22 @@ function deleteAccount() {
 	const password = field(copy.password, { name: 'password', type: 'password', autocomplete: 'current-password' }, (v) =>
 		v ? '' : 'Enter your password.',
 	)
-	const cancel = h('button', { type: 'button', onclick: () => d.close() }, copy.cancel)
+	const cancel = (
+		<button type="button" onClick={() => d.close()}>
+			{copy.cancel}
+		</button>
+	) as HTMLButtonElement
 	const d = dialog(
 		copy.deleteAccount,
 		[
-			h('p', {}, copy.deleteAccountHelp),
+			(<p>{copy.deleteAccountHelp}</p>) as HTMLParagraphElement,
 			form(
 				[password],
-				h('button', { type: 'submit', class: 'danger' }, copy.deleteAccount),
+				(
+					<button type="submit" class="danger">
+						{copy.deleteAccount}
+					</button>
+				) as HTMLButtonElement,
 				async () => {
 					await api('DELETE', '/api/me', { password: password.value() })
 					setState((s) => void (s.me = null))

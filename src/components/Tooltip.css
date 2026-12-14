@@ -1,0 +1,17 @@
+/* Styles for Tooltip. */
+.Tooltip {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	max-width: 280px;
+	padding: 6px 10px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background-color: var(--fg);
+	color: var(--bg);
+	font-size: 0.8125rem;
+	line-height: 1.4;
+	white-space: pre-line;
+	pointer-events: none;
+	box-shadow: var(--bar-shadow);
+}

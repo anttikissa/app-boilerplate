@@ -1,0 +1,41 @@
+/* Styles for Crop. */
+.Crop {
+	.crop-area {
+		position: relative;
+		width: 280px;
+		height: 280px;
+		margin: 0 auto;
+		overflow: hidden;
+		border-radius: var(--radius-md);
+		background: #000;
+		touch-action: none;
+		cursor: grab;
+	}
+	.crop-area > canvas {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	.crop-area::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: 50%;
+		box-shadow: 0 0 0 999px rgb(0 0 0 / 0.55);
+		pointer-events: none;
+	}
+	.crop-area:focus-visible,
+	> input[type='range']:focus-visible {
+		box-shadow: 0 0 0 1px var(--accent);
+	}
+	> input[type='range'] {
+		width: 100%;
+		height: auto;
+		margin: var(--space-4) 0;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-md);
+		background: none;
+		box-shadow: none;
+	}
+}

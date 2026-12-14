@@ -1,11 +1,13 @@
 // Hello @mentions and inline links on the web: suggest channel members while typing @ in a message box, and
 // turn matched @usernames and HTTP(S) URLs in message text into interactive elements.
-import { messageParts, nameOf, type User } from '../shared/chat'
-import { api } from './api'
-import { bind, h } from './dom'
-import { bindInlineEmojiPreview } from './emoji-preview'
-import { bindProfileTrigger } from './lib/profile'
-import { state } from './state'
+import './Mentions.css'
+import type { User } from '../../shared/chat'
+import { messageParts, nameOf } from '../../shared/chat'
+import { api } from '../api'
+import { createEffect } from 'solid-js'
+import { bindInlineEmojiPreview } from './EmojiPreview'
+import { bindProfileTrigger } from '../lib/profile'
+import { state } from '../state'
 
 // Message text as nodes, with HTTP(S) links as external anchors, known :custom_emoji: as inline images, and
 // each mentioned @username wrapped as an interactive profile trigger; the viewer's own mention stands out.
@@ -18,29 +20,26 @@ export function messageNodes(
 	return messageParts(text, mentions, customEmoji).map((part) => {
 		if (part.type === 'text') return part.text
 		if (part.type === 'link') {
-			return h('a', { class: 'msg-link', href: part.href, target: '_blank', rel: 'noopener noreferrer' }, part.text)
+			return (
+				<a class="msg-link" href={part.href} target="_blank" rel="noopener noreferrer">
+					{part.text}
+				</a>
+			) as HTMLAnchorElement
 		}
 		if (part.type === 'emoji') {
-			const wrap = h(
-				'span',
-				{
-					class: 'inline-emoji',
-					role: 'button',
-					tabindex: '0',
-					'aria-label': part.text,
-				},
-				h('img', {
-					class: 'custom-emoji',
-					src: `/files/${part.emoji.file}`,
-					alt: part.text,
-					loading: 'lazy',
-					decoding: 'async',
-				}),
-			)
+			const wrap = (
+				<span class="inline-emoji" role="button" tabindex={0} aria-label={part.text}>
+					<img class="custom-emoji" src={`/files/${part.emoji.file}`} alt={part.text} loading="lazy" decoding="async" />
+				</span>
+			) as HTMLSpanElement
 			bindInlineEmojiPreview(wrap, part.emoji.name)
 			return wrap
 		}
-		const btn = h('button', { type: 'button', class: part.user.id === me ? 'mention me' : 'mention' }, part.text)
+		const btn = (
+			<button type="button" class={part.user.id === me ? 'mention me' : 'mention'}>
+				{part.text}
+			</button>
+		) as HTMLButtonElement
 		bindProfileTrigger(btn, () => ({ username: part.user.username }))
 		return btn
 	})
@@ -54,7 +53,7 @@ const typing = (input: HTMLTextAreaElement) =>
 // Call it before adding the box's own keydown listener, so a pick is not also a send.
 export function mentionSuggest(input: HTMLTextAreaElement, channelId: string, me: () => string | undefined) {
 	const listId = `mentions-${input.id}`
-	const el = h('div', { class: 'mention-list', id: listId, role: 'listbox', hidden: true })
+	const el = (<div class="Mentions mention-list" id={listId} role="listbox" hidden={true} />) as HTMLDivElement
 	input.setAttribute('aria-autocomplete', 'list')
 	input.setAttribute('aria-controls', listId)
 	let members: User[] = []
@@ -93,20 +92,21 @@ export function mentionSuggest(input: HTMLTextAreaElement, channelId: string, me
 		if (!shown.length) return close()
 		active = Math.min(active, shown.length - 1)
 		el.replaceChildren(
-			...shown.map((u, i) =>
-				h(
-					'div',
-					{
-						id: `${listId}-${i}`,
-						class: 'mention-option',
-						role: 'option',
-						'aria-selected': i === active ? 'true' : 'false',
-						onmousedown: (e: MouseEvent) => e.preventDefault(),
-						onclick: () => pick(u),
-					},
-					h('span', { class: 'mention-name' }, nameOf(u)),
-					u.displayName ? h('span', { class: 'mention-username' }, `@${u.username}`) : null,
-				),
+			...shown.map(
+				(u, i) =>
+					(
+						<div
+							id={`${listId}-${i}`}
+							class="mention-option"
+							role="option"
+							aria-selected={i === active ? 'true' : 'false'}
+							onMouseDown={(e: MouseEvent) => e.preventDefault()}
+							onClick={() => pick(u)}
+						>
+							<span class="mention-name">{nameOf(u)}</span>
+							{u.displayName ? <span class="mention-username">{`@${u.username}`}</span> : null}
+						</div>
+					) as HTMLDivElement,
 			),
 		)
 		el.hidden = false
@@ -120,13 +120,14 @@ export function mentionSuggest(input: HTMLTextAreaElement, channelId: string, me
 		if (n === request) members = got
 	}
 	// A rename changes members' names, so an open list asks again.
-	bind(
+	createEffect(
 		() => state.renames,
-		async (r) => {
-			if (!r || !open) return
-			await load()
-			if (open) render()
-		},
+		(value) =>
+			void (async (r) => {
+				if (!r || !open) return
+				await load()
+				if (open) render()
+			})(value),
 	)
 	input.addEventListener('input', async () => {
 		if (!typing(input)) return close()

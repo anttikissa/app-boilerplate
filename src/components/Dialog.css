@@ -1,0 +1,16 @@
+/* Styles for Dialog. */
+.Dialog {
+	&.dialog-compact[open] {
+		width: fit-content;
+		min-width: min(20rem, calc(100vw - 32px));
+	}
+	.dialog-title {
+		font-size: 1.0625rem;
+		font-weight: var(--fw-semibold);
+		line-height: 1.3;
+	}
+	& .form-actions,
+	& .dialog-actions {
+		justify-content: flex-end;
+	}
+}

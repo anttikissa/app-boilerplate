@@ -1,7 +1,8 @@
 // Composer :shortcode autocomplete for custom and standard emoji. Wire it before the textarea's own keydown
 // listener so Enter and Tab pick an emoji instead of submitting the message.
-import { h } from './dom'
-import { type SuggestItem, loadStandardEmoji, rememberEmoji, searchEmojiSuggest, standardEmojiReady } from './emoji'
+import './EmojiSuggest.css'
+import type { SuggestItem } from '../emoji'
+import { loadStandardEmoji, rememberEmoji, searchEmojiSuggest, standardEmojiReady } from '../emoji'
 
 // The :shortcode being typed right before the caret (at least 2 chars after start of text, whitespace, or "(").
 const typing = (input: HTMLTextAreaElement) =>
@@ -11,7 +12,9 @@ let seq = 0
 
 export function emojiSuggest(input: HTMLTextAreaElement) {
 	const listId = `emoji-suggest-${++seq}`
-	const el = h('div', { class: 'mention-list emoji-suggest', id: listId, role: 'listbox', hidden: true })
+	const el = (
+		<div class="EmojiSuggest Mentions mention-list emoji-suggest" id={listId} role="listbox" hidden={true} />
+	) as HTMLDivElement
 	let shown: SuggestItem[] = []
 	let active = 0
 	let open = false
@@ -45,25 +48,24 @@ export function emojiSuggest(input: HTMLTextAreaElement) {
 		active = Math.min(active, shown.length - 1)
 		open = true
 		el.replaceChildren(
-			...shown.map((item, i) =>
-				h(
-					'div',
-					{
-						id: `${listId}-${i}`,
-						class: 'mention-option emoji-suggest-option',
-						role: 'option',
-						'aria-selected': i === active ? 'true' : 'false',
-						onmousedown: (e: MouseEvent) => e.preventDefault(),
-						onclick: () => pick(item),
-					},
-					h(
-						'span',
-						{ class: 'emoji-suggest-preview', 'aria-hidden': 'true' },
-						item.kind === 'custom' ? h('img', { src: `/files/${item.file}`, alt: '', decoding: 'async' }) : item.glyph,
-					),
-					h('span', { class: 'mention-name' }, item.code),
-					h('span', { class: 'mention-username' }, item.sub),
-				),
+			...shown.map(
+				(item, i) =>
+					(
+						<div
+							id={`${listId}-${i}`}
+							class="mention-option emoji-suggest-option"
+							role="option"
+							aria-selected={i === active ? 'true' : 'false'}
+							onMouseDown={(e: MouseEvent) => e.preventDefault()}
+							onClick={() => pick(item)}
+						>
+							<span class="emoji-suggest-preview" aria-hidden="true">
+								{item.kind === 'custom' ? <img src={`/files/${item.file}`} alt="" decoding="async" /> : item.glyph}
+							</span>
+							<span class="mention-name">{item.code}</span>
+							<span class="mention-username">{item.sub}</span>
+						</div>
+					) as HTMLDivElement,
 			),
 		)
 		el.hidden = false

@@ -2,7 +2,7 @@
 import { createSignal, For, onSettled, Show } from 'solid-js'
 import { defaults, faces, limits, messageGaps } from '../../shared/preferences'
 import Range from '../components/Range'
-import { onHeaderTopTap, topJump } from '../dom'
+import { onHeaderTopTap, topJump } from '../lib/dom'
 import { family } from '../lib/chatStyle'
 import { savePreferences, state } from '../state'
 import BackIcon from '../components/BackIcon'
@@ -182,7 +182,7 @@ export default function ChatStyle() {
 					<div>
 						<For each={samples[sample()]!}>
 							{([id, name, ...paragraphs], i) => (
-								<div class="message">
+								<div class="MessageRow message">
 									<div class="message-row">
 										{photo(id, 32)}
 										<div class="message-main">

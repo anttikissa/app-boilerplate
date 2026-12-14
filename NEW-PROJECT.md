@@ -47,9 +47,9 @@ adapt the agreed Hello features. Otherwise, remove the Hello pieces.
   `server/activity.ts`, `server/search.ts`, `server/status.ts`,
   `server/import.ts`, `server/import.test.ts`, and `plugins/slack/`.
 - **Shared:** `shared/chat.test.ts` and `shared/fixtures/conversation.json`.
-- **Web:** `src/activity.ts`, `src/threads.ts`, `src/mentions.ts`,
-  `src/search.ts`, `src/chat-style.ts`, `src/chat-style.css`,
-  `src/emoji-suggest.ts`, `src/emoji-preview.ts`, and `public/chat-style/`.
+- **Web:** `src/routes/{Activity,Channel,Thread,Search,ChatStyle}.tsx`,
+  `src/components/{Sidebar,ChannelHeader,Timeline,MessageRow,Composer,Mentions,EmojiSuggest,EmojiPreview}.tsx`,
+  their CSS files, and `public/chat-style/`.
 - **iOS (`ios/Chat/Views/`):** `ChannelListView.swift`,
   `ChannelTimelineView.swift`, `ThreadView.swift`, `ComposerView.swift`,
   `MessageRowView.swift`, `EditMessageSheet.swift`, `NewChannelSheet.swift`,
@@ -72,10 +72,10 @@ adapt the agreed Hello features. Otherwise, remove the Hello pieces.
 - **Shared and web:** Move reusable account and file types and helpers out of
   `shared/chat.ts`; remove its chat code. Trim chat fields from `shared/rules.ts`
   and `shared/preferences.ts`. Replace chat UI, state, and styles in
-  `src/views.ts`, `src/state.ts`, `src/copy.ts`, and `src/style.css`.
-  Update `src/main.ts` and `src/settings.ts` imports. Remove Settings'
-  Chat style entry, message integrations in `src/profile.ts`, and custom
-  emoji wiring in `src/emoji.ts` and `src/emoji-picker.ts`. Keep the
+  `src/routes/Workspace.tsx`, `src/state.ts`, `src/copy.ts`, and `src/global.css`.
+  Update `src/App.tsx` and `src/routes/Settings.tsx` imports. Remove Settings'
+  Chat style entry, message integrations in `src/routes/Profile.tsx`, and custom
+  emoji wiring in `src/emoji.ts` and `src/components/EmojiPicker.tsx`. Keep the
   shared controls, standard emoji picker, and profiles.
 - **iOS:** Replace the chat shell in `ChatApp.swift` and `Views/RootView.swift`.
   Trim chat code from `Core/Models.swift`, `APIClient.swift`, `ChatStore.swift`,

@@ -1,7 +1,9 @@
 // Show the current thread beside its channel or full screen on phones.
 import { createEffect, For, onCleanup, Show } from 'solid-js'
-import { onHeaderTopTap, topJump } from '../dom'
+import { onHeaderTopTap, topJump } from '../lib/dom'
 import { readInteractions, readPause, timelineReader } from '../lib/timelineReader'
+import { MessageRow } from '../components/MessageRow'
+import { Composer } from '../components/Composer'
 import BackIcon from '../components/BackIcon'
 import JumpLatest from '../components/JumpLatest'
 
@@ -19,8 +21,6 @@ import {
 } from '../state'
 import './Thread.css'
 type ThreadPaneDeps = {
-	renderMessage: (id: string, opts: { inThread: boolean; listIds: () => string[] }) => HTMLElement
-	renderComposer: (channelId: string, threadId: string) => HTMLElement
 	channelTitle: (name: string, isPrivate: boolean) => (string | SVGSVGElement)[]
 	onGuestJoin: (channelName: string) => void
 	onGuestLogIn: () => void
@@ -91,7 +91,7 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 					<div class="thread-timeline-inner">
 						<div>
 							<Show when={activeThreadId()} keyed>
-								{(tid) => props.renderMessage(tid, { inThread: true, listIds: () => [] })}
+								{(tid) => <MessageRow id={tid} inThread listIds={() => []} />}
 							</Show>
 						</div>
 						<div>
@@ -114,7 +114,7 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 							<For
 								each={visible() ? [...(thread()?.ids ?? []), ...pendingIds(activeChannelId()!, activeThreadId()!)] : []}
 							>
-								{(rid) => props.renderMessage(rid, { inThread: true, listIds: () => thread()?.ids ?? [] })}
+								{(rid) => <MessageRow id={rid} inThread listIds={() => thread()?.ids ?? []} />}
 							</For>
 						</div>
 					</div>
@@ -144,7 +144,7 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 								</button>
 							</div>
 						) : (
-							props.renderComposer(activeChannelId()!, tid)
+							<Composer channelId={activeChannelId()!} threadId={tid} />
 						)
 					}
 				</Show>

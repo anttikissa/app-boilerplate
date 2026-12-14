@@ -1,6 +1,6 @@
 // Start the live store before showing the workspace or its sign-in screen.
-import './style.css'
-import { appView } from './views'
+import './global.css'
+import Workspace from './routes/Workspace'
 import Auth from './routes/Auth'
 import { copy } from './copy'
 import { start } from './state'
@@ -15,7 +15,7 @@ if (BUILD_DEV) {
 navigator.serviceWorker?.register('/sw.js')
 // iOS Safari applies :active press styles on touch only when the page has a touchstart listener.
 document.addEventListener('touchstart', () => {}, { passive: true })
-const gallery = BUILD_DEV && location.pathname === '/components' ? (await import('./components')).galleryView : null
+const gallery = BUILD_DEV && location.pathname === '/components' ? (await import('./routes/Components')).default : null
 const mode = gallery ? null : await start()
 document.getElementById('loading')?.remove()
 export default function App() {
@@ -23,7 +23,7 @@ export default function App() {
 	return (
 		<>
 			{matchMedia('(display-mode: standalone)').matches && <div class="status-strip" />}
-			{mode === 'auth' ? <Auth /> : appView()}
+			{mode === 'auth' ? <Auth /> : <Workspace />}
 		</>
 	)
 }

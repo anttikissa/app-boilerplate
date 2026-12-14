@@ -18,7 +18,7 @@ import { defaults, type Preferences } from '../shared/preferences'
 import { tid, tidTime } from '../shared/tid'
 import { parse, stringify } from '../shared/ason'
 import { api, ApiError } from './api'
-import { toast } from './dom'
+import { toast } from './components/Toast'
 
 declare const BUILD_VERSION: string
 

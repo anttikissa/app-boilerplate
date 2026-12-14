@@ -1,0 +1,46 @@
+/* Styles for EditProfile. */
+.EditProfile {
+	/* The Edit Profile dialog. */
+	&[open] {
+		width: min(32rem, calc(100vw - 32px));
+		max-height: calc(100dvh - 32px);
+		overflow-y: auto;
+	}
+	.tz-row {
+		display: flex;
+		gap: var(--space-2);
+		align-items: center;
+	}
+	.tz-row > input {
+		flex: 1;
+		min-width: 0;
+	}
+	.tz-row > button {
+		flex: none;
+		white-space: nowrap;
+	}
+	.profile-fields-editor {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.profile-fields-editor:empty {
+		display: none;
+	}
+	.profile-field-row {
+		display: grid;
+		grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) auto;
+		gap: var(--space-2);
+		align-items: center;
+	}
+	.profile-field-row > button {
+		min-width: 34px;
+		min-height: 34px;
+		padding: 0;
+	}
+	@media (max-width: 40em) {
+		.profile-field-row {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+		}
+	}
+}

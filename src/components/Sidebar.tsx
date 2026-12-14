@@ -1,7 +1,7 @@
 // List channels by membership and show live unread counts without replacing existing rows.
 import { For, createMemo, onSettled } from 'solid-js'
 import { state, channelOf, shownStatus } from '../state'
-import { onHeaderTopTap, topJump } from '../dom'
+import { onHeaderTopTap, topJump } from '../lib/dom'
 import { copy } from '../copy'
 import Avatar from './Avatar'
 import SearchButton from './SearchButton'

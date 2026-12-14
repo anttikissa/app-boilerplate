@@ -1,0 +1,44 @@
+/* Styles for ChannelHeader. */
+.ChannelHeader {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	height: calc(var(--pane-head) + env(safe-area-inset-top));
+	min-height: calc(var(--pane-head) + env(safe-area-inset-top));
+	padding: env(safe-area-inset-top) var(--space-5) 0;
+	border-bottom: 1px solid var(--divider);
+	flex-shrink: 0;
+	> .header-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		margin-left: auto;
+	}
+	.pins-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-variant-numeric: tabular-nums;
+	}
+	.pins-button > svg {
+		width: 15px;
+		height: 15px;
+		flex-shrink: 0;
+	}
+	@media (max-width: 40em) {
+		& {
+			padding: env(safe-area-inset-top) var(--space-4) 0;
+		}
+		.guest-tag {
+			display: none;
+		}
+	}
+	.header-actions .search-button {
+		display: none;
+	}
+	@media (max-width: 40em) {
+		.header-actions .search-button {
+			display: inline-flex;
+		}
+	}
+}

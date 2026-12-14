@@ -140,7 +140,7 @@ hijack editor keys in capture-phase listeners when an editable
 element is focused.
 
 In any web screen with a primary composer or message input, wire
-`typeToFocus()` from `src/dom.ts`: printable keys and `Backspace` typed
+`typeToFocus()` from `src/lib/dom.ts`: printable keys and `Backspace` typed
 outside editable fields and open `<dialog>` elements (without `Ctrl`,
 `Cmd`, or `Alt`, not composing, and leaving `Space` on focused buttons
 and links intact) focus the active visible input with
@@ -176,7 +176,7 @@ keyboard focus: put every button and link `:focus-visible` style inside
 `@media (hover: hover)`, because a dialog that focuses a button on open
 shows its focus style after a tap; only text fields show focus on touch.
 Set `-webkit-tap-highlight-color: transparent` on buttons and links.
-Keep `:active` fills on touch for press feedback (`src/main.ts` adds
+Keep `:active` fills on touch for press feedback (`src/App.tsx` adds
 an empty passive `touchstart` listener, without which iOS Safari never
 applies `:active`), but put `transform` nudges inside
 `@media (hover: hover)`. Give any focusable link or button
@@ -216,13 +216,13 @@ for the profile page and zoom. Every photo source (uploads, mirrors,
 imports) goes through `photoSizes()` and `savePhoto()` in
 `server/files.ts`; never put a large file in lists of people.
 
-In the web client, format every shown time inside a `bind` that reads
+In the web client, format every shown time in a reactive expression that reads
 `state.clock` (keeping the data it formats), so changing the Clock
 setting updates times already on screen, never only newly drawn ones.
 
 Text is unselectable by default: `body` sets `user-select: none`, and
 only text chosen on purpose opts back in, in the one opt-in rule in
-`src/style.css` (inside `@media (hover: hover)`) or with SwiftUI
+`src/global.css` (inside `@media (hover: hover)`) or with SwiftUI
 `.textSelection(.enabled)` outside long-press rows. On touch, a long
 press always opens the app's menu and never selects text, so every
 menu for copyable content offers a Copy item instead. Never turn
@@ -254,11 +254,11 @@ lists stay contained inside the pane instead of chaining drags to the
 outer shell. Bottom-align that wrapper's content
 (`justify-content: flex-end`): `--kb` top padding arrives in one step at
 keyboard open, and on top-aligned content it pushes visible items down
-and back up. Use `trackKeyboard()` from `src/dom.ts` to set `html.kb`
+and back up. Use `trackKeyboard()` from `src/lib/dom.ts` to set `html.kb`
 and `--kb` for top scroll padding and one-shot Emoji-open bottom
 settling, and keep touch inputs at `font-size: max(16px, 1rem)` so iOS
 Safari never auto-zooms on focus. Wire every scrollable web pane with
-`topJump()` and `onHeaderTopTap()` from `src/dom.ts` and pass
+`topJump()` and `onHeaderTopTap()` from `src/lib/dom.ts` and pass
 `onTopTap`/`isTopJumping` to `trackKeyboard()`: on iOS WebKit
 (`@supports (-webkit-touch-callout: none)`), give `html:has(.app) body`
 `height: calc(100% + 1px)` and `padding-top: 1px` so `window.scrollY`

@@ -1,6 +1,6 @@
 // A full-screen image viewer, as in Photos: side swipes, arrow keys or buttons turn to the previous or
 // next image, and the close button, Escape, a click beside the image or a vertical swipe closes it.
-import { h } from './dom'
+import './Viewer.css'
 
 export type ViewerItem = { src: string; w: number; h: number; alt: string; title: string; subtitle: string }
 
@@ -27,49 +27,53 @@ export function openViewer(
 	labels: { close: string; previous: string; next: string },
 ) {
 	let index = start
-	const strip = h(
-		'div',
-		{ class: 'viewer-strip' },
-		items.map((it) =>
-			h(
-				'div',
-				{ class: 'viewer-page' },
-				h('img', {
-					src: it.src,
-					alt: it.alt,
-					width: it.w,
-					height: it.h,
-					style: `--w: ${it.w}; --h: ${it.h}`,
-					loading: 'lazy',
-				}),
-			),
-		),
-	)
-	const title = h('b', {})
-	const subtitle = h('span', {})
-	const close = h(
-		'button',
-		{ type: 'button', class: 'viewer-close', 'aria-label': labels.close, onclick: () => leave() },
-		icon('M4 4l8 8M12 4l-8 8'),
-	)
-	const prev = h(
-		'button',
-		{ type: 'button', class: 'viewer-turn prev', 'aria-label': labels.previous, onclick: () => turn(-1) },
-		icon('M10 3.5 5.5 8l4.5 4.5'),
-	)
-	const next = h(
-		'button',
-		{ type: 'button', class: 'viewer-turn next', 'aria-label': labels.next, onclick: () => turn(1) },
-		icon('M6 3.5 10.5 8 6 12.5'),
-	)
-	const el = h(
-		'dialog',
-		{ class: 'viewer', 'aria-label': items[start]?.alt ?? '' },
-		strip,
-		h('div', { class: 'viewer-bar' }, h('div', { class: 'viewer-title' }, title, subtitle), close),
-		prev,
-		next,
-	)
+	const strip = (
+		<div class="viewer-strip">
+			{items.map((it) => (
+				<div class="viewer-page">
+					<img
+						src={it.src}
+						alt={it.alt}
+						width={it.w}
+						height={it.h}
+						style={`--w: ${it.w}; --h: ${it.h}`}
+						loading="lazy"
+					/>
+				</div>
+			))}
+		</div>
+	) as HTMLDivElement
+	const title = (<b />) as HTMLElement
+	const subtitle = (<span />) as HTMLSpanElement
+	const close = (
+		<button type="button" class="viewer-close" aria-label={labels.close} onClick={() => leave()}>
+			{icon('M4 4l8 8M12 4l-8 8')}
+		</button>
+	) as HTMLButtonElement
+	const prev = (
+		<button type="button" class="viewer-turn prev" aria-label={labels.previous} onClick={() => turn(-1)}>
+			{icon('M10 3.5 5.5 8l4.5 4.5')}
+		</button>
+	) as HTMLButtonElement
+	const next = (
+		<button type="button" class="viewer-turn next" aria-label={labels.next} onClick={() => turn(1)}>
+			{icon('M6 3.5 10.5 8 6 12.5')}
+		</button>
+	) as HTMLButtonElement
+	const el = (
+		<dialog class="Viewer viewer" aria-label={items[start]?.alt ?? ''}>
+			{strip}
+			<div class="viewer-bar">
+				<div class="viewer-title">
+					{title}
+					{subtitle}
+				</div>
+				{close}
+			</div>
+			{prev}
+			{next}
+		</dialog>
+	) as HTMLDialogElement
 
 	const show = () => {
 		const it = items[index]!

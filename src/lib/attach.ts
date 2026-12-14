@@ -1,8 +1,9 @@
 // Uploads a picked, pasted or dropped file for a chat message. Photos shrink to at most 2048 px first,
 // so a phone picture stays small.
-import { parse } from '../shared/ason'
-import type { Attachment } from '../shared/chat'
-import { ApiError } from './api'
+import type { Attachment } from '../../shared/chat'
+import { parse } from '../../shared/ason'
+
+import { ApiError } from '../api'
 
 const MAX = 2048
 const shrinkable = ['image/jpeg', 'image/png', 'image/webp']

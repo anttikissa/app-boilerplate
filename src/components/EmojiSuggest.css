@@ -1,0 +1,21 @@
+/* Styles for EmojiSuggest. */
+.EmojiSuggest {
+	.emoji-suggest-option {
+		align-items: center;
+	}
+	.emoji-suggest-preview {
+		width: 22px;
+		height: 22px;
+		flex: none;
+		display: grid;
+		place-items: center;
+		font-size: 1.125rem;
+		line-height: 1;
+	}
+	.emoji-suggest-preview > img {
+		width: 20px;
+		height: 20px;
+		object-fit: contain;
+		display: block;
+	}
+}

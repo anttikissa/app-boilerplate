@@ -1,0 +1,66 @@
+/* Styles for EmojiPreview. */
+.EmojiPreview {
+	position: fixed;
+	inset: auto;
+	margin: 0;
+	width: max-content;
+	max-width: min(224px, calc(100vw - 24px));
+	padding: 10px 12px;
+	border: 1px solid var(--divider);
+	border-radius: var(--radius-bar);
+	background-color: var(--bg);
+	color: var(--fg);
+	box-shadow: var(--bar-shadow);
+	text-align: center;
+	font-size: 0.8125rem;
+	line-height: 1.35;
+	&:popover-open {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+	}
+	.emoji-preview-meta {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 2px;
+	}
+	.emoji-preview-stage {
+		width: 56px;
+		height: 56px;
+		border-radius: var(--radius-sm);
+		background-color: var(--emoji-stage-bg);
+		display: grid;
+		place-items: center;
+		padding: 4px;
+	}
+	.emoji-preview-stage.glyph {
+		width: auto;
+		height: auto;
+		padding: 0;
+		background-color: transparent;
+		font-size: 2.25rem;
+		line-height: 1;
+	}
+	.emoji-preview-stage > img {
+		width: 48px;
+		height: 48px;
+		object-fit: contain;
+		display: block;
+	}
+	.emoji-preview-who {
+		font-weight: var(--fw-semibold);
+		color: var(--fg);
+	}
+	.emoji-preview-sub {
+		color: var(--muted);
+		word-break: break-word;
+	}
+	.emoji-preview-code {
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: 0.8rem;
+		color: var(--fg);
+		word-break: break-word;
+	}
+}

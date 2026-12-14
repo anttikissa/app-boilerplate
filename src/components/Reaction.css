@@ -1,0 +1,21 @@
+/* Styles for Reaction. */
+.Reaction {
+	.reaction .custom-emoji {
+		width: 1.2em;
+		height: 1.2em;
+		vertical-align: middle;
+		flex-shrink: 0;
+	}
+
+	.reaction[aria-pressed='true'] {
+		border-color: var(--accent);
+		background-color: var(--accent-tint);
+		color: var(--accent);
+	}
+	@media (hover: hover) {
+		.reaction[aria-pressed='true']:hover:not(:disabled) {
+			background-color: var(--accent-tint-hover);
+			border-color: var(--accent);
+		}
+	}
+}

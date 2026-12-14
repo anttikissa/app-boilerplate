@@ -1,5 +1,5 @@
 // Keep read progress and manual unread protection consistent across channels and threads.
-import { toast } from '../dom'
+import { toast } from '../components/Toast'
 import { state, clearLocalDivider, markChannelRead, markThreadRead } from '../state'
 export const readPause = new Map<string, { from: string; until: number; top?: number }>()
 

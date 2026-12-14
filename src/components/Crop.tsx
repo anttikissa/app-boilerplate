@@ -1,7 +1,8 @@
 // A crop step for a profile photo: the user drags and zooms the picked image inside a circle, and gets a
 // square image of the area inside it, up to 1024 px; the server makes the avatar and profile sizes from it.
-import { copy } from './copy'
-import { dialog, h } from './dom'
+import './Crop.css'
+import { copy } from '../copy'
+import { dialog } from './Dialog'
 
 const VIEW = 280
 const OUT = 1024
@@ -12,7 +13,7 @@ export async function cropPhoto(file: File): Promise<File | null> {
 	let zoom = 1
 	let x = (VIEW - bitmap.width * base) / 2
 	let y = (VIEW - bitmap.height * base) / 2
-	const canvas = h('canvas', { width: VIEW * devicePixelRatio, height: VIEW * devicePixelRatio })
+	const canvas = (<canvas width={VIEW * devicePixelRatio} height={VIEW * devicePixelRatio} />) as HTMLCanvasElement
 	const ctx = canvas.getContext('2d')!
 	// Keeps the image covering the whole circle, then draws it.
 	const draw = () => {
@@ -23,8 +24,14 @@ export async function cropPhoto(file: File): Promise<File | null> {
 		ctx.clearRect(0, 0, VIEW, VIEW)
 		ctx.drawImage(bitmap, x, y, bitmap.width * s, bitmap.height * s)
 	}
-	const area = h('div', { class: 'crop-area', tabindex: 0, role: 'img', 'aria-label': copy.cropArea }, canvas)
-	const slider = h('input', { type: 'range', min: 1, max: 4, step: 0.01, value: 1, 'aria-label': copy.zoom })
+	const area = (
+		<div class="crop-area" tabindex={0} role="img" aria-label={copy.cropArea}>
+			{canvas}
+		</div>
+	) as HTMLDivElement
+	const slider = (
+		<input type="range" min={1} max={4} step={0.01} value={1} aria-label={copy.zoom} />
+	) as HTMLInputElement
 	const zoomTo = (z: number) => {
 		const old = base * zoom
 		zoom = Math.min(4, Math.max(1, z))
@@ -63,15 +70,33 @@ export async function cropPhoto(file: File): Promise<File | null> {
 
 	return new Promise((done) => {
 		let result: File | null = null
-		const save = h('button', { type: 'button', class: 'primary' }, copy.save)
-		const cancel = h('button', { type: 'button' }, copy.cancel)
-		const d = dialog(copy.cropTitle, [area, slider, h('div', { class: 'actions' }, cancel, save)], save, 'crop')
+		const save = (
+			<button type="button" class="primary">
+				{copy.save}
+			</button>
+		) as HTMLButtonElement
+		const cancel = (<button type="button">{copy.cancel}</button>) as HTMLButtonElement
+		const d = dialog(
+			copy.cropTitle,
+			[
+				area,
+				slider,
+				(
+					<div class="actions">
+						{cancel}
+						{save}
+					</div>
+				) as HTMLDivElement,
+			],
+			save,
+			'Crop crop',
+		)
 		cancel.addEventListener('click', () => d.close())
 		d.addEventListener('close', () => (bitmap.close(), done(result)))
 		save.addEventListener('click', async () => {
 			const s = base * zoom
 			const px = Math.min(OUT, Math.round(VIEW / s))
-			const out = h('canvas', { width: px, height: px })
+			const out = (<canvas width={px} height={px} />) as HTMLCanvasElement
 			out.getContext('2d')!.drawImage(bitmap, -x / s, -y / s, VIEW / s, VIEW / s, 0, 0, px, px)
 			const encode = (type: string) => new Promise<Blob | null>((ok) => out.toBlob(ok, type, 0.85))
 			let blob = await encode('image/webp')

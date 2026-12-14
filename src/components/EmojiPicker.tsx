@@ -1,8 +1,10 @@
 // Full emoji picker popover: recent/frequent, workspace custom emoji (incrementally rendered so 2,000+ custom
 // emoji open instantly), standard Unicode groups, search by :shortcode: or English name, and bottom preview bar.
-import { copy } from './copy'
-import { h, replace } from './dom'
-import { type StandardGroup, customEmojiList, emojiInfo, loadStandardEmoji, recentEmoji, rememberEmoji } from './emoji'
+import './EmojiPicker.css'
+import type { StandardGroup } from '../emoji'
+import { copy } from '../copy'
+
+import { customEmojiList, emojiInfo, loadStandardEmoji, recentEmoji, rememberEmoji } from '../emoji'
 
 export type PickEmojiOptions = {
 	onRemove?: () => void
@@ -36,44 +38,47 @@ export function pickEmoji(
 		anchorRect,
 	}: PickEmojiOptions = typeof opts === 'function' ? { onRemove: opts } : (opts ?? {})
 
-	const search = h('input', {
-		type: 'search',
-		placeholder: copy.searchEmoji,
-		'aria-label': copy.searchEmoji,
-		autocomplete: 'off',
-	})
+	const search = (
+		<input type="search" placeholder={copy.searchEmoji} aria-label={copy.searchEmoji} autocomplete="off" />
+	) as HTMLInputElement
 	const remove =
 		onRemove &&
-		h(
-			'button',
-			{
-				type: 'button',
-				onclick: () => {
+		((
+			<button
+				type="button"
+				onClick={() => {
 					el.hidePopover()
 					onRemove()
-				},
-			},
-			copy.noEmoji,
-		)
-	const tabs = h('div', { class: 'emoji-tabs' })
-	const grid = h('div', { class: 'emoji-grid' })
-	const footPreview = h('div', { class: 'emoji-foot-preview', 'aria-hidden': 'true' })
-	const footName = h('div', { class: 'emoji-foot-name' })
-	const footCode = h('div', { class: 'emoji-foot-code' })
-	const foot = h(
-		'div',
-		{ class: 'emoji-foot' },
-		footPreview,
-		h('div', { class: 'emoji-foot-meta' }, footName, footCode),
-	)
-	const el = h(
-		'div',
-		{ class: 'emoji-picker', popover: 'auto', role: 'dialog', 'aria-label': copy.chooseEmoji },
-		tabs,
-		h('div', { class: 'emoji-head' }, search, remove),
-		grid,
-		foot,
-	)
+				}}
+			>
+				{copy.noEmoji}
+			</button>
+		) as HTMLButtonElement)
+	const tabs = (<div class="emoji-tabs" />) as HTMLDivElement
+	const grid = (<div class="emoji-grid" />) as HTMLDivElement
+	const footPreview = (<div class="emoji-foot-preview" aria-hidden="true" />) as HTMLDivElement
+	const footName = (<div class="emoji-foot-name" />) as HTMLDivElement
+	const footCode = (<div class="emoji-foot-code" />) as HTMLDivElement
+	const foot = (
+		<div class="emoji-foot">
+			{footPreview}
+			<div class="emoji-foot-meta">
+				{footName}
+				{footCode}
+			</div>
+		</div>
+	) as HTMLDivElement
+	const el = (
+		<div class="EmojiPicker emoji-picker" popover="auto" role="dialog" aria-label={copy.chooseEmoji}>
+			{tabs}
+			<div class="emoji-head">
+				{search}
+				{remove}
+			</div>
+			{grid}
+			{foot}
+		</div>
+	) as HTMLDivElement
 
 	let standardGroups: StandardGroup[] = []
 	let firstKey = ''
@@ -104,7 +109,7 @@ export function pickEmoji(
 		const info = emojiInfo(key)
 		footPreview.className = info.kind === 'unicode' ? 'emoji-foot-preview glyph' : 'emoji-foot-preview'
 		if (info.kind === 'custom') {
-			footPreview.replaceChildren(h('img', { src: `/files/${info.file}`, alt: '', decoding: 'async' }))
+			footPreview.replaceChildren((<img src={`/files/${info.file}`} alt="" decoding="async" />) as HTMLImageElement)
 		} else {
 			footPreview.textContent = info.glyph
 		}
@@ -120,19 +125,21 @@ export function pickEmoji(
 	}
 
 	const cellButton = (item: CellItem) =>
-		h(
-			'button',
-			{
-				type: 'button',
-				'aria-label': item.kind === 'custom' ? item.key : item.name,
-				onpointerenter: () => setPreview(item.key),
-				onfocus: () => setPreview(item.key),
-				onclick: () => choose(item.key),
-			},
-			item.kind === 'custom'
-				? h('img', { src: `/files/${item.file}`, alt: '', loading: 'lazy', decoding: 'async' })
-				: item.glyph,
-		)
+		(
+			<button
+				type="button"
+				aria-label={item.kind === 'custom' ? item.key : item.name}
+				onPointerEnter={() => setPreview(item.key)}
+				onFocus={() => setPreview(item.key)}
+				onClick={() => choose(item.key)}
+			>
+				{item.kind === 'custom' ? (
+					<img src={`/files/${item.file}`} alt="" loading="lazy" decoding="async" />
+				) : (
+					item.glyph
+				)}
+			</button>
+		) as HTMLButtonElement
 
 	const toCell = (key: string): CellItem | null => {
 		const info = emojiInfo(key)
@@ -143,9 +150,9 @@ export function pickEmoji(
 	// Builds one section with progressive chunk hydration so 2,000+ custom emoji mount only what is near view.
 	const sectionHydrators = new Map<string, () => void>()
 	const buildSection = (spec: SectionSpec, eager: boolean) => {
-		const cells = h('div', { class: 'emoji-cells' })
+		const cells = (<div class="emoji-cells" />) as HTMLDivElement
 		let rendered = 0
-		const spacer = h('div', { class: 'emoji-spacer' })
+		const spacer = (<div class="emoji-spacer" />) as HTMLDivElement
 		const syncSpacer = () => {
 			const remaining = spec.items.length - rendered
 			if (remaining <= 0) {
@@ -164,7 +171,13 @@ export function pickEmoji(
 			syncSpacer()
 			return rendered < spec.items.length
 		}
-		const sec = h('div', { class: 'emoji-section', 'data-group': spec.id }, h('h4', {}, spec.title), cells, spacer)
+		const sec = (
+			<div class="emoji-section" data-group={spec.id}>
+				<h4>{spec.title}</h4>
+				{cells}
+				{spacer}
+			</div>
+		) as HTMLDivElement
 		sectionHydrators.set(spec.id, () => void appendBatch(batchSize))
 		if (eager) appendBatch(batchSize)
 		else syncSpacer()
@@ -214,15 +227,14 @@ export function pickEmoji(
 		setPreview(firstKey)
 
 		let eagerBudget = 2
-		replace(
-			grid,
-			sections.length
+		grid.replaceChildren(
+			...(sections.length
 				? sections.map((sec) => {
 						const eager = eagerBudget > 0
 						if (eager) eagerBudget--
 						return buildSection(sec, eager)
 					})
-				: h('p', { class: 'emoji-empty' }, copy.noEmojiFound),
+				: [(<p class="emoji-empty">{copy.noEmojiFound}</p>) as HTMLParagraphElement]),
 		)
 		grid.scrollTop = 0
 		queueMicrotask(hydrateVisible)
@@ -235,30 +247,30 @@ export function pickEmoji(
 		if (recentEmoji(custom).length) tabSpecs.push({ id: 'recent', icon: '🕒', label: copy.recentEmoji })
 		if (custom && customEmojiList().length) tabSpecs.push({ id: 'custom', icon: '⭐', label: copy.customEmoji })
 		for (const g of standardGroups) tabSpecs.push({ id: g.name, icon: g.icon, label: g.name })
-		replace(
-			tabs,
-			tabSpecs.map((t) =>
-				h(
-					'button',
-					{
-						type: 'button',
-						title: t.label,
-						'aria-label': t.label,
-						onclick: () => {
-							if (search.value) {
-								search.value = ''
-								render()
-							}
-							sectionHydrators.get(t.id)?.()
-							const at = grid.querySelector<HTMLElement>(`[data-group="${CSS.escape(t.id)}"]`)
-							if (at) {
-								grid.scrollTop = at.offsetTop
-								hydrateVisible()
-							}
-						},
-					},
-					t.icon,
-				),
+		tabs.replaceChildren(
+			...tabSpecs.map(
+				(t) =>
+					(
+						<button
+							type="button"
+							title={t.label}
+							aria-label={t.label}
+							onClick={() => {
+								if (search.value) {
+									search.value = ''
+									render()
+								}
+								sectionHydrators.get(t.id)?.()
+								const at = grid.querySelector<HTMLElement>(`[data-group="${CSS.escape(t.id)}"]`)
+								if (at) {
+									grid.scrollTop = at.offsetTop
+									hydrateVisible()
+								}
+							}}
+						>
+							{t.icon}
+						</button>
+					) as HTMLButtonElement,
 			),
 		)
 	}
@@ -304,7 +316,8 @@ export function pickEmoji(
 		},
 		() => {
 			if (!el.isConnected) return
-			if (!custom || !customEmojiList().length) replace(grid, h('p', { class: 'emoji-empty' }, copy.emojiLoadFailed))
+			if (!custom || !customEmojiList().length)
+				grid.replaceChildren((<p class="emoji-empty">{copy.emojiLoadFailed}</p>) as HTMLParagraphElement)
 		},
 	)
 }

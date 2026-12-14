@@ -1,11 +1,12 @@
 // Compact page-themed emoji preview card for inline custom emoji and reaction pills. Anchors clear of message
 // text, stays silent while the pointer drags to select text, and supports touch single-tap (inline) and long-press (reactions).
-import { type Reaction, nameOf } from '../shared/chat'
-import { copy } from './copy'
-import { h } from './dom'
-import { emojiInfo, loadStandardEmoji, standardEmojiReady } from './emoji'
+import './EmojiPreview.css'
+import type { Reaction } from '../../shared/chat'
+import { nameOf } from '../../shared/chat'
+import { copy } from '../copy'
+import { emojiInfo, loadStandardEmoji, standardEmojiReady } from '../emoji'
 
-const preview = h('div', { class: 'emoji-preview', role: 'tooltip', popover: 'manual' })
+const preview = (<div class="EmojiPreview emoji-preview" role="tooltip" popover="manual" />) as HTMLDivElement
 let activeAnchor: HTMLElement | null = null
 let locked = false
 let hoverTimer: ReturnType<typeof setTimeout> | undefined
@@ -133,30 +134,30 @@ function showEmojiPreview(anchor: HTMLElement, key: string, reaction: Reaction |
 
 	const stage =
 		info.kind === 'custom'
-			? h(
-					'div',
-					{ class: 'emoji-preview-stage' },
-					h('img', { src: `/files/${info.file}`, alt: info.code, decoding: 'async' }),
-				)
-			: h('div', { class: 'emoji-preview-stage glyph' }, info.glyph)
+			? ((
+					<div class="emoji-preview-stage">
+						<img src={`/files/${info.file}`} alt={info.code} decoding="async" />
+					</div>
+				) as HTMLDivElement)
+			: ((<div class="emoji-preview-stage glyph">{info.glyph}</div>) as HTMLDivElement)
 
 	const meta: Node[] = []
 	if (reaction) {
 		const who = formatReactors(reaction.users)
-		if (who) meta.push(h('div', { class: 'emoji-preview-who' }, who))
-		meta.push(h('div', { class: 'emoji-preview-sub' }, copy.reactedWith(info.code)))
+		if (who) meta.push((<div class="emoji-preview-who">{who}</div>) as HTMLDivElement)
+		meta.push((<div class="emoji-preview-sub">{copy.reactedWith(info.code)}</div>) as HTMLDivElement)
 	} else {
-		meta.push(h('div', { class: 'emoji-preview-code' }, info.code))
+		meta.push((<div class="emoji-preview-code">{info.code}</div>) as HTMLDivElement)
 	}
 	if (info.kind === 'custom' && info.aliases.length) {
 		const aliasText = info.aliases
 			.slice(0, 4)
 			.map((a) => `:${a}:`)
 			.join(', ')
-		meta.push(h('div', { class: 'emoji-preview-sub' }, copy.alsoEmoji(aliasText)))
+		meta.push((<div class="emoji-preview-sub">{copy.alsoEmoji(aliasText)}</div>) as HTMLDivElement)
 	}
 
-	preview.replaceChildren(stage, h('div', { class: 'emoji-preview-meta' }, ...meta))
+	preview.replaceChildren(stage, (<div class="emoji-preview-meta">{meta}</div>) as HTMLDivElement)
 	if (!preview.isConnected) document.body.append(preview)
 	if (!preview.matches(':popover-open')) preview.showPopover()
 	positionClearOfMessage(anchor, !!reaction)

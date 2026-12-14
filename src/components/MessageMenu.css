@@ -1,0 +1,127 @@
+/* Styles for MessageMenu. */
+.MessageMenu {
+	&[open] {
+		padding: 6px;
+		gap: var(--space-1);
+		width: fit-content;
+		min-width: 16rem;
+		border-radius: var(--radius-lg);
+	}
+	&.anchored {
+		position: fixed;
+		margin: 0;
+		box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+	}
+	&.anchored::backdrop {
+		background: transparent;
+	}
+	.menu-reactions {
+		display: grid;
+		grid-template-columns: repeat(7, 38px);
+		gap: var(--space-1);
+	}
+	.menu-emoji-add {
+		color: var(--muted);
+		font-size: 1.125rem;
+	}
+	.menu-emoji {
+		min-height: 40px;
+		min-width: 40px;
+		padding: 0;
+		border: 1px solid transparent;
+		border-radius: var(--radius-md);
+		background-color: transparent;
+		background-image: none;
+		box-shadow: none;
+		font-size: 1.25rem;
+		line-height: 1;
+	}
+	@media (hover: hover) {
+		.menu-emoji:hover:not(:disabled) {
+			background-color: var(--surface);
+			border-color: transparent;
+		}
+	}
+	.menu-emoji:active:not(:disabled) {
+		background-color: var(--surface-active);
+		transform: none;
+	}
+	.menu-emoji[aria-pressed='true'] {
+		background-color: var(--accent-tint);
+		border-color: var(--accent);
+	}
+	@media (hover: hover) {
+		.menu-emoji[aria-pressed='true']:hover:not(:disabled) {
+			background-color: var(--accent-tint-hover);
+			border-color: var(--accent);
+		}
+	}
+	.menu-divider {
+		height: 1px;
+		background: var(--divider);
+		margin: 2px 0;
+	}
+	.menu-item {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: var(--space-2);
+		width: 100%;
+		min-height: 38px;
+		padding: 0 var(--space-2);
+		border: 0;
+		border-radius: var(--radius-md);
+		background-color: transparent;
+		background-image: none;
+		box-shadow: none;
+		color: var(--fg);
+		font-size: 0.9375rem;
+		font-weight: var(--fw-medium);
+		text-align: left;
+	}
+	.menu-item > svg {
+		color: var(--muted);
+		flex-shrink: 0;
+	}
+	@media (hover: hover) {
+		.menu-item:hover:not(:disabled) {
+			background-color: var(--surface);
+		}
+		.menu-item:hover:not(:disabled) > svg {
+			color: var(--fg);
+		}
+	}
+	.menu-item:active:not(:disabled) {
+		background-color: var(--surface-active);
+		transform: none;
+	}
+	.menu-item.danger {
+		color: var(--danger);
+	}
+	.menu-item.danger > svg {
+		color: var(--danger);
+	}
+	@media (hover: hover) {
+		.menu-item.danger:hover:not(:disabled) {
+			background-color: var(--danger-tint);
+		}
+	}
+	.menu-item.danger:active:not(:disabled) {
+		background-color: var(--danger-active);
+		transform: none;
+	}
+	@media (max-width: 40em) {
+		&[open] {
+			width: calc(100vw - 32px);
+			margin: auto auto calc(var(--space-4) + env(safe-area-inset-bottom));
+			padding: var(--space-3);
+		}
+		.menu-reactions {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+		}
+		.menu-emoji,
+		.menu-item {
+			min-height: 44px;
+		}
+	}
+}
