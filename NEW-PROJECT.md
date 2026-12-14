@@ -1,108 +1,117 @@
 # Starting a new project
 
-## 1. Create and configure the project
+## 1. Confirm with the user
 
-1. Run this command from the boilerplate directory to create the new
-   project directory:
+1. What is the app name? Which GitHub repository should it use, and should
+   that repository be public? Should the app itself be public or private?
+2. Which languages and regions must the app support now? Which might it
+   support later?
+3. Is SQLite suitable now? Might the app need PostgreSQL later?
+4. How should people sign in now and later? For example: username and
+   password, email, or an anonymous device session stored in localStorage
+   with a one-time code to sign in on another device.
+5. Does the app need chat? If so, which parts of Hello should it reuse?
 
-   ```sh
-   mkdir ../<app> && git archive HEAD | tar -x -C ../<app> && cd ../<app>
-   ```
+## 2. Create the project
 
-2. Run `git init` and `./install`. Create the new GitHub repository.
-3. Set `"name"` in `package.json` to `<app>`.
-4. Rename `ops/hello.service` and `ops/hello-dev.service` to
-   `ops/<app>.service` and `ops/<app>-dev.service`. Update
-   `WorkingDirectory` and `Description` in both files.
-5. Put your domain in `ops/Caddyfile`.
-6. Replace `com.example.chat` with your iOS bundle identifier.
-7. Replace the opening paragraph of `AGENTS.md` with what the new app
-   does.
-8. Check the user's language and region defaults in `DECISIONS.md`
-   (*Clients*).
-9. Configure public or private access:
-   - **Private app:** set `crawlable: false` in `server/config.ts`,
-     remove or restrict `server/public.ts`, and require authentication
-     on every data route.
-   - **Public app:** keep `crawlable: true`, update `server/public.ts`
-     for your URLs and copy, and pass `--operator`, `--contact-email`,
-     and `--operator-country` in `ops/<app>.service`.
-
-## 2. Keep or remove Hello
-
-- **Chat app:** keep Hello, rename it to your product name, and adapt
-  it.
-- **Non-chat app:** remove the files under **App-specific parts (Hello
-  chat)** in `AGENTS.md`, and keep the files under **Reusable
-  foundation**:
-  1. Delete the standalone chat routes, domain files, shared chat files,
-     `design/chat.md`, and `seed/`.
-  2. In `db/migrations/`, replace the chat tables and keep `users`,
-     `sessions`, `pairing_codes`, `uploads`, and `changes`.
-  3. Replace the chat logic in `server/sync.ts`, `server/push.ts`,
-     `shared/rules.ts`, and `server/cli.ts`.
-  4. Remove the chat views and state from `src/` and `ios/Chat/`,
-     keeping sign-in, Settings, sessions, push registration, and offline
-     caching.
-  5. Replace the chat tests in `server/api.test.ts`,
-     `server/public.test.ts`, `server/smoke.ts`,
-     `scripts/browser-check.ts`, `ios/ChatTests/`, and
-     `ios/ChatUITests/`.
-  6. Replace the `Example app: Hello` section in `DECISIONS.md` with
-     your product decisions.
-
-## 3. Add domain, routes, and specs
-
-1. Add tables in `db/migrations/NNNN_name.sql`. Put `-- breaking` on
-   line 1 if old servers must stop before migrating.
-2. Record synced writes and viewer permission checks in `server/sync.ts`.
-3. Add one route file per URL path under `server/api/<path>.ts`, using
-   `[name]` for path parameters. Export each HTTP method with `route()`
-   (`'public'`, `'user'`, or `'owner'`), tag every body field with
-   `pub()`, `privateText()`, or `secret()`, and put shared field checks
-   in `shared/rules.ts`:
-
-   ```ts
-   import { body, privateText, pub, secret } from '../http'
-   import { ok, route, rule } from '../route'
-
-   const NewItem = body({
-     title: pub(rule(titleProblem)),
-     notes: privateText(rule(notesProblem)),
-     pin: secret(rule(pinProblem)),
-   })
-
-   export const GET = route('user', (c) => ok({ items: listItems(c.auth.user.id) }))
-   export const POST = route('user', NewItem, (c) => ok(createItem(c.auth.user.id, c.body), 201))
-   ```
-
-4. Write `design/<feature>.md` for each main area with a `Code:` line
-   listing its web and iOS files. Build the views under `src/` and
-   `ios/`.
-
-## 4. Style and icons
-
-1. Agree on palette, typography, corner radii, surfaces, and light/dark
-   themes with the user.
-2. Replace only the *App identity* section in `STYLE.md`. Keep *Shared
-   rules*, the `/components` dev gallery, the orange dev markers, and
-   the control rules in `DECISIONS.md` (*Web controls*).
-3. Apply the new tokens in `src/style.css` and
-   `ios/Chat/Theme/Theme.swift`. Verify `/components` in light and dark
-   mode.
-4. Replace `public/icon.svg` and `public/icon-dev.svg`, then run:
+1. Run this from the boilerplate directory. Replace `my-app` with the app slug.
 
    ```sh
-   (cd public && for v in '' -dev; do for s in 32 180 192 512 1024; do
-     convert -background none -density 300 icon$v.svg -resize ${s}x$s icon$v-$s.png
-   done; done && cp icon-1024.png ../ios/Chat/Assets.xcassets/AppIcon.appiconset/icon-1024.png)
+   app=my-app
+   mkdir "../$app" && git archive HEAD | tar -xf - -C "../$app" && cd "../$app"
    ```
 
-## 5. Agent guides, cleanup, and verification
+2. Set `name` in `package.json`. Run `git init` and `./install`. Create the
+   GitHub repository with the agreed visibility.
+3. Record confirmed decisions in `DECISIONS.md` and possible future
+   changes in `TODO.md` under *Deferred*.
+4. Rename the two `ops/hello*.service` files and update their descriptions
+   and working directories. Set the domain in `ops/Caddyfile`. Replace
+   `com.example.chat` with the iOS bundle ID.
+5. For a private app, set `crawlable: false` in `server/config.ts`, restrict
+   public pages, and require authentication on data routes. For a public
+   app, set `crawlable: true` and set `--operator`, `--contact-email`, and
+   `--operator-country` in the production service unit.
 
-1. Replace the task walkthrough in `public/llms.txt` and the route
-   reference in `public/api.md`, then run the cold-start checks in
+## 3. Keep the foundation; trim Hello
+
+Keep everything outside the Hello inventory below. For a chat app, keep and
+adapt the agreed Hello features. Otherwise, remove the Hello pieces.
+
+### Remove whole files
+
+- **Server:** `server/api/channels.ts`, `server/api/channels/`,
+  `server/api/messages/`, `server/api/messages/[id].ts`,
+  `server/api/activity.ts`, `server/api/search.ts`,
+  `server/api/emoji.ts`, `server/api/me/status.ts`, `server/chat.ts`,
+  `server/activity.ts`, `server/search.ts`, `server/status.ts`,
+  `server/import.ts`, `server/import.test.ts`, and `plugins/slack/`.
+- **Shared:** `shared/chat.test.ts` and `shared/fixtures/conversation.json`.
+- **Web:** `src/activity.ts`, `src/threads.ts`, `src/mentions.ts`,
+  `src/search.ts`, `src/chat-style.ts`, `src/chat-style.css`,
+  `src/emoji-suggest.ts`, `src/emoji-preview.ts`, and `public/chat-style/`.
+- **iOS (`ios/Chat/Views/`):** `ChannelListView.swift`,
+  `ChannelTimelineView.swift`, `ThreadView.swift`, `ComposerView.swift`,
+  `MessageRowView.swift`, `EditMessageSheet.swift`, `NewChannelSheet.swift`,
+  and `StatusSheet.swift`.
+- **Examples:** `design/chat.md` and `seed/`.
+
+### Remove or replace only the Hello parts
+
+- **Database:** Remove `channels`, `members`, `messages`, `reactions`,
+  `message_search`, `mentions`, `thread_reads`, `mirror_ids`, `custom_emoji`,
+  and chat columns and indexes. Keep accounts, sessions, pairing codes,
+  uploads, and the change log.
+- **Server:** Replace channel pages in `server/public.ts`, chat access and
+  routing in `server/static.ts`, chat changes in `server/sync.ts`, chat
+  notifications in `server/push.ts`, and chat commands in `server/cli.ts`.
+  Replace the chat write interface in `server/mirror.ts` and its wiring in
+  `server/plugins.ts` if the app uses plugins. Keep account operations in
+  `server/api/me.ts`. Replace channel ownership in `server/files.ts` and
+  apply equivalent file-access checks to the new resources.
+- **Shared and web:** Move reusable account and file types and helpers out of
+  `shared/chat.ts`; remove its chat code. Trim chat fields from `shared/rules.ts`
+  and `shared/preferences.ts`. Replace chat UI, state, and styles in
+  `src/views.ts`, `src/state.ts`, `src/copy.ts`, and `src/style.css`.
+  Update `src/main.ts` and `src/settings.ts` imports. Remove Settings'
+  Chat style entry, message integrations in `src/profile.ts`, and custom
+  emoji wiring in `src/emoji.ts` and `src/emoji-picker.ts`. Keep the
+  shared controls, standard emoji picker, and profiles.
+- **iOS:** Replace the chat shell in `ChatApp.swift` and `Views/RootView.swift`.
+  Trim chat code from `Core/Models.swift`, `APIClient.swift`, `ChatStore.swift`,
+  `OfflineCache.swift`, and `Validation.swift`. Keep sign-in, Settings,
+  sessions, push registration, profiles, and offline storage.
+- **Tests:** Replace chat scenarios in `server/api.test.ts`,
+  `server/public.test.ts`, `server/smoke.ts`, `scripts/browser-check.ts`,
+  `ios/ChatTests/`, and `ios/ChatUITests/`. Keep foundation coverage.
+- **`DECISIONS.md`:** Replace *Example app: Hello*. Trim the chat-only rules
+  in *Clients*, *Web controls*, *Plugins and mirrors*, and the chat CLI
+  examples in *Tooling*. Keep the shared rules.
+- **`AGENTS.md`:** Replace the app description and trim the chat-only rules
+  in *Specific coding details* (composer, timelines, mentions, sending,
+  and Slack mirrors). Keep the general coding and testing rules.
+- **`README.md`:** Replace the Hello intro and examples in *Public
+  crawlability vs. private apps*, *Local development*, *Native iOS app*,
+  *Verification and smoke tests*, and *Deployment*. Remove the chat *TODO*
+  section. In `TODO.md`, remove Hello tasks and keep the new app's plans.
+- **`design/settings.md`:** Remove *Chat style (web)*, *User status (iOS)*,
+  and the chat-style files from `Code:`.
+- **`public/api.md`:** Replace *Channels, Messages, and Reactions*, the chat
+  shapes in *Core Data Shapes*, the status endpoints, and chat examples
+  in *Conventions*, *Files*, and *Sync, Catch-Up, and Server Info*.
+- **`public/llms.txt` and `AGENT-ACCESS.md`:** Replace the chat walkthrough
+  and cold-start scenarios. Keep the shared agent access rules.
+
+## 4. Build and verify
+
+1. Add the app's migrations, routes, and client views. Follow `DECISIONS.md`
+   for API, sync, and database rules. Link client files from the feature specs
+   in `design/`.
+2. Replace *App identity* in `STYLE.md` with the approved styles. Keep *Shared
+   rules*, the dev markers, and `/components`. Check the gallery in both
+   themes. Replace the production and dev SVG icons and regenerate the PNGs
+   and the iOS app icon.
+3. Run `./test --all`, the Xcode unit tests, and the cold-start checks in
    `AGENT-ACCESS.md`.
-2. Remove the boilerplate-only sections from `AGENTS.md` and delete
-   `NEW-PROJECT.md`.
-3. Run `./test --all` and the Xcode unit tests.
+4. Delete this guide and remove its references from `AGENTS.md` and
+   *Tooling* in `DECISIONS.md`.
