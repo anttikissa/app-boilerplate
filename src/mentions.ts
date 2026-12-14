@@ -4,7 +4,7 @@ import { messageParts, nameOf, type User } from '../shared/chat'
 import { api } from './api'
 import { bind, h } from './dom'
 import { bindInlineEmojiPreview } from './emoji-preview'
-import { bindProfileTrigger } from './profile'
+import { bindProfileTrigger } from './lib/profile'
 import { state } from './state'
 
 // Message text as nodes, with HTTP(S) links as external anchors, known :custom_emoji: as inline images, and

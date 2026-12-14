@@ -1,0 +1,29 @@
+/* The status and local-time rows under a profile name. */
+.ProfileMeta {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	> .row {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+		font-size: 0.875rem;
+		color: var(--fg);
+		line-height: 1.4;
+		> svg {
+			flex: none;
+			align-self: center;
+			color: var(--muted);
+		}
+		> .emoji {
+			flex: none;
+		}
+		> .text {
+			min-width: 0;
+			overflow-wrap: anywhere;
+			> .until {
+				color: var(--muted);
+			}
+		}
+	}
+}

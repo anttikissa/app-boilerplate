@@ -89,7 +89,8 @@ import {
 import Settings from './routes/Settings'
 import { applyChatStyle } from './lib/chatStyle'
 import ChatStyle from './routes/ChatStyle'
-import { bindProfileTrigger, profilePane } from './profile'
+import { bindProfileTrigger, setStatusOpener } from './lib/profile'
+import Profile from './routes/Profile'
 import {
 	broadcastBannerView,
 	chevronLeftIcon,
@@ -566,7 +567,7 @@ export function appView() {
 	)
 	const activeTopTarget = () => {
 		for (const sel of [
-			'.profile-pane:not([hidden]) .profile-body',
+			'.Profile:not([hidden]) > .body',
 			'.thread-pane:not([hidden]) .thread-timeline',
 			'.channel .timeline',
 			'.Search > .scroll',
@@ -612,7 +613,13 @@ export function appView() {
 		() => state.connected,
 		(c) => (offline.hidden = c),
 	)
-	return h('div', { class: 'app' }, sidebar, h('main', {}, offline, updatePill(), content), profilePane(openStatus))
+	return h(
+		'div',
+		{ class: 'app' },
+		sidebar,
+		h('main', {}, offline, updatePill(), content),
+		Profile({ onSetStatus: openStatus }) as HTMLElement,
+	)
 }
 
 // Links inside the app change the view without a page load.
@@ -732,6 +739,7 @@ function clearAt(choice: string) {
 	return d.toISOString()
 }
 
+setStatusOpener(openStatus)
 function openStatus() {
 	const current = shownStatus(state.me?.status)
 	let emoji = current?.emoji ?? ''

@@ -424,6 +424,10 @@ try {
 	)
 	await alice.evaluate('history.back()')
 	await alice.until(`document.querySelector('.channel') !== null`, 'back to channel')
+	await alice.evaluate("document.querySelector('.message button.nick').click()")
+	await alice.until("document.querySelector('.Profile:not([hidden]) h3')?.textContent === 'alice'", 'author profile')
+	await alice.evaluate("document.querySelector('.Profile .close').click()")
+	await alice.until("document.querySelector('.Profile').hidden", 'profile closes')
 	// Clicking a broadcast reply's timestamp inside the thread highlights that message in the channel timeline.
 	await bob.evaluate(`document.querySelector('.thread-pane .thread-replies .message .time-link.is-link').click()`)
 	await bob.until(

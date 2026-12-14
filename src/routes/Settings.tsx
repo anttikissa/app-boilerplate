@@ -10,7 +10,7 @@ import { copy } from '../copy'
 import { cropPhoto } from '../crop'
 import { dialog, h, onHeaderTopTap, toast, topJump } from '../dom'
 import { field, form } from '../form'
-import { openEditProfile } from '../profile'
+import { openEditProfile } from '../lib/profile'
 import {
 	buildVersion,
 	type Clock,

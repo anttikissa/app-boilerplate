@@ -112,7 +112,7 @@ textarea {
 }
 @media (hover: hover) {
 	.text,
-	.profile-fields dd,
+	.Profile dd,
 	.Settings .code,
 	.changelog-subject {
 		-webkit-user-select: text;
@@ -132,7 +132,14 @@ html:has(.app) body {
 		height: calc(100% + 1px);
 		padding-top: 1px;
 	}
-	:is(.sidebar-body, .Settings > .body, .Search > .scroll, .Activity > .scroll, .profile-body, .ChatStyle .controls) {
+	:is(
+		.sidebar-body,
+		.Settings > .body,
+		.Search > .scroll,
+		.Activity > .scroll,
+		.Profile > .body,
+		.ChatStyle .controls
+	) {
 		position: relative;
 	}
 	:is(
@@ -140,7 +147,7 @@ html:has(.app) body {
 		.Settings > .body,
 		.Search > .scroll,
 		.Activity > .scroll,
-		.profile-body,
+		.Profile > .body,
 		.ChatStyle .controls
 	)::after {
 		content: '';
@@ -620,7 +627,7 @@ h2 {
 	height: 100%;
 	min-height: 0;
 }
-.app:has(.profile-pane:not([hidden])) {
+.app:has(.Profile:not([hidden])) {
 	grid-template-columns: 15.5rem minmax(0, 1fr) min(21rem, 34vw);
 }
 .sidebar {
@@ -2901,242 +2908,7 @@ dialog.dialog-pins[open] {
 		display: inline-flex;
 	}
 }
-/* User profiles: right-hand panel, desktop hover quick card, mobile bottom sheet, and Edit Profile dialog. */
-.profile-pane {
-	border-left: 1px solid var(--divider);
-	background: var(--bg);
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	min-height: 0;
-	overflow: hidden;
-}
-.profile-head {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	height: calc(var(--pane-head) + env(safe-area-inset-top));
-	min-height: calc(var(--pane-head) + env(safe-area-inset-top));
-	padding: env(safe-area-inset-top) var(--space-4) 0;
-	border-bottom: 1px solid var(--divider);
-	flex-shrink: 0;
-}
-.profile-head h2 {
-	font-size: 1rem;
-	font-weight: var(--fw-semibold);
-}
-.profile-close {
-	margin-left: auto;
-	min-width: 32px;
-	min-height: 32px;
-	padding: 0;
-	font-size: 1.25rem;
-	line-height: 1;
-}
-.profile-body {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	overscroll-behavior-y: contain;
-	padding: var(--space-5) var(--space-4) var(--space-6);
-}
-.profile-content {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
-}
-.profile-hero {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: var(--space-1);
-}
-.avatar.profile-hero-avatar {
-	width: 112px;
-	height: 112px;
-	font-size: 2.5rem;
-	margin-bottom: var(--space-2);
-}
-.profile-name {
-	margin: 0;
-	font-size: 1.25rem;
-	font-weight: var(--fw-semibold);
-	line-height: 1.25;
-	overflow-wrap: anywhere;
-}
-.profile-handle {
-	font-size: 0.875rem;
-	color: var(--muted);
-}
-.profile-title {
-	margin-top: 2px;
-	font-size: 0.9375rem;
-	color: var(--fg);
-	overflow-wrap: anywhere;
-}
-.profile-meta,
-.profile-card-meta {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-}
-.profile-meta:not(:has(> :not([hidden]))),
-.profile-card-meta:not(:has(> :not([hidden]))) {
-	display: none;
-}
-.profile-meta-row {
-	display: flex;
-	align-items: baseline;
-	gap: var(--space-2);
-	font-size: 0.875rem;
-	color: var(--fg);
-	line-height: 1.4;
-}
-.profile-meta-row svg {
-	flex: none;
-	align-self: center;
-	color: var(--muted);
-}
-.profile-status-emoji {
-	flex: none;
-}
-.profile-status-text {
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
-.profile-status-until {
-	color: var(--muted);
-}
-.profile-own-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-2);
-}
-.profile-about {
-	padding-top: var(--space-4);
-	border-top: 1px solid var(--divider);
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-}
-.profile-about h4 {
-	margin: 0;
-	font-size: 0.75rem;
-	font-weight: var(--fw-semibold);
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: var(--muted);
-}
-.profile-fields {
-	margin: 0;
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-}
-.profile-fields dt {
-	font-size: 0.75rem;
-	font-weight: var(--fw-medium);
-	color: var(--muted);
-	margin-bottom: 2px;
-}
-.profile-fields dd {
-	margin: 0;
-	font-size: 0.9375rem;
-	color: var(--fg);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-}
-.profile-card {
-	position: fixed;
-	z-index: 30;
-	width: 18.5rem;
-	max-width: calc(100vw - 20px);
-	padding: var(--space-3);
-	border: 1px solid var(--divider);
-	border-radius: var(--radius-lg);
-	background: var(--bg);
-	box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-}
-.profile-card-head {
-	display: flex;
-	align-items: center;
-	justify-content: flex-start;
-	gap: var(--space-3);
-	width: 100%;
-	min-height: 0;
-	padding: var(--space-1);
-	margin: calc(-1 * var(--space-1));
-	border: 0;
-	border-radius: var(--radius-md);
-	background-color: transparent;
-	background-image: none;
-	box-shadow: none;
-	text-align: left;
-	transition: background-color 110ms ease;
-}
-@media (hover: hover) {
-	.profile-card-head:hover:not(:disabled) {
-		background-color: var(--surface);
-	}
-}
-.profile-card-head:active:not(:disabled) {
-	background-color: var(--surface-active);
-	transform: none;
-}
-.avatar.profile-card-avatar {
-	width: 52px;
-	height: 52px;
-	font-size: 1.25rem;
-}
-.profile-card-id {
-	min-width: 0;
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
-}
-.profile-card-name {
-	font-weight: var(--fw-semibold);
-	font-size: 1rem;
-	color: var(--fg);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.profile-card-handle {
-	font-size: 0.8125rem;
-	color: var(--muted);
-}
-.profile-card-title {
-	font-size: 0.875rem;
-	color: var(--fg);
-	display: -webkit-box;
-	-webkit-line-clamp: 2;
-	-webkit-box-orient: vertical;
-	overflow: hidden;
-}
-.profile-card-actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-2);
-}
-.profile-card-actions button {
-	flex: 1;
-	min-height: 32px;
-	font-size: 0.875rem;
-}
-.profile-card-foot {
-	padding-top: var(--space-2);
-	border-top: 1px solid var(--divider);
-	display: flex;
-	justify-content: flex-start;
-}
-.profile-card-more {
-	font-size: 0.875rem;
-}
+/* The Edit Profile dialog. */
 dialog.dialog-profile[open] {
 	width: min(32rem, calc(100vw - 32px));
 	max-height: calc(100dvh - 32px);
@@ -3175,21 +2947,12 @@ dialog.dialog-profile[open] {
 	padding: 0;
 }
 @media (max-width: 40em) {
-	.app:has(.profile-pane:not([hidden])) {
+	.app:has(.Profile:not([hidden])) {
 		grid-template-columns: 1fr;
 		grid-template-rows: 1fr;
 	}
-	.app:has(.profile-pane:not([hidden])) .sidebar,
-	.app:has(.profile-pane:not([hidden])) main {
-		display: none;
-	}
-	.profile-pane {
-		border-left: 0;
-	}
-	.profile-head {
-		padding: env(safe-area-inset-top) var(--space-4) 0;
-	}
-	.profile-close {
+	.app:has(.Profile:not([hidden])) .sidebar,
+	.app:has(.Profile:not([hidden])) main {
 		display: none;
 	}
 	.profile-field-row {
@@ -3957,8 +3720,8 @@ button.quiet.thread-close {
 	margin-top: 2px;
 }
 @media (max-width: 70em) {
-	.app:has(.profile-pane:not([hidden])) .thread-pane,
-	.app:has(.profile-pane:not([hidden])) .thread-resizer {
+	.app:has(.Profile:not([hidden])) .thread-pane,
+	.app:has(.Profile:not([hidden])) .thread-resizer {
 		display: none;
 	}
 }
