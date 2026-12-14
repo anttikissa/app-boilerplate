@@ -91,18 +91,13 @@ import { applyChatStyle } from './lib/chatStyle'
 import ChatStyle from './routes/ChatStyle'
 import { bindProfileTrigger, setStatusOpener } from './lib/profile'
 import Profile from './routes/Profile'
-import {
-	broadcastBannerView,
-	chevronLeftIcon,
-	hoverBarView,
-	jumpLatestButton,
-	atReadEnd,
-	readInteractions,
-	readPause,
-	timelineReader,
-	threadPaneView,
-	threadStripView,
-} from './threads'
+import BackIcon from './components/BackIcon'
+import JumpLatest from './components/JumpLatest'
+import HoverBar from './components/HoverBar'
+import BroadcastBanner from './components/BroadcastBanner'
+import ThreadStrip from './components/ThreadStrip'
+import { atReadEnd, readInteractions, readPause, timelineReader } from './lib/timelineReader'
+import Thread from './routes/Thread'
 import { openViewer } from './viewer'
 import SearchButton from './components/SearchButton'
 import { searching } from './lib/search'
@@ -462,7 +457,11 @@ export function appView() {
 	const settings = !guest
 	const activity = !guest
 	const owner = getOwner()
-	const threadPane = threadPaneView({
+	let stickThread!: () => void
+	const threadPane = Thread({
+		onStick: (fn) => {
+			stickThread = fn
+		},
 		renderMessage: (mid, opts) => messageView(mid, opts),
 		renderComposer: composerView,
 		channelTitle,
@@ -518,7 +517,7 @@ export function appView() {
 			}
 			if (!timelines.has(mode)) scope(() => timelines.set(mode, channelView(mode)), owner)
 			const view = timelines.get(mode)!
-			content.append(view.el, threadPane.resizer, threadPane.pane)
+			content.append(view.el, threadPane as HTMLElement)
 			shown = mode
 			view.enterView()
 		},
@@ -550,7 +549,7 @@ export function appView() {
 			const id = channelId()
 			if (!id || !state.channels[id]?.joined || readOnly(id) || state.editing) return false
 			const tid = threadOf(state.path)
-			const inThreadComposer = !!document.activeElement?.closest('.thread-pane')
+			const inThreadComposer = !!document.activeElement?.closest('.Thread')
 			const ids =
 				tid && (inThreadComposer || !document.activeElement?.closest('.channel'))
 					? (state.threads[tid]?.ids ?? [])
@@ -568,7 +567,7 @@ export function appView() {
 	const activeTopTarget = () => {
 		for (const sel of [
 			'.Profile:not([hidden]) > .body',
-			'.thread-pane:not([hidden]) .thread-timeline',
+			'.Thread:not([hidden]) .thread-timeline',
 			'.channel .timeline',
 			'.Search > .scroll',
 			'.Activity > .scroll',
@@ -586,8 +585,8 @@ export function appView() {
 	}
 	trackKeyboard({
 		onGrow: () => {
-			if (document.activeElement?.closest('.thread-pane .composer')) {
-				threadPane.stick()
+			if (document.activeElement?.closest('.Thread .composer')) {
+				stickThread()
 				return true
 			}
 			const id = channelId()
@@ -964,14 +963,7 @@ function channelView(id: string) {
 	const body = h('div', { class: 'timeline-body' })
 	const start = h('div', { class: 'timeline-start' })
 	const items = h('div', { role: 'log', 'aria-live': 'polite' })
-	const jumpLatest = jumpLatestButton()
-	const jumpCount = h('span', { class: 'jump-count' })
-	jumpLatest.append(jumpCount)
-	// The badge counts the unread messages still below the screen; reading as you go counts it down.
-	bind(
-		() => (state.me && state.channels[id]?.joined ? (state.channels[id]?.unreadCount ?? 0) : 0),
-		(n) => (jumpCount.textContent = n > 0 ? String(n) : ''),
-	)
+	const jumpLatest = JumpLatest({ channel: id }) as HTMLButtonElement
 	const updateJumpButton = () =>
 		(jumpLatest.hidden =
 			!state.timelines[id]?.after && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140)
@@ -1390,7 +1382,7 @@ function channelView(id: string) {
 		const guestHeader = h(
 			'header',
 			{},
-			h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, chevronLeftIcon()),
+			h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, BackIcon() as SVGSVGElement),
 			title,
 			pinsButton,
 			members,
@@ -1440,7 +1432,7 @@ function channelView(id: string) {
 	const header = h(
 		'header',
 		{},
-		h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, chevronLeftIcon()),
+		h('a', { href: '/', class: 'back', 'aria-label': copy.backToChannels }, BackIcon() as SVGSVGElement),
 		title,
 		pinsButton,
 		headerActions,
@@ -2120,7 +2112,8 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 		},
 	)
 
-	const hoverBar = hoverBarView(id, {
+	const hoverBar = HoverBar({
+		id,
 		inThread,
 		onReact: (m, emoji) => toggleMessageReaction(snapshot(deep(m)), emoji),
 		onPickReact: (m, btn) => {
@@ -2140,9 +2133,9 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 			const r = btn.getBoundingClientRect()
 			openMessageMenu(snapshot(deep(m)), el, { x: r.left, y: r.bottom + 4 }, { inThread })
 		},
-	})
+	}) as HTMLElement
 	const pinSlot = h('div', { class: 'pin-slot', hidden: true })
-	const broadcastBanner = inThread ? null : broadcastBannerView(id)
+	const broadcastBanner = inThread ? null : (BroadcastBanner({ id }) as HTMLElement)
 	const alsoSentEl = inThread
 		? h('button', {
 				type: 'button',
@@ -2226,7 +2219,7 @@ function messageView(id: string, opts: { inThread?: boolean; listIds?: () => str
 		'+',
 	)
 	const reactionsEl = h('div', { class: 'reactions', hidden: true }, reactionPillsEl, reactionAddBtn)
-	const threadStrip = inThread ? null : threadStripView(id)
+	const threadStrip = inThread ? null : (ThreadStrip({ id }) as HTMLElement)
 
 	append(el, [
 		unreadDivider,

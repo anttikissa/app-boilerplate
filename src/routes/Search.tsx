@@ -7,7 +7,7 @@ import { copy } from '../copy'
 import { onHeaderTopTap, topJump } from '../dom'
 import { leaveSearch, typeSearch, when } from '../lib/search'
 import { navigateToMessage, state } from '../state'
-import { chevronLeftIcon } from '../threads'
+import BackIcon from '../components/BackIcon'
 import './Search.css'
 
 type Answer = { results: SearchResult[]; total: number; next: number | null }
@@ -108,7 +108,7 @@ export default function Search() {
 		<section class="Search">
 			<header ref={head}>
 				<button type="button" class="quiet back" aria-label={copy.back} onClick={leaveSearch}>
-					{chevronLeftIcon()}
+					<BackIcon />
 				</button>
 				<input
 					ref={input}

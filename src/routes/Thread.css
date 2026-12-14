@@ -1,0 +1,169 @@
+/* Keep the thread resizable beside the channel and full width on phones. */
+.Thread {
+	width: var(--thread-w, 400px);
+	flex: 0 0 auto;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	border-left: 1px solid var(--divider);
+	background: var(--bg);
+	position: relative;
+	> .resizer {
+		position: absolute;
+		inset: 0 auto 0 -3px;
+		width: 5px;
+		z-index: 4;
+		cursor: col-resize;
+	}
+	> .resizer::after {
+		content: '';
+		position: absolute;
+		inset: 0 2px;
+		transition: background-color 110ms ease;
+	}
+	> .resizer.dragging::after {
+		background-color: var(--accent);
+	}
+	@media (hover: hover) {
+		> .resizer:hover::after {
+			background-color: var(--accent);
+		}
+	}
+	> header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		height: calc(var(--pane-head) + env(safe-area-inset-top));
+		min-height: calc(var(--pane-head) + env(safe-area-inset-top));
+		padding: env(safe-area-inset-top) var(--space-4) 0;
+		border-bottom: 1px solid var(--divider);
+		flex-shrink: 0;
+	}
+	> header > .thread-back {
+		display: none;
+		min-width: 34px;
+		min-height: 34px;
+		padding: 0;
+		margin-left: -8px;
+		align-items: center;
+		justify-content: center;
+	}
+	> header > .thread-title-wrap {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+		min-width: 0;
+	}
+	> header > .thread-title-wrap > .heading {
+		font-size: 1rem;
+		font-weight: var(--fw-semibold);
+		line-height: 1.25;
+	}
+	> header > .thread-title-wrap > .thread-channel {
+		font-size: 0.875rem;
+		color: var(--muted);
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	> header > .thread-close {
+		margin-left: auto;
+		width: 30px;
+		height: 30px;
+		min-width: 30px;
+		min-height: 30px;
+		padding: 0;
+		font-size: 1.25rem;
+		line-height: 1;
+	}
+	> .scroll-wrap > .thread-timeline {
+		flex: 1 1 0;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior-y: contain;
+		overflow-anchor: none;
+	}
+	> .scroll-wrap > .thread-timeline > .thread-timeline-inner {
+		padding: calc(var(--space-2) + var(--kb, 0px)) var(--space-3) var(--space-2);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	> .scroll-wrap > .thread-timeline > .thread-timeline-inner > div > .thread-divider {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		padding: var(--space-2) var(--space-2);
+		font-size: 0.8125rem;
+		color: var(--muted);
+	}
+	> .scroll-wrap > .thread-timeline > .thread-timeline-inner > div > .thread-divider::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: var(--divider);
+	}
+	> .scroll-wrap > .thread-timeline > .thread-timeline-inner > div > .thread-empty {
+		padding: var(--space-2) var(--space-2) var(--space-2) 52px;
+		font-size: 0.875rem;
+		color: var(--muted);
+	}
+	> .scroll-wrap > .thread-timeline > .thread-timeline-inner > .thread-older-slot:not(:empty) {
+		display: flex;
+		justify-content: center;
+		padding: var(--space-1) 0;
+	}
+	> .scroll-wrap > .thread-timeline > .thread-timeline-inner > .thread-replies {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	> .thread-composer-wrap {
+		flex-shrink: 0;
+		background: var(--bg);
+	}
+	@media (max-width: 48em) {
+		width: 100%;
+		flex: 1 1 auto;
+		border-left: 0;
+		> .resizer {
+			display: none;
+		}
+		> header {
+			padding: env(safe-area-inset-top) var(--space-4) 0;
+		}
+		> header > .thread-back {
+			display: inline-flex;
+		}
+		> header > .thread-close {
+			display: none;
+		}
+		> header > .thread-title-wrap {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 0;
+		}
+		> header > .thread-title-wrap > .heading {
+			font-size: 0.9375rem;
+			line-height: 1.2;
+		}
+		> header > .thread-title-wrap > .thread-channel {
+			font-size: 0.75rem;
+			line-height: 1.2;
+		}
+		> .scroll-wrap > .thread-timeline {
+			display: flex;
+			flex-direction: column;
+		}
+		> .scroll-wrap > .thread-timeline > .thread-timeline-inner {
+			flex: 1 0 auto;
+		}
+		> .thread-composer-wrap {
+			flex-shrink: 0;
+		}
+	}
+}

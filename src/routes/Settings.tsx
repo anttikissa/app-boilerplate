@@ -21,7 +21,7 @@ import {
 	setState,
 	state,
 } from '../state'
-import { chevronLeftIcon } from '../threads'
+import BackIcon from '../components/BackIcon'
 import { showChangelog } from '../views'
 import './Settings.css'
 
@@ -70,7 +70,7 @@ export default function Settings() {
 		<section class="Settings">
 			<header ref={head}>
 				<a href="/" class="back" aria-label={copy.back}>
-					{chevronLeftIcon()}
+					<BackIcon />
 				</a>
 				<h1>{copy.settings}</h1>
 			</header>

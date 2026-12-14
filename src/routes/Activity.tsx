@@ -9,7 +9,7 @@ import { copy } from '../copy'
 import { onHeaderTopTap, topJump } from '../dom'
 import { when } from '../lib/search'
 import { navigateToMessage, state } from '../state'
-import { chevronLeftIcon } from '../threads'
+import BackIcon from '../components/BackIcon'
 import './Activity.css'
 
 const filterKeys = ['all', 'mentions', 'threads', 'unreads'] as const
@@ -99,7 +99,7 @@ export default function Activity() {
 		<section class="Activity">
 			<header ref={head}>
 				<a href="/" class="back" aria-label={copy.backToChannels}>
-					{chevronLeftIcon()}
+					<BackIcon />
 				</a>
 				<h1>
 					<b>{copy.activity}</b>

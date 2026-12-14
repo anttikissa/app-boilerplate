@@ -1,0 +1,52 @@
+/* HoverBar layout and controls. */
+.HoverBar {
+	display: none;
+	position: absolute;
+	top: -14px;
+	right: var(--space-2);
+	z-index: 5;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border: 1px solid var(--divider);
+	border-radius: var(--radius-md);
+	background-color: var(--bg);
+	box-shadow: var(--bar-shadow);
+	> .action {
+		min-height: 28px;
+		min-width: 28px;
+		padding: 0 6px;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background-color: transparent;
+		background-image: none;
+		box-shadow: none;
+		color: var(--muted);
+		font-size: 0.875rem;
+		font-weight: var(--fw-medium);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 5px;
+	}
+	@media (hover: hover) {
+		> .action:hover:not(:disabled) {
+			background-color: var(--surface);
+			color: var(--fg);
+		}
+	}
+	> .action:active:not(:disabled) {
+		background-color: var(--surface-active);
+		transform: none;
+	}
+	> .reply {
+		padding: 0 8px;
+		font-size: 0.8125rem;
+	}
+	> .sep {
+		width: 1px;
+		height: 16px;
+		background: var(--divider);
+		margin: 0 2px;
+	}
+}

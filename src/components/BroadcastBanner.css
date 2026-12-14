@@ -1,0 +1,45 @@
+/* BroadcastBanner layout and controls. */
+.BroadcastBanner {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	align-self: flex-start;
+	gap: 6px;
+	min-height: 0;
+	max-width: calc(100% - 36px);
+	padding: 2px 6px;
+	margin: 0 0 2px 36px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background-color: transparent;
+	background-image: none;
+	box-shadow: none;
+	font-size: 0.8125rem;
+	font-weight: var(--fw-regular);
+	color: var(--muted);
+	text-align: left;
+	@media (hover: hover) {
+		&:hover:not(:disabled) {
+			color: var(--fg);
+			background-color: var(--surface);
+		}
+	}
+	&:active:not(:disabled) {
+		transform: none;
+	}
+	> .Icon {
+		flex-shrink: 0;
+		color: var(--muted);
+	}
+	> .prefix {
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+	> .excerpt {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--fg);
+	}
+}

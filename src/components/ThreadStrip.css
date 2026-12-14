@@ -1,0 +1,123 @@
+/* ThreadStrip layout and controls. */
+.ThreadStrip {
+	--strip-avatar: 22px;
+	--detail-inset: calc(var(--space-1) + 1px);
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 8px;
+	width: 100%;
+	max-width: 100%;
+	min-height: calc(var(--strip-avatar) + 2 * var(--detail-inset));
+	padding: var(--space-1) var(--space-2) var(--space-1) var(--detail-inset);
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background-color: transparent;
+	background-image: none;
+	box-shadow: none;
+	text-align: left;
+	font-weight: var(--fw-regular);
+	color: var(--fg);
+	transition:
+		background-color 110ms ease,
+		border-color 110ms ease;
+	@media (hover: hover) {
+		&:hover:not(:disabled) {
+			background-color: var(--bg);
+			border-color: var(--divider);
+		}
+	}
+	&.is-open {
+		background-color: var(--accent-tint);
+		border-color: color-mix(in srgb, var(--accent) 40%, var(--divider));
+	}
+	&:active:not(:disabled) {
+		transform: none;
+	}
+	> .avatars {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		flex-shrink: 0;
+	}
+	> .avatars > .Avatar,
+	> img {
+		width: var(--strip-avatar);
+		height: var(--strip-avatar);
+		font-size: 0.625rem;
+	}
+	> .avatars > .more {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: var(--strip-avatar);
+		height: var(--strip-avatar);
+		padding: 0 5px;
+		border-radius: 999px;
+		background-color: var(--surface);
+		color: var(--muted);
+		font-size: 0.6875rem;
+		font-weight: var(--fw-semibold);
+	}
+	> .count {
+		font-size: 0.8125rem;
+		font-weight: var(--fw-semibold);
+		color: var(--accent);
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+	> .unread {
+		padding: 1px 7px;
+		border-radius: 999px;
+		background-color: color-mix(in srgb, var(--unread) 14%, transparent);
+		color: var(--unread);
+		font-size: 0.6875rem;
+		font-weight: var(--fw-semibold);
+		line-height: 1.4;
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+	@media (hover: hover) {
+		&:hover > .count {
+			text-decoration: underline;
+		}
+	}
+	> .last {
+		font-size: 0.75rem;
+		color: var(--muted);
+		white-space: nowrap;
+		opacity: 0;
+		transition: opacity 110ms ease;
+	}
+	&.is-open > .last {
+		opacity: 1;
+	}
+	@media (hover: hover) {
+		&:hover > .last {
+			opacity: 1;
+		}
+	}
+	> .chev {
+		margin-left: auto;
+		color: var(--muted);
+		opacity: 0;
+		flex-shrink: 0;
+		transition: opacity 110ms ease;
+	}
+	&.is-open > .chev {
+		opacity: 1;
+	}
+	@media (hover: hover) {
+		&:hover > .chev {
+			opacity: 1;
+		}
+	}
+	@media (max-width: 48em) {
+		> .last {
+			display: none;
+		}
+		> .chev {
+			opacity: 0.75;
+		}
+	}
+}

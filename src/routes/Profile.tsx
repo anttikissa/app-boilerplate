@@ -7,7 +7,7 @@ import { copy } from '../copy'
 import { onHeaderTopTap, topJump } from '../dom'
 import { isFullProfile, isOwn, knownUser, openEditProfile, quickCardOpen } from '../lib/profile'
 import { closeProfile, state } from '../state'
-import { chevronLeftIcon } from '../threads'
+import BackIcon from '../components/BackIcon'
 import { openViewer } from '../viewer'
 import './Profile.css'
 
@@ -59,7 +59,7 @@ export default function Profile(props: { onSetStatus: () => void }) {
 		<aside class="Profile" aria-label={copy.profile} hidden={!state.profile}>
 			<header ref={head}>
 				<button type="button" class="back quiet" aria-label={copy.back} onClick={closeProfile}>
-					{chevronLeftIcon()}
+					<BackIcon />
 				</button>
 				<h2>{copy.profile}</h2>
 				<button type="button" class="quiet close" aria-label={copy.close} title={copy.close} onClick={closeProfile}>

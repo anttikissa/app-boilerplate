@@ -5,7 +5,7 @@ import Range from '../components/Range'
 import { onHeaderTopTap, topJump } from '../dom'
 import { family } from '../lib/chatStyle'
 import { savePreferences, state } from '../state'
-import { chevronLeftIcon } from '../threads'
+import BackIcon from '../components/BackIcon'
 import './ChatStyle.css'
 
 type Style = typeof defaults
@@ -164,7 +164,7 @@ export default function ChatStyle() {
 		<section class="ChatStyle">
 			<header ref={head}>
 				<a href="/settings" class="back" aria-label="Back to Settings">
-					{chevronLeftIcon()}
+					<BackIcon />
 				</a>
 				<h1>Chat style</h1>
 				<button
@@ -198,7 +198,7 @@ export default function ChatStyle() {
 													<For each={['👍 3', '👀 2']}>{(r) => <span class="reaction">{r}</span>}</For>
 												</div>
 											) : (
-												<div class="thread-strip">
+												<div class="ThreadStrip">
 													{photo(samples[sample()]![1][0])}
 													{photo(id)}
 													<strong>4 replies</strong>
