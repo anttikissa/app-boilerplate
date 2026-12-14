@@ -103,7 +103,9 @@ import {
 	threadStripView,
 } from './threads'
 import { openViewer } from './viewer'
-import { mountSearch, searchButton, searching, searchInput, searchView } from './search'
+import SearchButton from './components/SearchButton'
+import { searching } from './lib/search'
+import Search from './routes/Search'
 
 const BUILD_DEV = import.meta.env.DEV
 
@@ -320,7 +322,7 @@ export function appView() {
 		brandMark(),
 		h('span', { class: 'brand' }, copy.appName),
 		BUILD_DEV && h('span', { class: 'dev-pill' }, copy.dev),
-		searchButton(),
+		SearchButton() as HTMLElement,
 	)
 	if (guest) {
 		const pubList = h('ul', { class: 'channel-list' })
@@ -457,7 +459,6 @@ export function appView() {
 	let disposeTsx = () => {}
 	const mountTsx = (el: HTMLElement, C: () => any) => void (disposeTsx = render(C, el))
 	const settings = !guest
-	const results = searchView()
 	const activity = !guest
 	const owner = getOwner()
 	const threadPane = threadPaneView({
@@ -486,7 +487,7 @@ export function appView() {
 			disposeTsx = () => {}
 			content.replaceChildren()
 			if (mode === 'activity') return mountTsx(content, Activity)
-			if (mode === 'search') return mountSearch(content, results)
+			if (mode === 'search') return mountTsx(content, Search)
 			if (mode === '/settings/chat-style' && settings) return mountTsx(content, ChatStyle)
 			if (mode.startsWith('/settings')) {
 				if (settings) return mountTsx(content, Settings)
@@ -536,7 +537,7 @@ export function appView() {
 	)
 	typeToFocus(
 		() => {
-			if (searching()) return searchInput
+			if (searching()) return content.querySelector<HTMLInputElement>('.Search input')
 			const id = channelId()
 			if (!id || !state.channels[id]?.joined || readOnly(id)) return null
 			if (state.editing) return content.querySelector<HTMLTextAreaElement>('.edit-input')
@@ -568,7 +569,8 @@ export function appView() {
 			'.profile-pane:not([hidden]) .profile-body',
 			'.thread-pane:not([hidden]) .thread-timeline',
 			'.channel .timeline',
-			'.search-view .search-scroll',
+			'.Search > .scroll',
+			'.Activity > .scroll',
 			'.Settings > .body',
 			'.ChatStyle .controls',
 			'.sidebar .sidebar-body',
@@ -934,7 +936,14 @@ function channelView(id: string) {
 	const leaveButton = h('button', { type: 'button', class: 'quiet' }, copy.leave)
 	leaveButton.addEventListener('click', () => leave(id).catch((e) => toast(e.message)))
 	const addButton = h('button', { type: 'button', class: 'quiet', onclick: () => openAddMember(id) }, copy.addPeople)
-	const headerActions = h('div', { class: 'header-actions' }, renameButton, addButton, leaveButton, searchButton())
+	const headerActions = h(
+		'div',
+		{ class: 'header-actions' },
+		renameButton,
+		addButton,
+		leaveButton,
+		SearchButton() as HTMLElement,
+	)
 	bind(
 		() => [state.channels[id]?.name ?? '', !!state.channels[id]?.private] as const,
 		([name, isPrivate]) => {
@@ -1381,7 +1390,7 @@ function channelView(id: string) {
 				'div',
 				{ class: 'header-actions' },
 				h('span', { class: 'meta guest-tag' }, copy.readingAsGuest),
-				searchButton(),
+				SearchButton() as HTMLElement,
 			),
 		)
 		onHeaderTopTap(guestHeader, top)

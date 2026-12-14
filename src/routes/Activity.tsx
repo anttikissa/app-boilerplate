@@ -3,10 +3,11 @@ import { createEffect, createSignal, For, onSettled, untrack } from 'solid-js'
 import { type ActivityItem, nameOf } from '../../shared/chat'
 import { customEmojiNameOf } from '../../shared/rules'
 import { api } from '../api'
-import Avatar from '../components/Avatar'
+import Hit from '../components/Hit'
+import SearchButton from '../components/SearchButton'
 import { copy } from '../copy'
 import { onHeaderTopTap, topJump } from '../dom'
-import { searchButton, when } from '../search'
+import { when } from '../lib/search'
 import { navigateToMessage, state } from '../state'
 import { chevronLeftIcon } from '../threads'
 import './Activity.css'
@@ -95,7 +96,7 @@ export default function Activity() {
 	}
 
 	return (
-		<section class="Activity search-view">
+		<section class="Activity">
 			<header ref={head}>
 				<a href="/" class="back" aria-label={copy.backToChannels}>
 					{chevronLeftIcon()}
@@ -103,7 +104,7 @@ export default function Activity() {
 				<h1>
 					<b>{copy.activity}</b>
 				</h1>
-				{searchButton()}
+				<SearchButton />
 			</header>
 			<div class="filters">
 				<For each={filterKeys}>
@@ -123,41 +124,41 @@ export default function Activity() {
 					}}
 				</For>
 			</div>
-			<div class="search-scroll" ref={scroll} onScrollEnd={save}>
-				<div class="search-results" ref={list}>
+			<div class="scroll" ref={scroll} onScrollEnd={save}>
+				<div class="results" ref={list}>
 					<For each={items()}>
 						{(item) => (
-							<button
-								type="button"
-								class={['search-hit', 'item', { unread: !!item.firstUnread }]}
-								data-key={keyOf(item)}
+							<Hit
+								class={['item', { unread: !!item.firstUnread }]}
+								key={keyOf(item)}
+								author={item.author}
 								onClick={() => {
 									save()
 									void navigateToMessage(item.channelId, item.firstUnread ?? item.id, item.threadId)
 								}}
-							>
-								<Avatar user={item.author} />
-								<div class="search-hit-body">
-									<div class="search-hit-meta">
-										<span class="ch-name">{item.names.join(', ') || nameOf(item.author)}</span>
+								meta={
+									<>
+										<span class="name">{item.names.join(', ') || nameOf(item.author)}</span>
 										{item.createdAt && <time datetime={item.createdAt}>{when(item.createdAt)}</time>}
 										{item.firstUnread && <span class="dot" role="img" aria-label={copy.unreads} />}
-									</div>
-									<p class="search-hit-text">
+									</>
+								}
+								text={
+									<>
 										{item.reaction && [copy.reacted, ' ', emoji(item), ': ']}
 										{item.preview}
-									</p>
-									<span class="search-hit-channel">
-										{(item.reaction
-											? copy.activityReaction
-											: item.names.length
-												? copy.activityThread
-												: copy.activityMention) +
-											' #' +
-											state.channels[item.channelId]!.name}
-									</span>
-								</div>
-							</button>
+									</>
+								}
+								channel={
+									(item.reaction
+										? copy.activityReaction
+										: item.names.length
+											? copy.activityThread
+											: copy.activityMention) +
+									' #' +
+									state.channels[item.channelId]!.name
+								}
+							/>
 						)}
 					</For>
 				</div>

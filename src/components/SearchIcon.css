@@ -1,0 +1,6 @@
+/* The magnifier keeps one size wherever it sits. */
+.SearchIcon {
+	flex: none;
+	width: 17px;
+	height: 17px;
+}

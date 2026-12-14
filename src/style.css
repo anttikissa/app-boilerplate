@@ -132,10 +132,17 @@ html:has(.app) body {
 		height: calc(100% + 1px);
 		padding-top: 1px;
 	}
-	:is(.sidebar-body, .Settings > .body, .search-scroll, .profile-body, .ChatStyle .controls) {
+	:is(.sidebar-body, .Settings > .body, .Search > .scroll, .Activity > .scroll, .profile-body, .ChatStyle .controls) {
 		position: relative;
 	}
-	:is(.sidebar-body, .Settings > .body, .search-scroll, .profile-body, .ChatStyle .controls)::after {
+	:is(
+		.sidebar-body,
+		.Settings > .body,
+		.Search > .scroll,
+		.Activity > .scroll,
+		.profile-body,
+		.ChatStyle .controls
+	)::after {
 		content: '';
 		position: absolute;
 		top: 0;
@@ -946,10 +953,6 @@ main {
 	min-height: 0;
 }
 .content > .empty,
-.content > .search-view {
-	flex: 1 1 0;
-	min-width: 0;
-}
 .channel {
 	display: flex;
 	flex-direction: column;
@@ -1007,9 +1010,6 @@ main {
 }
 button.back {
 	padding: 0;
-}
-.search-back {
-	display: inline-flex;
 }
 /* Holds a timeline and its jump-to-latest button in one grid cell, so the button floats over the timeline's
    bottom right corner. It is not positioned, so message offsetTop stays measured from the same ancestor. */
@@ -2890,240 +2890,15 @@ dialog.dialog-pins[open] {
 		min-height: 44px;
 	}
 }
-.search-icon {
-	flex: none;
-	width: 17px;
-	height: 17px;
-}
 .sidebar-head .search-button {
 	margin-left: auto;
 }
 .header-actions .search-button {
 	display: none;
 }
-.search-view input {
-	width: min(100%, 28rem);
-	min-width: 0;
-}
-.search-summary {
-	display: flex;
-	align-items: baseline;
-	gap: var(--space-3);
-	padding: var(--space-4) var(--space-5) 0;
-}
-.search-view {
-	display: flex;
-	flex-direction: column;
-	flex: 1;
-	min-height: 0;
-}
-.search-view > header {
-	display: flex;
-	align-items: baseline;
-	gap: var(--space-3);
-	height: calc(var(--pane-head) + env(safe-area-inset-top));
-	min-height: calc(var(--pane-head) + env(safe-area-inset-top));
-	padding: env(safe-area-inset-top) var(--space-5) 0;
-	border-bottom: 1px solid var(--divider);
-	flex-shrink: 0;
-	align-items: center;
-}
-.search-view h1 {
-	font-size: 1rem;
-	font-weight: var(--fw-regular);
-	margin: 0;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.search-view h1 b {
-	font-weight: var(--fw-semibold);
-}
-.search-scroll {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	overscroll-behavior-y: contain;
-	padding: var(--space-4) var(--space-5);
-}
-.search-results {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	max-width: 52rem;
-}
-.search-hit {
-	display: flex;
-	justify-content: flex-start;
-	gap: var(--space-3);
-	width: 100%;
-	padding: var(--space-3) var(--space-4);
-	border: 1px solid var(--divider);
-	border-radius: var(--radius-lg);
-	background-color: var(--bg);
-	background-image: none;
-	box-shadow: none;
-	color: inherit;
-	font: inherit;
-	text-align: left;
-	cursor: pointer;
-}
-@media (hover: hover) {
-	.search-hit:hover {
-		background-color: var(--sidebar-bg);
-	}
-}
-.search-hit-body {
-	min-width: 0;
-	flex: 1;
-}
-.search-hit-meta {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	column-gap: var(--space-2);
-}
-.search-hit-meta > * {
-	white-space: nowrap;
-}
-.search-hit-channel,
-.search-hit-meta time {
-	color: var(--muted);
-	font-size: 0.8125rem;
-}
-.search-hit-meta time {
-	margin-left: auto;
-	white-space: nowrap;
-}
-.search-hit-text {
-	margin: 2px 0 0;
-	overflow-wrap: anywhere;
-}
-.search-hit mark {
-	background: light-dark(#fff3c4, #4a3f10);
-	color: inherit;
-	font-weight: var(--fw-semibold);
-	border-radius: 2px;
-}
-dialog.quick-search {
-	margin: 10vh auto auto;
-	width: min(40rem, calc(100vw - 32px));
-	padding: 0;
-	gap: 0;
-	overflow: hidden;
-}
-dialog.quick-search::backdrop {
-	background: rgb(0 0 0 / 0.2);
-}
-.quick-field {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	padding: var(--space-3) var(--space-4);
-	border-bottom: 1px solid var(--divider);
-	color: var(--muted);
-}
-.quick-field input,
-.quick-field input:focus-visible {
-	flex: 1;
-	min-width: 0;
-	border: 0;
-	box-shadow: none;
-	background: none;
-	padding: var(--space-1) 0;
-	font-size: max(16px, 1.0625rem);
-	color: var(--fg);
-}
-@media (hover: hover) {
-	.quick-field input:hover {
-		flex: 1;
-		min-width: 0;
-		border: 0;
-		box-shadow: none;
-		background: none;
-		padding: var(--space-1) 0;
-		font-size: max(16px, 1.0625rem);
-		color: var(--fg);
-	}
-}
-.quick-list {
-	max-height: min(60vh, 30rem);
-	overflow-y: auto;
-	overscroll-behavior: contain;
-	padding: var(--space-2) 0;
-}
-.quick-list h3 {
-	margin: var(--space-3) var(--space-4) var(--space-1);
-	color: var(--muted);
-	font-size: 0.75rem;
-	font-weight: var(--fw-medium);
-}
-.quick-row {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	min-height: 40px;
-	padding: var(--space-2) var(--space-4);
-	cursor: pointer;
-}
-.quick-row.selected {
-	background-color: var(--sidebar-bg);
-	box-shadow: inset 3px 0 0 var(--accent);
-}
-.quick-icon {
-	display: grid;
-	place-items: center;
-	flex: none;
-	width: 32px;
-	height: 32px;
-	border: 1px solid var(--divider);
-	border-radius: var(--radius-md);
-	color: var(--muted);
-}
-.quick-text {
-	display: flex;
-	flex-direction: column;
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.quick-row:not(:has(.quick-excerpt)) .quick-text {
-	display: block;
-}
-.quick-excerpt {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.quick-row mark {
-	background: light-dark(#fff3c4, #4a3f10);
-	color: inherit;
-	font-weight: var(--fw-semibold);
-}
-@media (max-width: 40em) {
-	dialog.quick-search {
-		margin: 0;
-		width: 100vw;
-		max-width: 100vw;
-		height: 100dvh;
-		max-height: 100dvh;
-		border: 0;
-		border-radius: 0;
-		padding-top: env(safe-area-inset-top);
-	}
-	.quick-list {
-		max-height: none;
-		flex: 1;
-	}
-}
 @media (max-width: 40em) {
 	.header-actions .search-button {
 		display: inline-flex;
-	}
-	.search-scroll {
-		padding-inline: var(--space-4);
 	}
 }
 /* User profiles: right-hand panel, desktop hover quick card, mobile bottom sheet, and Edit Profile dialog. */

@@ -1,0 +1,57 @@
+/* A bordered, left-aligned button row; the meta line wraps and its time sits on the right. */
+.Hit {
+	display: flex;
+	justify-content: flex-start;
+	gap: var(--space-3);
+	width: 100%;
+	padding: var(--space-3) var(--space-4);
+	border: 1px solid var(--divider);
+	border-radius: var(--radius-lg);
+	background-color: var(--bg);
+	background-image: none;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	@media (hover: hover) {
+		&:hover {
+			background-color: var(--sidebar-bg);
+		}
+	}
+	> .body {
+		min-width: 0;
+		flex: 1;
+		> .meta {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			column-gap: var(--space-2);
+			> * {
+				white-space: nowrap;
+			}
+			> .channel,
+			> time {
+				color: var(--muted);
+				font-size: 0.8125rem;
+			}
+			> time {
+				margin-left: auto;
+			}
+		}
+		> .where {
+			color: var(--muted);
+			font-size: 0.8125rem;
+		}
+		> .text {
+			margin: 2px 0 0;
+			overflow-wrap: anywhere;
+			> mark {
+				background: light-dark(#fff3c4, #4a3f10);
+				color: inherit;
+				font-weight: var(--fw-semibold);
+				border-radius: 2px;
+			}
+		}
+	}
+}

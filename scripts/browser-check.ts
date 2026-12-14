@@ -297,24 +297,24 @@ try {
 	await guest.until("document.activeElement?.type === 'search'", 'guest search focus')
 	await guest.press('m', 'm')
 	await guest.until(
-		"document.querySelector('dialog.quick-search .quick-list')?.textContent.includes('Missed')",
+		"document.querySelector('dialog.QuickSearch .list')?.textContent.includes('Missed')",
 		'guest quick-search messages',
 	)
 	await guest.evaluate(
-		"document.querySelector('dialog.quick-search input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))",
+		"document.querySelector('dialog.QuickSearch input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))",
 	)
 	await guest.until(
-		"location.search === '?q=m' && document.querySelector('.search-results')?.textContent.includes('Missed')",
+		"location.search === '?q=m' && document.querySelector('.Search .results')?.textContent.includes('Missed')",
 		'shareable guest search results',
 	)
-	await guest.evaluate("document.querySelector('.search-view input').focus()")
+	await guest.evaluate("document.querySelector('.Search input').focus()")
 	await guest.press('Escape')
 	await shows(guest, ['alice: Live', 'alice: Missed [👍 1]'], 'return from search')
 	const modifiers = await alice.evaluate('/Mac OS X|iPhone|iPad/.test(navigator.userAgent) ? 4 : 2')
 	await alice.command('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'f', code: 'KeyF', modifiers })
 	await alice.until("document.activeElement?.type === 'search'", 'member search shortcut')
 	await alice.press('Escape')
-	await alice.until("!document.querySelector('dialog.quick-search')", 'member closes quick search')
+	await alice.until("!document.querySelector('dialog.QuickSearch')", 'member closes quick search')
 	await shows(alice, ['alice: Live', 'alice: Missed [👍 1]'], 'member returns from search')
 	await clickReaction(guest, 'Missed')
 	await guest.until(

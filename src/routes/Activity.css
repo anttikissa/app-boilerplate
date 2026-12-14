@@ -1,7 +1,22 @@
 /* The Activity screen: filter buttons over a list of mentions, replies and reactions. */
 .Activity {
-	> header > h1 {
-		flex: 1;
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 0;
+	min-width: 0;
+	min-height: 0;
+	> header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		height: calc(var(--pane-head) + env(safe-area-inset-top));
+		min-height: calc(var(--pane-head) + env(safe-area-inset-top));
+		padding: env(safe-area-inset-top) var(--space-5) 0;
+		border-bottom: 1px solid var(--divider);
+		flex-shrink: 0;
+		> h1 {
+			flex: 1;
+		}
 	}
 	> .filters {
 		display: flex;
@@ -16,14 +31,20 @@
 			margin-left: auto;
 		}
 	}
-	> .search-scroll {
+	> .scroll {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior-y: contain;
 		padding: var(--space-1) var(--space-2) calc(var(--space-4) + env(safe-area-inset-bottom));
 		overflow-anchor: none;
 		> .empty:empty {
 			display: none;
 		}
-		> .search-results {
-			gap: 0;
+		> .results {
+			display: flex;
+			flex-direction: column;
+			max-width: 52rem;
 			> .item {
 				align-items: flex-start;
 				border-color: transparent;
@@ -36,7 +57,7 @@
 				&.unread {
 					color: var(--fg);
 				}
-				> .search-hit-body > .search-hit-meta {
+				> .body > .meta {
 					flex-wrap: nowrap;
 					> .dot {
 						width: 10px;
@@ -46,10 +67,10 @@
 						align-self: center;
 					}
 				}
-				&.unread > .search-hit-body > .search-hit-meta > .ch-name {
+				&.unread > .body > .meta > .name {
 					font-weight: var(--fw-semibold);
 				}
-				> .search-hit-body > .search-hit-text {
+				> .body > .text {
 					display: -webkit-box;
 					-webkit-line-clamp: 2;
 					-webkit-box-orient: vertical;
