@@ -418,6 +418,8 @@ obvious.
 
 ## Web controls
 
+- Double taps never zoom the web page. Keep scrolling, pinch zoom and
+  custom gestures available.
 - In an empty channel or thread composer, Command-Left and Command-Right
   navigate browser history. Any text, even a space, keeps native cursor movement.
 - Chat style and clock format belong to the account. Signed-in browsers

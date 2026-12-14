@@ -77,6 +77,9 @@
 [hidden] {
 	display: none !important;
 }
+:where(*) {
+	touch-action: manipulation;
+}
 * {
 	box-sizing: border-box;
 }
@@ -1825,7 +1828,6 @@ dialog.crop input[type='range'] {
 	background-color: transparent;
 	vertical-align: -0.22em;
 	cursor: pointer;
-	touch-action: manipulation;
 	-webkit-tap-highlight-color: transparent;
 	transition: background-color 110ms ease;
 }

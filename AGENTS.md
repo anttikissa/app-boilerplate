@@ -488,6 +488,10 @@ moves per-person state such as read positions forward; only live
 outside events may move it back, because the outside service can lag
 behind changes made here.
 
+Prevent browser double-tap zoom across the app and previews, including
+nested scrollers. Check text, controls and empty space with touch input.
+Preserve scrolling, pinch zoom and custom gesture surfaces.
+
 ## Tests
 
 `./test` runs `bun check` beside `bun test --parallel`; run it for
