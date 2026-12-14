@@ -1,0 +1,51 @@
+/* Center private workspace sign-in. */
+.Auth {
+	min-height: 100dvh;
+	display: grid;
+	place-items: center;
+	padding: var(--space-6) var(--space-4);
+	> .card {
+		width: 100%;
+		max-width: 22rem;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-5);
+	}
+	> .card > h1 {
+		font-size: 1.5rem;
+		letter-spacing: -0.02em;
+	}
+	> .card > .form > .form-actions > button {
+		width: 100%;
+		min-height: 40px;
+	}
+	> .card > button.link {
+		align-self: center;
+	}
+	> .card > .identity {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	> .card > .identity > .brand {
+		font-size: 1.0625rem;
+		font-weight: var(--fw-semibold);
+		letter-spacing: -0.01em;
+	}
+	> .card > .links {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: 0.875rem;
+		color: var(--muted);
+	}
+	> .card > .links > a {
+		color: var(--muted);
+	}
+	@media (hover: hover) {
+		> .card > .links > a:hover {
+			color: var(--fg);
+		}
+	}
+}

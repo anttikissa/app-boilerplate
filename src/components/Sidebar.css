@@ -1,0 +1,292 @@
+/* Keep channel navigation and account controls in one pane. */
+.Sidebar {
+	border-right: 1px solid var(--divider);
+	background: var(--sidebar-bg);
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+	> .sidebar-head {
+		height: calc(var(--pane-head) + env(safe-area-inset-top));
+		padding: env(safe-area-inset-top) var(--space-4) 0;
+		border-bottom: 1px solid var(--divider);
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		flex-shrink: 0;
+	}
+	> .sidebar-head > .brand {
+		font-size: 1rem;
+		font-weight: var(--fw-semibold);
+		letter-spacing: -0.01em;
+		color: var(--fg);
+	}
+	> .sidebar-body {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior-y: contain;
+		padding: 10px 10px 14px;
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+	}
+	.sidebar-section {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.sidebar-section[hidden] {
+		display: none;
+	}
+	.sidebar-section-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 4px;
+		padding: 2px 2px 2px 10px;
+	}
+	.heading {
+		padding: 2px 10px;
+		font-size: 0.6875rem;
+		font-weight: var(--fw-semibold);
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.sidebar-section-head > .heading {
+		padding: 0;
+	}
+	.quiet.new-channel-btn {
+		width: 24px;
+		height: 24px;
+		min-height: 24px;
+		padding: 0;
+		border-radius: var(--radius-sm);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+	.channel-list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.channel-link,
+	.settings-link {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 6px 10px;
+		border-radius: var(--radius-md);
+		text-decoration: none;
+		color: inherit;
+		font-size: 0.875rem;
+		line-height: 1.35;
+		transition:
+			background-color 100ms ease,
+			color 100ms ease;
+	}
+	@media (pointer: fine) {
+		.channel-list {
+			gap: 1px;
+		}
+		.channel-link {
+			padding-block: 4px;
+		}
+	}
+	.ch-prefix {
+		width: 14px;
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		opacity: 0.6;
+		font-weight: var(--fw-regular);
+	}
+	.ch-prefix > .lock {
+		width: 13px;
+		height: 13px;
+		margin: 0;
+	}
+	.ch-name {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.channel-link.has-unread {
+		color: var(--fg);
+		font-weight: var(--fw-semibold);
+	}
+	.channel-link.has-unread > .ch-prefix {
+		opacity: 0.85;
+	}
+	.unread-badge {
+		margin-left: auto;
+		min-width: 19px;
+		height: 18px;
+		padding: 0 6px;
+		border-radius: 999px;
+		background-color: var(--accent-bg);
+		color: #ffffff;
+		font-size: 0.6875rem;
+		font-weight: var(--fw-semibold);
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+	.unread-badge.thread-unread-badge {
+		background-color: var(--accent-tint);
+		color: var(--accent);
+		border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+	}
+	.guest-blurb {
+		margin: 0 var(--space-2);
+		padding: var(--space-3);
+		border-radius: var(--radius-md);
+		background: light-dark(#eef1f7, #22242c);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		font-size: 0.8125rem;
+		line-height: 1.45;
+		color: var(--muted);
+	}
+	.guest-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-3);
+		font-size: 0.75rem;
+	}
+	> .sidebar-foot.guest-foot {
+		padding: 0 var(--space-3) env(safe-area-inset-bottom);
+		gap: var(--space-2);
+	}
+	> .sidebar-foot.guest-foot > .primary {
+		flex: 1;
+		min-width: 0;
+		padding: 0 var(--space-3);
+	}
+	@media (hover: hover) {
+		.channel-link:hover,
+		.settings-link:hover {
+			text-decoration: none;
+			background-color: var(--surface);
+		}
+	}
+	.channel-link[aria-current],
+	.settings-link[aria-current] {
+		background-color: var(--accent-tint);
+		color: var(--accent);
+		font-weight: var(--fw-semibold);
+	}
+	@media (hover: hover) {
+		.channel-link[aria-current]:hover,
+		.settings-link[aria-current]:hover {
+			background-color: var(--accent-tint-hover);
+		}
+	}
+	.channel-link[aria-current] > .ch-prefix {
+		color: var(--accent);
+		opacity: 0.85;
+	}
+	.channel-list.other .channel-link {
+		color: var(--muted);
+	}
+	@media (hover: hover) {
+		.channel-list.other .channel-link:hover {
+			color: var(--fg);
+		}
+	}
+	.channel-list.other .channel-link[aria-current] {
+		color: var(--accent);
+	}
+	> .sidebar-foot {
+		height: calc(var(--pane-foot) + env(safe-area-inset-bottom));
+		padding: 0 10px env(safe-area-inset-bottom) 12px;
+		border-top: 1px solid var(--divider);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		flex-shrink: 0;
+	}
+	> .sidebar-foot > .me-btn {
+		min-width: 0;
+		min-height: 34px;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 4px 8px 4px 4px;
+		border-radius: var(--radius-md);
+		color: var(--fg);
+		font-size: 0.875rem;
+		font-weight: var(--fw-medium);
+	}
+	> .sidebar-foot > .me-btn > .me-av {
+		width: 26px;
+		height: 26px;
+		font-size: 0.6875rem;
+		flex-shrink: 0;
+	}
+	> .sidebar-foot > .me-btn > .me {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	> .sidebar-foot > .settings-link {
+		padding: 5px 8px;
+		font-size: 0.8125rem;
+		color: var(--accent);
+		flex-shrink: 0;
+	}
+	> .sidebar-foot > .settings-link[aria-current] {
+		color: var(--accent);
+	}
+	:is(.channel-link, .settings-link):is(:active, .pressed) {
+		background-color: var(--surface-active);
+		transition: none;
+	}
+	@media (pointer: coarse) {
+		> .sidebar-body {
+			gap: var(--space-2);
+			padding: var(--space-2);
+		}
+		.sidebar-section,
+		.channel-list {
+			gap: 0;
+		}
+		.sidebar-section-head {
+			padding: 0 0 0 var(--space-3);
+		}
+		.heading {
+			font-size: 0.8125rem;
+		}
+		.channel-link,
+		.settings-link,
+		> .sidebar-foot > .me-btn {
+			min-height: 36px;
+			font-size: 1rem;
+		}
+		.channel-link,
+		.settings-link {
+			padding: 0 var(--space-3);
+		}
+		.quiet.new-channel-btn {
+			width: 36px;
+			height: 36px;
+		}
+	}
+	> .sidebar-head > .search-button {
+		margin-left: auto;
+	}
+}

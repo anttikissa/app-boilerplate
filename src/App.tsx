@@ -1,7 +1,29 @@
-// The web client's root: global styles, then the old entry until the screens move to components.
+// Start the live store before showing the workspace or its sign-in screen.
 import './style.css'
-import './main'
+import { appView } from './views'
+import Auth from './routes/Auth'
+import { copy } from './copy'
+import { start } from './state'
 
+const BUILD_DEV = import.meta.env.DEV
+
+if (BUILD_DEV) {
+	document.querySelector('meta[name=theme-color]')!.setAttribute('content', '#f3821d')
+	document.documentElement.classList.add('dev')
+	document.title = `${copy.dev} - ${document.title}`
+}
+navigator.serviceWorker?.register('/sw.js')
+// iOS Safari applies :active press styles on touch only when the page has a touchstart listener.
+document.addEventListener('touchstart', () => {}, { passive: true })
+const gallery = BUILD_DEV && location.pathname === '/components' ? (await import('./components')).galleryView : null
+const mode = gallery ? null : await start()
+document.getElementById('loading')?.remove()
 export default function App() {
-	return null
+	if (gallery) return gallery()
+	return (
+		<>
+			{matchMedia('(display-mode: standalone)').matches && <div class="status-strip" />}
+			{mode === 'auth' ? <Auth /> : appView()}
+		</>
+	)
 }

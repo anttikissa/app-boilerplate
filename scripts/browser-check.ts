@@ -188,7 +188,7 @@ async function signup(p: Page, username: string) {
 		set('password', 'browser-check-password')
 		dlg.querySelector('form').requestSubmit()
 	})()`)
-	await p.until(`document.querySelector('.sidebar .me')?.textContent === ${JSON.stringify(username)}`, 'signup')
+	await p.until(`document.querySelector('.Sidebar .me')?.textContent === ${JSON.stringify(username)}`, 'signup')
 }
 
 // The people's messages in the open timeline as "author: text [reactions]"; system lines are left out.
@@ -496,7 +496,7 @@ try {
 	assert.equal(await bob.evaluate(bottomPixel), bottom, 'marking unread keeps the last message in view')
 	await bob.evaluate(`document.querySelector('.channel .back').click()`)
 	await bob.until(`location.pathname === '/'`, 'channel list')
-	const channelLink = `document.querySelector('.sidebar a[href="/c/${longChannel}"]')`
+	const channelLink = `document.querySelector('.Sidebar a[href="/c/${longChannel}"]')`
 	await bob.evaluate(`${channelLink}.click()`)
 	await bob.until(`${newest} && ${channelLink}.querySelector('.unread-badge')`, 'reopened channel stays unread')
 	assert.ok(
@@ -522,7 +522,7 @@ try {
 		await new Promise((r) => setTimeout(r, 80));
 		const rows = [...document.querySelectorAll('.timeline .message')];
 		for (const el of rows) el.__orig = el.id;
-		const fooLi = document.querySelector('.sidebar a[href="/c/${fooChannel}"]').closest('li');
+		const fooLi = document.querySelector('.Sidebar a[href="/c/${fooChannel}"]').closest('li');
 		fooLi.__origChannel = '${fooChannel}';
 		window.__mutated = new Set();
 		const obs = new MutationObserver((list) => {
@@ -563,14 +563,14 @@ try {
 	await bob.until(
 		`document.getElementById('m-${m10}')?.querySelector('.text')?.textContent?.startsWith('Edited line 1') &&
 		 document.getElementById('m-${m11}')?.querySelector('.text')?.textContent === 'Message deleted' &&
-		 document.querySelector('.sidebar a[href="/c/${fooChannel}"]')?.textContent === '#bar'`,
+		 document.querySelector('.Sidebar a[href="/c/${fooChannel}"]')?.textContent === '#bar'`,
 		'sleep-wake catch-up for edit, delete, and channel rename',
 	)
 	await sleep(100)
 	const syncResult = await bob.evaluate(`(() => {
 		const rows = [...document.querySelectorAll('.timeline .message')];
 		const allPreserved = rows.length === 1000 && rows.every((el) => el.__orig === el.id);
-		const fooLi = document.querySelector('.sidebar a[href="/c/${fooChannel}"]').closest('li');
+		const fooLi = document.querySelector('.Sidebar a[href="/c/${fooChannel}"]').closest('li');
 		return {
 			allPreserved,
 			mutated: [...window.__mutated].sort(),
@@ -719,19 +719,15 @@ try {
 		input.files = dt.files;
 		input.dispatchEvent(new Event('change'));
 	})`
-	const beforeAttachCount = await alice.evaluate(`document.querySelectorAll('.timeline .message').length`)
 	await alice.evaluate(`(${attachPngs})(document.querySelector('.composer input[type="file"]'), [['one.png', 40, 30]])`)
 	await alice.until(
 		`document.querySelector('.composer .pending-image:not(.uploading)') !== null`,
 		'composer image uploaded',
 	)
 	await alice.evaluate(`document.querySelector('.composer button.primary').click()`)
-	await alice.until(
-		`document.querySelectorAll('.timeline .message').length === ${beforeAttachCount + 1}`,
+	const imgPostId = await alice.until(
+		`document.querySelector('.timeline .message[id] img[alt="one.png"]')?.closest('.message').id`,
 		'image-only message posted',
-	)
-	const imgPostId = await alice.evaluate(
-		`document.querySelectorAll('.timeline .message')[document.querySelectorAll('.timeline .message').length - 1].id`,
 	)
 	const imgPostCheck = await alice.evaluate(`(() => {
 		const m = document.getElementById('${imgPostId}');

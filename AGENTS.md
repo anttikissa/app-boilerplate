@@ -449,6 +449,8 @@ cannot fill a limited result list and hide the expected match.
 
 Tests never use the network. Delete a flaky test; never retry it,
 lengthen its timeout or skip it. Test behavior, not source text.
+When checking a posted message, wait for its confirmed row with a server
+ID. The pending row appears before the server confirms the post.
 
 ## Git
 
