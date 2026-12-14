@@ -1,5 +1,6 @@
 /* Hello web client styles: crisp neutral surfaces, blue accents, and responsive multi-pane layout. */
-@import './chat-style.css';
+@import './fonts.css';
+@import './components/Range.css';
 :root {
 	color-scheme: light dark;
 	--bg: light-dark(#ffffff, #141519);
@@ -131,10 +132,10 @@ html:has(.app) body {
 		height: calc(100% + 1px);
 		padding-top: 1px;
 	}
-	:is(.sidebar-body, .Settings > .body, .search-scroll, .profile-body, .style-controls) {
+	:is(.sidebar-body, .Settings > .body, .search-scroll, .profile-body, .ChatStyle .controls) {
 		position: relative;
 	}
-	:is(.sidebar-body, .Settings > .body, .search-scroll, .profile-body, .style-controls)::after {
+	:is(.sidebar-body, .Settings > .body, .search-scroll, .profile-body, .ChatStyle .controls)::after {
 		content: '';
 		position: absolute;
 		top: 0;

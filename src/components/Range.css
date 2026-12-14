@@ -1,0 +1,57 @@
+/* A thin track with a round thumb; the real input stays underneath for keyboard and screen readers. */
+.Range {
+	position: relative;
+	display: flex;
+	align-items: center;
+	width: 100%;
+	height: 52px;
+	cursor: pointer;
+	> input[type='range'] {
+		appearance: none;
+		pointer-events: none;
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		min-height: 0;
+		height: 6px;
+		border: 0;
+		border-radius: 4px;
+		background: linear-gradient(to right, var(--accent) var(--fill), var(--divider) var(--fill));
+		box-shadow: none;
+		&::-webkit-slider-thumb {
+			appearance: none;
+			opacity: 0;
+			width: 26px;
+			height: 26px;
+		}
+		&::-moz-range-thumb {
+			opacity: 0;
+			width: 26px;
+			height: 26px;
+		}
+	}
+	> span {
+		position: absolute;
+		left: var(--fill);
+		translate: calc(-1 * var(--fill));
+		height: 26px;
+		width: 26px;
+		border-radius: 50%;
+		border: 2px solid var(--bg);
+		background: var(--accent);
+		touch-action: none;
+	}
+	@media (hover: hover) {
+		> input:focus-visible + span {
+			border: 1px solid var(--fg);
+		}
+	}
+	@media (forced-colors: active) {
+		> span {
+			background: Highlight;
+		}
+		> input[type='range'] {
+			background: CanvasText;
+		}
+	}
+}

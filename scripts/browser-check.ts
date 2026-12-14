@@ -985,6 +985,15 @@ try {
 	)
 	await alice.go('/settings')
 	await alice.until(`document.querySelector('.Settings') !== null`, 'settings page')
+	await alice.go('/settings/chat-style')
+	await alice.until(`document.querySelector('.ChatStyle .options.size button') !== null`, 'chat style page')
+	await alice.evaluate(`[...document.querySelectorAll('.ChatStyle .options.size button')].at(-1).click()`)
+	await alice.until(
+		`getComputedStyle(document.documentElement).getPropertyValue('--chat-size') === '17px' && document.querySelector('.ChatStyle .options.size button:last-child').ariaPressed === 'true'`,
+		'chat style picks a size',
+	)
+	await alice.evaluate(`document.querySelector('.ChatStyle .back').click()`)
+	await alice.until(`document.querySelector('.Settings') !== null`, 'back to settings')
 	await alice.evaluate(
 		`[...document.querySelectorAll('.Settings button')].find((b) => b.textContent === "What's new?").click()`,
 	)

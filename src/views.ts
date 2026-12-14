@@ -87,7 +87,8 @@ import {
 	unpinMessage,
 } from './state'
 import Settings from './routes/Settings'
-import { applyChatStyle, chatStyleView } from './chat-style'
+import { applyChatStyle } from './lib/chatStyle'
+import ChatStyle from './routes/ChatStyle'
 import { bindProfileTrigger, profilePane } from './profile'
 import {
 	broadcastBannerView,
@@ -241,14 +242,7 @@ export function authView() {
 }
 
 export function appView() {
-	let editor: ReturnType<typeof chatStyleView> | undefined
-	bind(
-		() => ({ ...state.chatStyle }),
-		(style) => {
-			applyChatStyle(style)
-			editor?.render()
-		},
-	)
+	bind(() => ({ ...state.chatStyle }), applyChatStyle)
 	const guest = !state.me
 	const channelId = () => channelOf(state.path)
 	const sidebar = h('nav', { class: 'sidebar', 'aria-label': copy.channels })
@@ -493,7 +487,7 @@ export function appView() {
 			content.replaceChildren()
 			if (mode === 'activity') return mountTsx(content, Activity)
 			if (mode === 'search') return mountSearch(content, results)
-			if (mode === '/settings/chat-style' && settings) return content.append((editor ??= chatStyleView()).el)
+			if (mode === '/settings/chat-style' && settings) return mountTsx(content, ChatStyle)
 			if (mode.startsWith('/settings')) {
 				if (settings) return mountTsx(content, Settings)
 				queueMicrotask(() => openAuthModal(false, copy.guestSettingsReason))
@@ -576,7 +570,7 @@ export function appView() {
 			'.channel .timeline',
 			'.search-view .search-scroll',
 			'.Settings > .body',
-			'.chat-style .style-controls',
+			'.ChatStyle .controls',
 			'.sidebar .sidebar-body',
 		]) {
 			const el = document.querySelector<HTMLElement>(sel)
