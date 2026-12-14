@@ -93,9 +93,37 @@ focusable descendants of the topmost open `dialog:modal` so focus
 never escapes to `document.body` or lands on the `<dialog>` container
 itself in WebKit or Safari.
 
+Web client stack: Solid 2 (RC) with Vite and `@solidjs/vite-plugin` in
+client start mode, as in Ghost. `src/App.tsx` holds the app,
+`src/Document.tsx` holds the page shell, each screen is one file in
+`src/routes/`, shared parts go in `src/components/`, and logic without
+UI goes in plain `.ts` files in `src/lib/`. `./dev` serves the client
+through Vite, so style and component changes show at once without a
+reload. Each component is one `.tsx` file with one exported component.
+Read props as `props.x`, never destructure them.
+
+Web data: one source of truth per fact, everything else derived. The
+live store owns the data; a view never copies it into its own
+`createSignal`, because a copy goes stale when a live event changes the
+source. Derive with a function or `createMemo`, and keep only data the
+source lacks in a local signal, merged inside the memo. No writes in a
+memo or effect compute; write in handlers, `onSettled` or the apply half
+of `createEffect(compute, apply)`.
+
+Web CSS: plain CSS, no frameworks. Each component has one CSS file next
+to its `.tsx`. Its root element has a class named after the component in
+PascalCase, and every rule nests under it with the child combinator
+(`.Chat { > .title {...} }`). A component styles only its own direct
+children or its own class names, never bare nested element selectors
+(`.Chat header`), because they leak into components nested in it, like
+a sheet. State is a class on the element (`.mine`, `.picked`). All
+colors, radii and type sizes are custom properties in `src/global.css`.
+
 Before writing or reviewing SolidJS code, read the installed version's
-`node_modules/solid-js/CHEATSHEET.md`. SolidJS 2.0 differs from SolidJS 1.x
-and React, especially in how writes and effects run.
+`node_modules/solid-js/skills/solid-2.0/SKILL.md` and
+`node_modules/solid-js/CHEATSHEET.md`. SolidJS 2.0 differs from SolidJS
+1.x and React, especially in how writes and effects run (no `onMount`,
+no one-argument `createEffect`, no `solid-js/store`).
 
 In the SolidJS web client, every controlled `<select>` whose
 `<option>` or `<optgroup>` children are rendered dynamically
