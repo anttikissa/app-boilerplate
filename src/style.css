@@ -112,7 +112,7 @@ textarea {
 @media (hover: hover) {
 	.text,
 	.profile-fields dd,
-	.pairing .code,
+	.Settings .code,
 	.changelog-subject {
 		-webkit-user-select: text;
 		user-select: text;
@@ -131,10 +131,10 @@ html:has(.app) body {
 		height: calc(100% + 1px);
 		padding-top: 1px;
 	}
-	:is(.sidebar-body, .settings-body, .search-scroll, .profile-body, .style-controls) {
+	:is(.sidebar-body, .Settings > .body, .search-scroll, .profile-body, .style-controls) {
 		position: relative;
 	}
-	:is(.sidebar-body, .settings-body, .search-scroll, .profile-body, .style-controls)::after {
+	:is(.sidebar-body, .Settings > .body, .search-scroll, .profile-body, .style-controls)::after {
 		content: '';
 		position: absolute;
 		top: 0;
@@ -511,7 +511,6 @@ h2 {
 .form-error:empty,
 .replying:empty,
 .status-note:empty,
-.pairing:empty,
 .actions:empty {
 	display: none;
 }
@@ -946,13 +945,11 @@ main {
 	min-height: 0;
 }
 .content > .empty,
-.content > .settings,
 .content > .search-view {
 	flex: 1 1 0;
 	min-width: 0;
 }
-.channel,
-.settings {
+.channel {
 	display: flex;
 	flex-direction: column;
 	height: 100%;
@@ -962,8 +959,7 @@ main {
 	flex: 1 1 0;
 	min-width: 0;
 }
-.channel > header,
-.settings > header {
+.channel > header {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
@@ -1285,11 +1281,6 @@ button.nick:disabled {
 	.message.continued:hover .gutter-time {
 		visibility: visible;
 	}
-}
-.profile-photo {
-	display: flex;
-	align-items: center;
-	gap: var(--space-4);
 }
 .crop-area {
 	position: relative;
@@ -2381,119 +2372,6 @@ button.attach {
 	font-size: 0.875rem;
 	padding: var(--space-1) var(--space-3);
 }
-.settings-body {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	overscroll-behavior-y: contain;
-	padding: var(--space-6) var(--space-5) var(--space-7);
-}
-.settings-content {
-	max-width: 38rem;
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-6);
-}
-.settings-section {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-	padding-bottom: var(--space-6);
-	border-bottom: 1px solid var(--divider);
-}
-.settings-section:last-child {
-	border-bottom: 0;
-	padding-bottom: 0;
-}
-.settings-section p {
-	color: var(--muted);
-	font-size: 0.9375rem;
-}
-.settings-section select {
-	width: fit-content;
-	min-width: 12rem;
-}
-.settings-section .form {
-	max-width: 24rem;
-}
-.settings-stack {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-}
-.pairing-form {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-}
-.pairing {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	padding: var(--space-4);
-	border: 1px solid var(--line);
-	border-radius: var(--radius-lg);
-	background: var(--surface);
-}
-@media (hover: hover) {
-	.pairing button:hover:not(:disabled) {
-		background-color: var(--surface-active);
-	}
-}
-.code-row {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-3);
-}
-.pairing .code {
-	font:
-		600 1.75rem/1.1 ui-monospace,
-		monospace;
-	letter-spacing: 0.2em;
-	color: var(--fg);
-}
-.sessions {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	flex-direction: column;
-}
-.sessions + .actions {
-	margin-top: var(--space-1);
-}
-.session-row {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-3);
-	padding: var(--space-3) 0;
-	border-bottom: 1px solid var(--divider);
-}
-.session-row:first-child {
-	padding-top: 0;
-}
-.session-row:last-child {
-	border-bottom: 0;
-	padding-bottom: 0;
-}
-.session-main {
-	flex: 1 1 18rem;
-	display: flex;
-	flex-direction: column;
-	gap: 3px;
-	min-width: 0;
-}
-.session-main .label {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px;
-	font-weight: var(--fw-medium);
-}
 .badge {
 	display: inline-flex;
 	align-items: center;
@@ -2975,8 +2853,7 @@ dialog.dialog-pins[open] {
 		display: inline-flex;
 		align-items: center;
 	}
-	.channel > header,
-	.settings > header {
+	.channel > header {
 		padding: env(safe-area-inset-top) var(--space-4) 0;
 	}
 	.timeline-body {
@@ -2998,9 +2875,6 @@ dialog.dialog-pins[open] {
 	}
 	html.kb .composer {
 		padding-bottom: var(--space-3);
-	}
-	.settings-body {
-		padding: var(--space-4) var(--space-4) var(--space-7);
 	}
 	dialog.message-menu[open] {
 		width: calc(100vw - 32px);
@@ -3486,14 +3360,6 @@ dialog.quick-search::backdrop {
 }
 .profile-card-more {
 	font-size: 0.875rem;
-}
-.settings-profile-summary {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-.settings-profile-name {
-	font-weight: var(--fw-semibold);
 }
 dialog.dialog-profile[open] {
 	width: min(32rem, calc(100vw - 32px));

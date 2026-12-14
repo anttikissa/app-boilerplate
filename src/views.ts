@@ -1,5 +1,5 @@
 // The web client's screens: login, the channel list, a channel's timeline and composer, and the update pill.
-// Settings live in settings.ts.
+// Settings live in routes/Settings.tsx.
 import {
 	type Attachment,
 	isImage,
@@ -86,7 +86,7 @@ import {
 	toggleReaction,
 	unpinMessage,
 } from './state'
-import { settingsView } from './settings'
+import Settings from './routes/Settings'
 import { applyChatStyle, chatStyleView } from './chat-style'
 import { bindProfileTrigger, profilePane } from './profile'
 import {
@@ -462,7 +462,7 @@ export function appView() {
 	// Old and new screens live side by side until the port ends; a component screen mounts in its own root.
 	let disposeTsx = () => {}
 	const mountTsx = (el: HTMLElement, C: () => any) => void (disposeTsx = render(C, el))
-	const settings = guest ? null : settingsView()
+	const settings = !guest
 	const results = searchView()
 	const activity = !guest
 	const owner = getOwner()
@@ -495,7 +495,7 @@ export function appView() {
 			if (mode === 'search') return mountSearch(content, results)
 			if (mode === '/settings/chat-style' && settings) return content.append((editor ??= chatStyleView()).el)
 			if (mode.startsWith('/settings')) {
-				if (settings) return content.append(settings)
+				if (settings) return mountTsx(content, Settings)
 				queueMicrotask(() => openAuthModal(false, copy.guestSettingsReason))
 				return content.append(h('p', { class: 'empty' }, copy.guestSettingsReason))
 			}
@@ -575,7 +575,7 @@ export function appView() {
 			'.thread-pane:not([hidden]) .thread-timeline',
 			'.channel .timeline',
 			'.search-view .search-scroll',
-			'.settings .settings-body',
+			'.Settings > .body',
 			'.chat-style .style-controls',
 			'.sidebar .sidebar-body',
 		]) {

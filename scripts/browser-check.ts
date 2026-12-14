@@ -943,31 +943,31 @@ try {
 	// parked status-bar tap (window scrollY 1 -> 0) scrolls the active pane to 0 and re-parks at 1.
 	await bob.go('/settings')
 	await bob.until(
-		`document.querySelector('.settings-body')?.scrollHeight > document.querySelector('.settings-body')?.clientHeight`,
+		`document.querySelector('.Settings > .body')?.scrollHeight > document.querySelector('.Settings > .body')?.clientHeight`,
 		'settings body scrolls',
 	)
 	assert.equal(
-		await bob.evaluate(`getComputedStyle(document.querySelector('.settings-body')).overscrollBehaviorY`),
+		await bob.evaluate(`getComputedStyle(document.querySelector('.Settings > .body')).overscrollBehaviorY`),
 		'contain',
 		'settings body contains overscroll',
 	)
-	await bob.evaluate(`document.querySelector('.settings-body').scrollTop = 200`)
+	await bob.evaluate(`document.querySelector('.Settings > .body').scrollTop = 200`)
 	const nearFaded = await bob.evaluate(`(() => {
-		document.querySelector('.settings > header h1').click();
-		return document.querySelector('.settings-body').classList.contains('top-fade');
+		document.querySelector('.Settings > header h1').click();
+		return document.querySelector('.Settings > .body').classList.contains('top-fade');
 	})()`)
 	assert.equal(nearFaded, false, 'near header tap smooth-scrolls without fade')
-	await bob.until(`document.querySelector('.settings-body').scrollTop === 0`, 'near header tap reaches top')
+	await bob.until(`document.querySelector('.Settings > .body').scrollTop === 0`, 'near header tap reaches top')
 	await bob.evaluate(`(async () => {
 		document.body.style.height = 'calc(100% + 1px)';
 		document.body.style.paddingTop = '1px';
 		window.scrollTo(0, 1);
 		await new Promise((r) => setTimeout(r, 750));
-		document.querySelector('.settings-body').scrollTop = 240;
+		document.querySelector('.Settings > .body').scrollTop = 240;
 		window.scrollTo(0, 0);
 	})()`)
 	await bob.until(
-		`document.querySelector('.settings-body').scrollTop === 0`,
+		`document.querySelector('.Settings > .body').scrollTop === 0`,
 		'parked status-bar tap scrolls pane to top',
 	)
 	await bob.until(`window.scrollY === 1`, 'status-bar tap re-parks window scrollY at 1')
@@ -984,9 +984,9 @@ try {
 		'update pill hidden when client matches dist/version.txt',
 	)
 	await alice.go('/settings')
-	await alice.until(`document.querySelector('.settings') !== null`, 'settings page')
+	await alice.until(`document.querySelector('.Settings') !== null`, 'settings page')
 	await alice.evaluate(
-		`[...document.querySelectorAll('.settings button')].find((b) => b.textContent === "What's new?").click()`,
+		`[...document.querySelectorAll('.Settings button')].find((b) => b.textContent === "What's new?").click()`,
 	)
 	await alice.until(`document.querySelector('dialog.dialog-changelog[open]') !== null`, 'changelog dialog opens')
 	const changelogUi = await alice.evaluate(`(() => {
