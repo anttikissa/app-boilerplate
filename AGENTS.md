@@ -93,6 +93,10 @@ focusable descendants of the topmost open `dialog:modal` so focus
 never escapes to `document.body` or lands on the `<dialog>` container
 itself in WebKit or Safari.
 
+Before writing or reviewing SolidJS code, read the installed version's
+`node_modules/solid-js/CHEATSHEET.md`. SolidJS 2.0 differs from SolidJS 1.x
+and React, especially in how writes and effects run.
+
 In the SolidJS web client, every controlled `<select>` whose
 `<option>` or `<optgroup>` children are rendered dynamically
 (`<For>` / `<Show>`) must set `selected={...}` on each `<option>` AND
