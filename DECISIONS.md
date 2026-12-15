@@ -533,6 +533,10 @@ component; later uses reuse it.
   and `GET /api/changelog` (falling back to `git HEAD` only when no
   build exists), so reloading after an update is guaranteed to clear the
   update pill.
+- The app's page shell is sent with `cache-control: no-store`. With
+  `no-cache`, Chrome still restored a two-day-old shell from disk after a
+  crash; that shell asked for `/assets/` files the next deploy had
+  removed, and the app stayed blank. A deploy keeps no old assets.
 
 ## HTTP API
 

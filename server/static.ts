@@ -31,10 +31,11 @@ async function renderHtml(
 		.replace(/<title>[^<]*<\/title>/, () => `<title>${htmlEsc(meta.title)}</title>`)
 		.replace('</head>', () => `${meta.head}</head>`)
 		.replace('<!--body-->', () => meta.body)
+	// no-store: a restored tab or Back must never start an old shell whose /assets/ files a deploy removed.
 	return new Response(html, {
 		headers: {
 			'content-type': 'text/html; charset=utf-8',
-			'cache-control': 'no-cache',
+			'cache-control': 'no-store',
 			...serviceDoc,
 			...extraHeaders,
 		},
