@@ -38,7 +38,7 @@ try {
 	const edit = { seq, text: 'Lunch at noon', edit: tid('e') }
 	const saved = await call('/api/note', 'PUT', other.token, edit)
 	assert.deepEqual(await call('/api/note', 'PUT', other.token, edit), saved)
-	assert.equal((await request('/api/note', 'PUT', token, { ...edit, text: '' })).status, 409)
+	assert.equal((await request('/api/note', 'PUT', token, { ...edit, text: '', edit: tid('e') })).status, 409)
 	const agentCode = await call<{ code: string }>('/api/pairing-codes', 'POST', token, { readOnly: true })
 	const agent = await call<{ token: string; session: { id: string } }>('/api/agent-tokens', 'POST', '', {
 		code: agentCode.code,

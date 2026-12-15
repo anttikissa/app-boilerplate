@@ -1,12 +1,14 @@
-// One pending write at a time. Keep unsaved input local until the server confirms its revision.
+// Live merge: send each edit as it happens, one at a time, and merge remote edits into the field.
+// Keep unsent text on this device until the server confirms it.
 import { createSignal } from 'solid-js'
 import { api, ApiError } from '../api'
 import { parse, stringify } from '../../shared/ason'
 import { tid } from '../../shared/tid'
+import { apply, diff, transform, type Edit } from '../../shared/edit'
 import type { Note } from '../../shared/note'
 
 declare const BUILD_VERSION: string
-type Draft = Pick<Note, 'seq' | 'text' | 'edit'>
+type Entry = Edit & { seq: number; edit: string; edited: number }
 export function editor(user: string, field: HTMLTextAreaElement) {
 	const key = 'draft:' + user
 	const [status, setStatus] = createSignal('Connecting…')
@@ -14,19 +16,14 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 	const [updated, setUpdated] = createSignal(false)
 	const [online, setOnline] = createSignal(false)
 	const [failed, setFailed] = createSignal(false)
-	let current: Note | undefined
-	let draft: Draft | undefined = parse(localStorage.getItem(key) ?? 'undefined') as Draft | undefined
-	let saving = false,
-		compositionSeq: number | undefined,
+	const draft = parse(localStorage.getItem(key) ?? 'undefined') as { seq: number; text: string } | undefined
+	let base: Note | undefined // the server text at version base.seq
+	let inflight: (Edit & { id: string }) | undefined // sent, not yet confirmed
+	let buffer: Edit | undefined // typed since, relative to base plus inflight
+	let sending = false,
+		lost = false, // failed(), readable at once after a write
 		closed = false,
 		stream: EventSource | undefined
-	let timer: ReturnType<typeof setTimeout> | undefined,
-		lastWrite = 0
-	function put(d: Draft | undefined) {
-		draft = d
-		if (d) localStorage.setItem(key, stringify(d))
-		else localStorage.removeItem(key)
-	}
 	function display(text: string) {
 		if (field.value === text) return
 		const { selectionStart: a, selectionEnd: b, selectionDirection: direction, scrollTop } = field
@@ -34,63 +31,86 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 		field.setSelectionRange(a, b, direction)
 		field.scrollTop = scrollTop
 	}
-	function render() {
-		if (!current || closed || compositionSeq !== undefined) return
+	function show() {
+		if (!base) return
+		const c = conflict()
+		if (c || inflight || buffer) localStorage.setItem(key, stringify({ seq: c ? -1 : base.seq, text: field.value }))
+		else localStorage.removeItem(key)
+		if (lost) return
+		setStatus(
+			c
+				? ''
+				: inflight || buffer
+					? 'Saving…'
+					: base.seq
+						? 'Saved at ' + new Date(base.edited).toLocaleTimeString()
+						: 'No edits yet.',
+		)
+	}
+	function clash(saved: Note) {
+		base = saved
+		inflight = buffer = undefined
+		if (field.value !== saved.text) setConflict({ mine: field.value, saved })
+	}
+	function load(note: Note) {
+		base = note
 		field.disabled = false
-		if (!saving && draft && draft.text === current.text) put(undefined)
-		const stale = draft && draft.seq !== current.seq
-		setConflict(stale ? { mine: draft!.text, saved: current } : null)
-		display(draft?.text ?? current.text)
-		if (draft) {
-			setStatus(stale ? '' : 'Saving…')
-			if (!stale && !saving) schedule()
-			return
+		display(draft?.text ?? note.text)
+		if (draft && draft.text !== note.text) {
+			if (draft.seq === note.seq) buffer = diff(note.text, draft.text)
+			else setConflict({ mine: draft.text, saved: note })
 		}
-		setFailed(false)
-		setStatus(current.seq ? 'Saved at ' + new Date(current.edited).toLocaleTimeString() : 'No edits yet.')
+		show()
 	}
-	function receive(value: Note) {
-		if (!current || value.seq > current.seq) current = value
-		if (!saving) render()
+	function send() {
+		if (inflight || !buffer || conflict()) return
+		inflight = { ...buffer, id: tid('e') }
+		buffer = undefined
+		void post()
 	}
-	function schedule() {
-		timer ??= setTimeout(save, Math.max(180, lastWrite + 1100 - Date.now()))
-	}
-	async function save() {
-		timer = undefined
-		if (!draft || saving || closed || compositionSeq !== undefined || draft.seq !== current?.seq) return
-		const sent = draft
-		saving = true
-		lastWrite = Date.now()
-		setFailed(false)
+	async function post() {
+		if (!inflight || sending) return
+		sending = true
+		const { id, ...e } = inflight
 		try {
-			const result = await api<Note>('PUT', '/api/note', sent)
-			if (closed) return
-			if (draft === sent) put(undefined)
-			else if (draft) put({ ...draft, seq: result.seq })
-			receive(result)
-		} catch (e) {
-			if (e instanceof ApiError && e.status === 409) {
-				await refresh()
+			await api('PATCH', '/api/note', { seq: base!.seq, ...e, edit: id })
+		} catch (error) {
+			if (error instanceof ApiError && error.status === 409) {
+				clash(await api<Note>('GET', '/api/note').catch(() => base!))
 			} else {
 				setStatus('Your changes are on this device only.')
-				setFailed(true)
-				return
+				setFailed((lost = true))
 			}
 		} finally {
-			saving = false
+			sending = false
 		}
-		render()
+		show()
 	}
-	async function refresh() {
-		try {
-			receive(await api<Note>('GET', '/api/note'))
-			return true
-		} catch {
-			setStatus('Could not load the note.')
-			setFailed(true)
-			return false
+	function receive(e: Entry | Note) {
+		if (!base || e.seq <= base.seq) return
+		if ('text' in e) {
+			if (inflight || buffer) clash(e)
+			else if (conflict()) setConflict({ mine: field.value, saved: (base = e) })
+			else display((base = e).text)
+			return show()
 		}
+		base = { text: apply(base.text, e), seq: e.seq, edited: e.edited, edit: e.edit }
+		if (conflict()) setConflict({ mine: field.value, saved: base })
+		else if (inflight?.id === e.edit) {
+			inflight = undefined
+			send()
+		} else {
+			// The server applied the remote edit first, so it goes first on ties.
+			let r: Edit = e
+			if (inflight) [r, inflight] = [transform(r, inflight, true), { ...transform(inflight, r), id: inflight.id }]
+			if (buffer) [r, buffer] = [transform(r, buffer, true), transform(buffer, r)]
+			const { selectionStart: a, selectionEnd: b, selectionDirection: direction, scrollTop } = field
+			const move = (at: number) => transform({ at, del: 0, ins: '' }, r).at
+			field.value = apply(field.value, r)
+			field.setSelectionRange(move(a), move(b), direction)
+			field.scrollTop = scrollTop
+		}
+		show()
 	}
 	let retry: ReturnType<typeof setTimeout> | undefined
 	function reconnect() {
@@ -99,38 +119,43 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 	}
 	async function connect() {
 		stream?.close()
-		setFailed(false)
-		if (!(await refresh())) return reconnect()
+		if (!base) {
+			try {
+				load(await api<Note>('GET', '/api/note'))
+			} catch {
+				setStatus('Could not load the note.')
+				setFailed((lost = true))
+				return reconnect()
+			}
+		}
 		if (closed) return
-		const events = (stream = new EventSource('/api/events?since=' + current!.seq))
+		const events = (stream = new EventSource(`/api/events?since=${base!.seq}&format=ason`))
 		events.addEventListener('hello', (e) => {
 			setOnline(true)
-			if (!import.meta.env.DEV && JSON.parse(e.data).version !== BUILD_VERSION) setUpdated(true)
-			render()
+			setFailed((lost = false))
+			if (!import.meta.env.DEV && (parse(e.data) as { version: string }).version !== BUILD_VERSION) setUpdated(true)
+			if (inflight) void post()
+			else send()
+			show()
 		})
-		events.onmessage = (e) => receive(JSON.parse(e.data))
+		events.onmessage = (e) => receive(parse(e.data) as Entry | Note)
 		events.onerror = () => {
 			setOnline(false)
 			if (events.readyState === EventSource.CLOSED) reconnect()
 		}
 	}
 	function change() {
-		if (!current) return
-		put({ seq: draft?.seq ?? compositionSeq ?? current.seq, text: field.value, edit: tid('e') })
-		compositionSeq = undefined
-		setFailed(false)
-		render()
+		if (!base) return
+		const c = conflict()
+		if (c) setConflict({ ...c, mine: field.value })
+		else {
+			const e = diff(inflight ? apply(base.text, inflight) : base.text, field.value)
+			buffer = e.del || e.ins ? e : undefined
+			send()
+		}
+		show()
 	}
-	field.addEventListener('compositionstart', () => {
-		compositionSeq = current?.seq
-	})
-	field.addEventListener('compositionend', () => {
-		change()
-	})
-	field.oninput = () => {
-		if (compositionSeq === undefined) change()
-	}
-	if (draft) display(draft.text)
+	field.oninput = change
 	return {
 		status,
 		conflict,
@@ -139,14 +164,16 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 		failed,
 		connect,
 		choose(text?: string) {
-			if (!current) return
-			put(text !== undefined && draft ? { ...draft, text, seq: current.seq, edit: tid('e') } : undefined)
-			render()
+			if (!base) return
+			setConflict(null)
+			display(text ?? base.text)
+			if (text !== undefined) buffer = { at: 0, del: base.text.length, ins: text }
+			send()
+			show()
 		},
 		stop() {
 			closed = true
 			stream?.close()
-			clearTimeout(timer)
 			clearTimeout(retry)
 		},
 	}

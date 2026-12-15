@@ -28,9 +28,8 @@ try {
 	await a.until("document.querySelector('[role=status]').innerText.includes('Saved')", 'save')
 	await b.offline(false)
 	await b.evaluate("document.querySelector('.Note button').click()")
-	await b.until("document.querySelector('.Note aside')", 'conflict')
-	await b.evaluate("document.querySelector('aside button').click()")
-	await b.until(field + ".value==='Lunch at noon!'", 'saved version')
+	await a.until(field + ".value==='Lunch at noon!Later'", 'merged on the writer')
+	await b.until(field + ".value==='Lunch at noon!Later'", 'merged on the reader')
 	await a.evaluate("document.querySelector('main .stack > button').click()")
 	await a.until("document.querySelector('dialog[open]')", 'devices')
 	await a.evaluate(
