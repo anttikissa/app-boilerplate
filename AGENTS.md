@@ -131,9 +131,11 @@ no one-argument `createEffect`, no `solid-js/store`).
 A dialog or menu is a component in the tree, shown by a signal through
 `<Show>`; short questions from handlers go through
 `await confirmDialog()`, which passes only text. Never build JSX in an
-event handler or after an `await`: its reactive parts have no owner,
-leak and warn `NO_OWNER_EFFECT`. Keep the dev console free of Solid
-warnings.
+event handler, after an `await` or in an effect's apply half: its
+reactive parts have no owner, leak and warn `NO_OWNER_EFFECT`, or halt
+Solid with `PRIMITIVE_IN_EFFECT_CALLBACK`. Render changing content
+through `<Show>` or `<For>` instead of `replaceChildren`. Keep the dev
+console free of Solid warnings.
 
 In the SolidJS web client, every controlled `<select>` whose
 `<option>` or `<optgroup>` children are rendered dynamically
