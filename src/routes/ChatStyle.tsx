@@ -1,5 +1,5 @@
 // Preview the account's chat typography for channels and threads.
-import { createSignal, For, onSettled, Show } from 'solid-js'
+import { createSignal, For, Show } from 'solid-js'
 import { defaults, faces, limits, messageGaps } from '../../shared/preferences'
 import Range from '../components/Range'
 import { onHeaderTopTap, topJump } from '../lib/dom'
@@ -105,7 +105,6 @@ export default function ChatStyle() {
 	let controls!: HTMLDivElement
 	const [dark, setDark] = createSignal(matchMedia('(prefers-color-scheme: dark)').matches)
 	const [sample, setSample] = createSignal(0)
-	onSettled(() => onHeaderTopTap(head, topJump(controls)))
 
 	const weight = () => (dark() ? current().dark : current().light)
 	const preset = () =>
@@ -160,7 +159,7 @@ export default function ChatStyle() {
 		)
 	}
 
-	return (
+	const view = (
 		<section class="ChatStyle">
 			<header ref={head}>
 				<a href="/settings" class="back" aria-label="Back to Settings">
@@ -274,4 +273,6 @@ export default function ChatStyle() {
 			</div>
 		</section>
 	)
+	onHeaderTopTap(head, topJump(controls))
+	return view
 }

@@ -46,7 +46,6 @@ export default function Settings() {
 	const load = async () => setSessions((await api<{ sessions: Session[] }>('GET', '/api/sessions')).sessions)
 
 	onSettled(() => {
-		onHeaderTopTap(head, topJump(body))
 		load().catch(fail)
 	})
 
@@ -68,7 +67,7 @@ export default function Settings() {
 		) as string[]
 	const available = () => state.serverVersion !== buildVersion
 
-	return (
+	const view = (
 		<section class="Settings">
 			<header ref={head}>
 				<a href="/" class="back" aria-label={copy.back}>
@@ -230,6 +229,8 @@ export default function Settings() {
 			</div>
 		</section>
 	)
+	onHeaderTopTap(head, topJump(body))
+	return view
 }
 
 function Section(props: { title: string; children: any }) {

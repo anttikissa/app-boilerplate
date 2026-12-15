@@ -45,7 +45,6 @@ export default function Profile(props: { onSetStatus: () => void }) {
 	}
 
 	onSettled(() => {
-		onHeaderTopTap(head, topJump(body))
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key !== 'Escape' || !state.profile) return
 			if (quickCardOpen() || document.querySelector('dialog[open]') || state.editing) return
@@ -56,7 +55,7 @@ export default function Profile(props: { onSetStatus: () => void }) {
 		return () => document.removeEventListener('keydown', onKey)
 	})
 
-	return (
+	const view = (
 		<aside class="Profile" aria-label={copy.profile} hidden={!state.profile}>
 			<header ref={head}>
 				<button type="button" class="back quiet" aria-label={copy.back} onClick={closeProfile}>
@@ -125,4 +124,6 @@ export default function Profile(props: { onSetStatus: () => void }) {
 			</div>
 		</aside>
 	)
+	onHeaderTopTap(head, topJump(body))
+	return view
 }

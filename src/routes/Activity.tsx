@@ -78,7 +78,6 @@ export default function Activity() {
 
 	onSettled(() => {
 		scroll.scrollTop = history.state?.activityTop ?? 0
-		onHeaderTopTap(head, topJump(scroll, { onLand: save }))
 	})
 	createEffect(
 		() => [query(), state.badge, state.activityVersion, state.renames] as const,
@@ -95,7 +94,7 @@ export default function Activity() {
 		)
 	}
 
-	return (
+	const view = (
 		<section class="Activity">
 			<header ref={head}>
 				<a href="/" class="back" aria-label={copy.backToChannels}>
@@ -168,4 +167,6 @@ export default function Activity() {
 			</div>
 		</section>
 	)
+	onHeaderTopTap(head, topJump(scroll, { onLand: save }))
+	return view
 }

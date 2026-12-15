@@ -100,11 +100,10 @@ export default function Search() {
 	}
 
 	onSettled(() => {
-		onHeaderTopTap(head, topJump(scroller))
 		return () => clearTimeout(timer)
 	})
 
-	return (
+	const view = (
 		<section class="Search">
 			<header ref={head}>
 				<button type="button" class="quiet back" aria-label={copy.back} onClick={leaveSearch}>
@@ -170,4 +169,6 @@ export default function Search() {
 			</div>
 		</section>
 	)
+	onHeaderTopTap(head, topJump(scroller))
+	return view
 }
