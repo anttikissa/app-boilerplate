@@ -1,6 +1,6 @@
 // Apply each edit to the latest text, merging one made on an older version past the edits since.
 import { maxLength } from '../../shared/note'
-import { apply, diff, transform, type Edit } from '../../shared/edit'
+import { apply, conflicts, diff, transform, type Edit } from '../../shared/edit'
 import { body, fail, privateText, pub } from '../http'
 import { ok, route } from '../route'
 import { Schema, v } from '../validate'
@@ -20,7 +20,10 @@ function save(base: number, e: Edit, id: string) {
 	if (base > current.seq) conflict()
 	const after = log.filter((x) => x.seq > base)
 	if (after.length !== current.seq - base) conflict()
-	for (const p of after) e = transform(e, p)
+	for (const p of after) {
+		if (conflicts(e, p)) conflict()
+		e = transform(e, p)
+	}
 	if (e.at + e.del > current.text.length) fail(422, 'invalid', 'The edit is outside the note.')
 	const next = apply(current.text, e)
 	if (next.length > maxLength) fail(422, 'invalid', 'Enter up to ' + maxLength + ' characters.', { field: 'ins' })

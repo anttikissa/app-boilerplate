@@ -26,4 +26,11 @@ test('edits on an older version merge, and retries apply once', async () => {
 	expect((await call('PATCH', '/api/note', token, { ...a, seq: 999, edit: 'e5' })).status).toBe(409)
 	const changes = (await call('GET', '/api/changes?since=' + (seq + 1), token)).body.changes
 	expect(changes.map((c: { ins: string }) => c.ins)).toEqual(['Dinner', '!'])
+	const version = seq + 3
+	const add = { seq: version, at: 2, del: 0, ins: 'X', edit: 'e6' }
+	const clear = { seq: version, at: 0, del: 15, ins: '', edit: 'e7' }
+	expect((await call('PATCH', '/api/note', token, add)).status).toBe(200)
+	expect((await call('PATCH', '/api/note', token, clear)).status).toBe(409)
+	expect((await call('PATCH', '/api/note', token, { ...clear, seq: version + 1, del: 16 })).status).toBe(200)
+	expect((await call('PATCH', '/api/note', token, { ...add, seq: version + 1, edit: 'e8' })).status).toBe(409)
 })

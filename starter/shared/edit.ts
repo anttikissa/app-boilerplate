@@ -20,8 +20,25 @@ export function diff(a: string, b: string, caret = b.length): Edit {
 	return { at: start, del: a.length - start - end, ins: b.slice(start, b.length - end) }
 }
 
+function swallows(a: Edit, b: Edit) {
+	return b.ins.length > 0 && a.at < b.at && a.at + a.del > b.at + b.del
+}
+
+export function conflicts(a: Edit, b: Edit) {
+	return swallows(a, b) || swallows(b, a)
+}
+
+export function rebase(pending: Edit[], remote: Edit) {
+	for (const local of pending) {
+		if (conflicts(local, remote)) return null
+		const next = transform(remote, local, true)
+		Object.assign(local, transform(local, remote))
+		remote = next
+	}
+	return remote
+}
+
 // Moves e past p, which was applied first. With eFirst, e wins a tie of two inserts at one point.
-// When one edit's deletion surrounds the other, the outer one wins and removes the inner insert.
 export function transform(e: Edit, p: Edit, eFirst = false): Edit {
 	const pEnd = p.at + p.del
 	const eEnd = e.at + e.del

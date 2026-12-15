@@ -4,11 +4,12 @@ import { createSignal } from 'solid-js'
 import { api, ApiError } from '../api'
 import { parse, stringify } from '../../shared/ason'
 import { tid } from '../../shared/tid'
-import { apply, diff, transform, type Edit } from '../../shared/edit'
+import { apply, diff, rebase, transform, type Edit } from '../../shared/edit'
 import type { Note } from '../../shared/note'
 
 declare const BUILD_VERSION: string
-type Entry = Edit & { seq: number; edit: string; edited: number }
+type Pending = Edit & { edit: string }
+type Entry = Pending & { seq: number; edited: number }
 export function editor(user: string, field: HTMLTextAreaElement) {
 	const key = 'draft:' + user
 	const [status, setStatus] = createSignal('Connecting…')
@@ -16,14 +17,15 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 	const [updated, setUpdated] = createSignal(false)
 	const [online, setOnline] = createSignal(false)
 	const [failed, setFailed] = createSignal(false)
-	const draft = parse(localStorage.getItem(key) ?? 'undefined') as { seq: number; text: string } | undefined
-	let base: Note | undefined // the server text at version base.seq
-	let inflight: (Edit & { id: string }) | undefined // sent, not yet confirmed
-	let buffer: Edit | undefined // typed since, relative to base plus inflight
-	let sending = false,
-		lost = false, // failed(), readable at once after a write
-		closed = false,
-		stream: EventSource | undefined
+	const draft = parse(localStorage.getItem(key) ?? 'undefined') as
+		| { text: string; base?: Note; pending?: Pending[] }
+		| undefined
+	const pending = draft?.pending ?? []
+	let base: Note | undefined
+	let text = ''
+	let clashing = false
+	let closed = false
+	let stream: EventSource | undefined
 	function display(text: string) {
 		if (field.value === text) return
 		const { selectionStart: a, selectionEnd: b, selectionDirection: direction, scrollTop } = field
@@ -33,77 +35,62 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 	}
 	function show() {
 		if (!base) return
-		const c = conflict()
-		if (c || inflight || buffer) localStorage.setItem(key, stringify({ seq: c ? -1 : base.seq, text: field.value }))
+		text = field.value
+		setConflict(clashing ? { mine: text, saved: base } : null)
+		if (clashing) localStorage.setItem(key, stringify({ text }))
+		else if (pending.length) localStorage.setItem(key, stringify({ base, pending, text }))
 		else localStorage.removeItem(key)
-		if (lost) return
 		setStatus(
-			c
+			clashing
 				? ''
-				: inflight || buffer
+				: pending.length
 					? 'Saving…'
 					: base.seq
 						? 'Saved at ' + new Date(base.edited).toLocaleTimeString()
 						: 'No edits yet.',
 		)
 	}
-	function clash(saved: Note) {
-		base = saved
-		inflight = buffer = undefined
-		if (field.value !== saved.text) setConflict({ mine: field.value, saved })
-	}
-	function load(note: Note) {
-		base = note
-		field.disabled = false
-		display(draft?.text ?? note.text)
-		if (draft && draft.text !== note.text) {
-			if (draft.seq === note.seq) buffer = diff(note.text, draft.text)
-			else setConflict({ mine: draft.text, saved: note })
-		}
+	function clash() {
+		pending.length = 0
+		clashing = field.value !== base!.text
+		setFailed(false)
 		show()
 	}
-	function send() {
-		if (inflight || !buffer || conflict()) return
-		inflight = { ...buffer, id: tid('e') }
-		buffer = undefined
-		void post()
+	function enqueue(e: Edit) {
+		pending.push({ ...e, edit: tid('e') })
+		show()
+		if (pending.length === 1) void send()
 	}
-	async function post() {
-		if (!inflight || sending) return
-		sending = true
-		const { id, ...e } = inflight
+	async function send() {
+		const head = pending[0]
+		if (!head) return
+		const connection = stream
 		try {
-			await api('PATCH', '/api/note', { seq: base!.seq, ...e, edit: id })
+			await api('PATCH', '/api/note', { seq: base!.seq, ...head })
 		} catch (error) {
-			if (error instanceof ApiError && error.status === 409) {
-				clash(await api<Note>('GET', '/api/note').catch(() => base!))
-			} else {
-				setStatus('Your changes are on this device only.')
-				setFailed((lost = true))
-			}
-		} finally {
-			sending = false
+			if (closed || head !== pending[0] || connection !== stream) return
+			if (error instanceof ApiError && (error.status === 409 || error.status === 422)) return clash()
+			setFailed(true)
+			reconnect()
 		}
-		show()
 	}
 	function receive(e: Entry | Note) {
 		if (!base || e.seq <= base.seq) return
 		if ('text' in e) {
-			if (inflight || buffer) clash(e)
-			else if (conflict()) setConflict({ mine: field.value, saved: (base = e) })
-			else display((base = e).text)
-			return show()
-		}
-		base = { text: apply(base.text, e), seq: e.seq, edited: e.edited, edit: e.edit }
-		if (conflict()) setConflict({ mine: field.value, saved: base })
-		else if (inflight?.id === e.edit) {
-			inflight = undefined
-			send()
+			base = e
+			if (pending.length || clashing) return clash()
+			display(e.text)
 		} else {
-			// The server applied the remote edit first, so it goes first on ties.
-			let r: Edit = e
-			if (inflight) [r, inflight] = [transform(r, inflight, true), { ...transform(inflight, r), id: inflight.id }]
-			if (buffer) [r, buffer] = [transform(r, buffer, true), transform(buffer, r)]
+			base = { text: apply(base.text, e), seq: e.seq, edited: e.edited, edit: e.edit }
+			if (clashing) return show()
+			if (pending[0]?.edit === e.edit) {
+				pending.shift()
+				setFailed(false)
+				show()
+				return void send()
+			}
+			const r = rebase(pending, e)
+			if (!r) return clash()
 			const { selectionStart: a, selectionEnd: b, selectionDirection: direction, scrollTop } = field
 			const move = (at: number) => transform({ at, del: 0, ins: '' }, r).at
 			field.value = apply(field.value, r)
@@ -121,10 +108,15 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 		stream?.close()
 		if (!base) {
 			try {
-				load(await api<Note>('GET', '/api/note'))
+				base = draft?.base ?? (await api<Note>('GET', '/api/note'))
+				if (closed) return
+				field.disabled = false
+				display(draft?.text ?? base.text)
+				clashing = !pending.length && field.value !== base.text
+				show()
 			} catch {
 				setStatus('Could not load the note.')
-				setFailed((lost = true))
+				setFailed(true)
 				return reconnect()
 			}
 		}
@@ -132,11 +124,9 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 		const events = (stream = new EventSource(`/api/events?since=${base!.seq}&format=ason`))
 		events.addEventListener('hello', (e) => {
 			setOnline(true)
-			setFailed((lost = false))
+			setFailed(false)
 			if (!import.meta.env.DEV && (parse(e.data) as { version: string }).version !== BUILD_VERSION) setUpdated(true)
-			if (inflight) void post()
-			else send()
-			show()
+			void send()
 		})
 		events.onmessage = (e) => receive(parse(e.data) as Entry | Note)
 		events.onerror = () => {
@@ -144,20 +134,13 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 			if (events.readyState === EventSource.CLOSED) reconnect()
 		}
 	}
-	function change() {
-		if (!base) return
-		const c = conflict()
-		if (c) setConflict({ ...c, mine: field.value })
-		else {
-			const e = diff(inflight ? apply(base.text, inflight) : base.text, field.value)
-			buffer = e.del || e.ins ? e : undefined
-			send()
-		}
-		show()
+	field.oninput = () => {
+		if (!base || field.value === text) return
+		if (clashing) return show()
+		enqueue(diff(text, field.value, field.selectionStart))
 	}
-	field.oninput = change
 	return {
-		status,
+		status: () => (failed() && pending.length ? 'Your changes are on this device only.' : status()),
 		conflict,
 		online,
 		updated,
@@ -165,11 +148,10 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 		connect,
 		choose(text?: string) {
 			if (!base) return
-			setConflict(null)
+			clashing = false
 			display(text ?? base.text)
-			if (text !== undefined) buffer = { at: 0, del: base.text.length, ins: text }
-			send()
-			show()
+			if (text !== undefined) enqueue({ at: 0, del: base.text.length, ins: text })
+			else show()
 		},
 		stop() {
 			closed = true

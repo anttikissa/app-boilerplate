@@ -1,6 +1,6 @@
 // Two writers who edit the same text at once end with the same text.
 import { expect, test } from 'bun:test'
-import { apply, diff, transform, type Edit } from './edit'
+import { apply, diff, rebase, transform, type Edit } from './edit'
 
 test('diff finds the one changed span', () => {
 	expect(diff('Lunch at noon', 'Lunch at one')).toEqual({ at: 9, del: 4, ins: 'one' })
@@ -85,6 +85,11 @@ scenario('emoji beside typing', 'a😀b', insert(1, '😄', 2), insert(3, '!'), 
 const long = 'a'.repeat(9998)
 scenario('nearly full note', long, insert(0, 'L'), insert(long.length, 'R'), 'L' + long + 'R')
 
+test('a deletion surrounding new typing needs a choice in either order', () => {
+	expect(rebase([insert(1, 'X')], remove(0, 2))).toBeNull()
+	expect(rebase([remove(0, 2)], insert(1, 'X'))).toBeNull()
+})
+
 function writer(text: string) {
 	const pending: Edit[] = []
 	return {
@@ -98,11 +103,7 @@ function writer(text: string) {
 		},
 		send: () => pending.shift(),
 		receive(remote: Edit) {
-			for (const [i, local] of pending.entries()) {
-				pending[i] = transform(local, remote)
-				remote = transform(remote, local, true)
-			}
-			text = apply(text, remote)
+			text = apply(text, rebase(pending, remote)!)
 		},
 	}
 }

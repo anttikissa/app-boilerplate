@@ -30,6 +30,31 @@ try {
 	await b.evaluate("document.querySelector('.Note button').click()")
 	await a.until(field + ".value==='Lunch at noon!Later'", 'merged on the writer')
 	await b.until(field + ".value==='Lunch at noon!Later'", 'merged on the reader')
+	await a.evaluate(`{
+		const request = window.fetch
+		window.fetch = (url, options) => {
+			if (options?.method !== 'PATCH') return request(url, options)
+			window.fetch = request
+			return new Promise(resolve => {
+				window.sendFirst = () => { const response = request(url, options); window.finishFirst = () => resolve(response) }
+			})
+		}
+	}`)
+	for (const [at, text] of [
+		[999, '?'],
+		[0, 'L'],
+		[999, 'R'],
+	] as const) {
+		await a.evaluate(`${field}.focus(); ${field}.setSelectionRange(${at}, ${at})`)
+		await a.command('Input.insertText', { text })
+	}
+	await b.evaluate(`${field}.focus(); ${field}.setSelectionRange(1, 1)`)
+	await b.command('Input.insertText', { text: 'X' })
+	const merged = field + ".value==='LLXunch at noon!Later?R'"
+	await a.until(merged, 'middle insertion between queued edits')
+	await a.evaluate('window.sendFirst()')
+	await b.until(merged, 'all queued edits before the first HTTP response')
+	await a.evaluate('window.finishFirst()')
 	await a.evaluate("document.querySelector('main .stack > button').click()")
 	await a.until("document.querySelector('dialog[open]')", 'devices')
 	await a.evaluate(

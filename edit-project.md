@@ -6,8 +6,7 @@ reconnect fix, the offline toggle and the clash panel are already built.
 
 1. **Edits per second: at most 50 per account.** A fast typist writes
    500 words a minute, about 50 characters a second. The client sends
-   one edit at a time and collects keypresses while an edit is in
-   flight, so a fast connection sends about 20 requests a second. Note
+   one edit at a time and queues each new input separately. Note
    edits get their own server limit of 3,000 a minute per account. All
    other writes keep 60 a minute. Agents send whole sentences in one
    edit.
@@ -37,8 +36,8 @@ server applied first:
   Two inserts at the same point: `p` goes first, so `e` shifts.
 - `p` starts at or after the end of `e`'s span: `e` is unchanged.
 - The spans overlap: `e` drops the part `p` already removed and keeps
-  the rest. If `e`'s span covers `p`'s on both sides, `e` also removes
-  `p.ins`, because one span cannot skip it.
+  the rest. If a deletion surrounds another writer's insertion, the
+  server and client require a choice before either edit can erase it.
 
 Its header comment says that this suits short texts of a few kB, where
 each keypress can send its edit with version info. It is not meant for
@@ -76,23 +75,21 @@ large documents. Server tests cover `transform` and `diff`.
 
 ## Client (`src/lib/note.ts`)
 
-1. **State:** `base` is the server text at version `seq`. `inflight` is
-   the one edit sent and not yet confirmed. `buffer` is one edit that
-   holds all typing since then, relative to `base` plus `inflight`.
-2. **On input:** `diff` the field against `base` plus `inflight` to get
-   `buffer`. If nothing is in flight, send it at once.
-3. **Send:** PATCH with `{ seq, ...edit, edit: tid('e') }`. Keep the
-   draft in localStorage as now, until it is confirmed.
-4. **Confirm:** the stream delivers events in `seq` order. An event
-   whose `edit` id matches `inflight` confirms it: apply it to `base`,
-   then send `buffer` if it is not empty. The PATCH response only
-   reports errors.
-5. **Remote edit `r`:** apply `r` to `base`. Then `r1 = transform(r,
-   inflight)`, `inflight = transform(inflight, r)`, `r2 = transform(r1,
-   buffer)` and `buffer = transform(buffer, r1)`. On ties, `r` wins,
-   since the server applied it first. Apply `r2` to the field.
-6. **Cursor:** move both selection ends past `r2` as zero-length
-   inserts, and keep the field's scroll position.
+1. **State:** Keep the confirmed note and a queue of unconfirmed edits.
+   Persist both with the draft. Never turn separate inputs into one
+   replacement, even after a reload.
+2. **On input:** Compare the field with its previous value using the
+   new caret position. Append the edit with its own stable ID.
+3. **Send:** Send the first edit when the queue becomes nonempty.
+   Retry it after reconnecting with the same ID.
+4. **Confirm:** Only a matching stream event removes the first edit.
+   Send the next immediately. Ignore late request failures for edits
+   already confirmed. Retry a failed save even if the stream stayed up.
+5. **Remote edit:** Move the remote edit through the queue in order,
+   adjusting each local edit in turn. The remote edit wins ties. Apply
+   the resulting edit to the field.
+6. **Cursor:** Move both selection ends past the resulting edit as
+   zero-length inserts. Keep the field's scroll position.
 7. **Snapshot event:** set `base` to it. If edits are pending, show the
    clash panel.
 8. **409:** show the clash panel, which is already built: My changes
