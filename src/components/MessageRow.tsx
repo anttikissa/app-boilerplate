@@ -40,27 +40,23 @@ function pendingMessageView(id: string) {
 	const author = state.me!
 	const photo = <Avatar user={author} />
 	const status = (<span class="meta" role="status" />) as HTMLSpanElement
-	const recovery = (<div />) as HTMLDivElement
-	createEffect(
-		() => (state.pendingSends[id]?.refusal ? 'refused' : state.pendingSends[id]?.uncertain ? 'uncertain' : ''),
-		(kind) => {
-			if (!kind) return recovery.replaceChildren()
-			const uncertain = kind === 'uncertain'
-			const action = uncertain ? () => sendAgain(id) : () => editPendingMessage(id)
-			recovery.replaceChildren(
-				...(uncertain ? [(<p class="meta">{copy.mayHavePosted}</p>) as HTMLParagraphElement] : []),
-				(
-					<div class="actions">
-						<button type="button" class="quiet" onClick={action}>
-							{uncertain ? copy.sendAgain : copy.edit}
-						</button>
-						<button type="button" class="quiet" onClick={() => discardSend(id)}>
-							{copy.discard}
-						</button>
-					</div>
-				) as HTMLDivElement,
-			)
-		},
+	const uncertain = () => !state.pendingSends[id]?.refusal && !!state.pendingSends[id]?.uncertain
+	const recovery = (
+		<div>
+			<Show when={state.pendingSends[id]?.refusal || state.pendingSends[id]?.uncertain}>
+				<Show when={uncertain()}>
+					<p class="meta">{copy.mayHavePosted}</p>
+				</Show>
+				<div class="actions">
+					<button type="button" class="quiet" onClick={() => (uncertain() ? sendAgain(id) : editPendingMessage(id))}>
+						{uncertain() ? copy.sendAgain : copy.edit}
+					</button>
+					<button type="button" class="quiet" onClick={() => discardSend(id)}>
+						{copy.discard}
+					</button>
+				</div>
+			</Show>
+		</div>
 	)
 	createEffect(
 		() => {
@@ -200,7 +196,20 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 			openMessageMenu(snapshot(deep(m)), el, { x: r.left, y: r.bottom + 4 }, { inThread })
 		},
 	}) as HTMLElement
-	const pinSlot = (<div class="pin-slot" hidden={true} />) as HTMLDivElement
+	const pinnedBy = () => {
+		const m = state.messages[id]
+		return m && !m.deletedAt && m.pinned ? nameOf(m.pinned.by) : ''
+	}
+	const pinSlot = (
+		<div class="pin-slot" hidden={!pinnedBy()}>
+			<Show when={pinnedBy()}>
+				<div class="pinned-badge">
+					{pinIcon()}
+					<span>{copy.pinnedBy(pinnedBy())}</span>
+				</div>
+			</Show>
+		</div>
+	) as HTMLDivElement
 	const broadcastBanner = inThread ? null : (BroadcastBanner({ id }) as HTMLElement)
 	const alsoSentEl = inThread
 		? ((
@@ -266,9 +275,21 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 			{copy.edited}
 		</span>
 	) as HTMLSpanElement
-	const editSlot = (<div class="edit-slot" hidden={true} />) as HTMLDivElement
-	const filesEl = (<div class="files" hidden={true} />) as HTMLDivElement
-	const previewsEl = (<div class="previews" hidden={true} />) as HTMLDivElement
+	const editSlot = (
+		<div class="edit-slot" hidden={state.editing !== id}>
+			<Show when={state.editing === id}>{editorView()}</Show>
+		</div>
+	)
+	const filesEl = (
+		<div class="files" hidden={state.editing === id || !state.messages[id]?.files.length}>
+			<For each={state.messages[id]?.files ?? []}>{(f) => fileView(id, f)}</For>
+		</div>
+	)
+	const previewsEl = (
+		<div class="previews" hidden={!state.messages[id]?.previews?.length}>
+			<For each={state.messages[id]?.previews ?? []}>{previewView}</For>
+		</div>
+	)
 	const reactionPillsEl = (
 		<span class="reaction-pills">
 			<For each={state.messages[id]?.reactions.map((r) => r.emoji) ?? []}>
@@ -366,29 +387,6 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 		() => !!state.messages[id]?.deletedAt,
 		(deleted) => void el.classList.toggle('deleted', deleted),
 	)
-	createEffect(
-		() => {
-			const m = state.messages[id]
-			if (!m || m.deletedAt || !m.pinned) return null
-			return nameOf(m.pinned.by)
-		},
-		(by) => {
-			if (!by) {
-				pinSlot.hidden = true
-				pinSlot.replaceChildren()
-				return
-			}
-			pinSlot.hidden = false
-			pinSlot.replaceChildren(
-				(
-					<div class="pinned-badge">
-						{pinIcon()}
-						<span>{copy.pinnedBy(by)}</span>
-					</div>
-				) as HTMLDivElement,
-			)
-		},
-	)
 	if (alsoSentEl) {
 		createEffect(
 			() => {
@@ -441,47 +439,16 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 		() => !state.messages[id]?.deletedAt && !!state.messages[id]?.editedAt,
 		(edited) => void (editedEl.hidden = !edited),
 	)
-	let disposeEdit: (() => void) | null = null
-	onCleanup(() => disposeEdit?.())
-	const syncFilesHidden = () => {
-		filesEl.hidden = state.editing === id || !(state.messages[id]?.files.length ?? 0)
+	// The <Show> owns the editor, so closing it or removing the row disposes the editor.
+	function editorView() {
+		const editor = messageEditor(
+			state.messages[id]!,
+			(text, files) => editMessage(id, text, files),
+			() => setState((s) => void (s.editing = null)),
+		)
+		onCleanup(editor.dispose)
+		return editor.el
 	}
-	createEffect(
-		() => state.messages[id]?.files.map((f) => f.file).join() ?? '',
-		() => {
-			const files = state.messages[id]?.files ?? []
-			syncFilesHidden()
-			filesEl.replaceChildren(...files.map((f) => fileView(id, f)))
-		},
-	)
-	createEffect(
-		() => JSON.stringify(state.messages[id]?.previews ?? []),
-		() => {
-			const previews = state.messages[id]?.previews ?? []
-			previewsEl.hidden = !previews.length
-			previewsEl.replaceChildren(...previews.map(previewView))
-		},
-	)
-	createEffect(
-		() => state.editing === id,
-		(editing) => {
-			editSlot.hidden = !editing
-			syncFilesHidden()
-			disposeEdit?.()
-			disposeEdit = null
-			if (editing) {
-				const editor = messageEditor(
-					state.messages[id],
-					(text, files) => editMessage(id, text, files),
-					() => setState((s) => void (s.editing = null)),
-				)
-				disposeEdit = editor.dispose
-				editSlot.replaceChildren(editor.el)
-			} else {
-				editSlot.replaceChildren()
-			}
-		},
-	)
 
 	createEffect(
 		() => {

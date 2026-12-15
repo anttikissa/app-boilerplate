@@ -1,6 +1,6 @@
 // Keep the reader anchored while messages, unread dividers and pane sizes change.
 import './Timeline.css'
-import { createEffect, For, onCleanup } from 'solid-js'
+import { createEffect, For, onCleanup, Show } from 'solid-js'
 import { copy } from '../copy'
 import { toast } from './Toast'
 import { topJump } from '../lib/dom'
@@ -23,8 +23,6 @@ export function Timeline(props: { id: string }) {
 	const id = props.id
 	const scroller = (<div class="timeline" />) as HTMLDivElement
 	const body = (<div class="timeline-body" />) as HTMLDivElement
-	const start = (<div class="timeline-start" />) as HTMLDivElement
-
 	const jumpLatest = JumpLatest({ channel: id }) as HTMLButtonElement
 	const updateJumpButton = () =>
 		(jumpLatest.hidden =
@@ -92,23 +90,22 @@ export function Timeline(props: { id: string }) {
 			<For each={keys()}>{row}</For>
 		</div>
 	) as HTMLDivElement
+	const start = (
+		<div class="timeline-start">
+			<Show
+				when={state.timelines[id]?.before === null}
+				fallback={
+					<button type="button" class="quiet" onClick={() => loadOlder(id)}>
+						{copy.loadOlder}
+					</button>
+				}
+			>
+				<p class="empty">{state.timelines[id]?.ids.length ? copy.firstMessage : copy.noMessages}</p>
+			</Show>
+		</div>
+	) as HTMLDivElement
 	body.append(start, items)
 	scroller.append(body)
-	const older = (
-		<button type="button" class="quiet">
-			{copy.loadOlder}
-		</button>
-	) as HTMLButtonElement
-	older.addEventListener('click', () => loadOlder(id))
-	createEffect(
-		() => [state.timelines[id]?.before, state.timelines[id]?.ids.length ?? 0] as const,
-		([before, count]) =>
-			void start.replaceChildren(
-				before === null
-					? ((<p class="empty">{count ? copy.firstMessage : copy.noMessages}</p>) as HTMLParagraphElement)
-					: older,
-			),
-	)
 
 	// Stay at the bottom while the reader is there; otherwise keep the message they look at in place,
 	// even when messages above it are edited, deleted, or gain reactions.
