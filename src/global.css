@@ -679,7 +679,9 @@ button.mention {
 	background-color: transparent;
 	background-image: none;
 	box-shadow: none;
-	line-height: inherit;
+	font: inherit;
+	font-weight: var(--fw-medium);
+	letter-spacing: inherit;
 	transition: background-color 110ms ease;
 }
 @media (hover: hover) {
