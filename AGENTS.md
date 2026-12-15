@@ -420,6 +420,10 @@ users) through the upstream API with caching, treating empty labels
 (such as `<#C123|>`) as missing (`||`, never `??`) so imported messages
 never store raw outside IDs or bare `#`.
 
+A mirror plugin passes every outside text it stores (message text,
+preview titles and texts) through one markup converter, which also
+turns links to mirrored content into links here.
+
 A mirror stores each outside value as it is. When a local field rule
 is narrower than the outside service, widen the rule in the app's own
 part, never strip or transliterate the value in the mirror.
