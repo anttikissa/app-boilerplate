@@ -36,6 +36,8 @@ import { channelView } from './Channel'
 import { lockIcon } from '../lib/icons'
 import { ChangelogDialog, UpdatePill } from '../components/UpdatePill'
 import CropDialog from '../components/Crop'
+import ConfirmDialog from '../components/ConfirmDialog'
+import MessageMenuDialog from '../components/MessageMenu'
 export default function Workspace() {
 	createEffect(
 		() => ({ ...state.chatStyle }),
@@ -212,6 +214,8 @@ export default function Workspace() {
 			<EditProfileDialog />
 			<ChangelogDialog />
 			<CropDialog />
+			<MessageMenuDialog />
+			<ConfirmDialog />
 		</div>
 	)
 }

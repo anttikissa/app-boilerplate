@@ -4,8 +4,9 @@ import type { Message } from '../../shared/chat'
 import { openAuthModal } from '../routes/Auth'
 import { nameOf } from '../../shared/chat'
 import { copy } from '../copy'
-import { deep, snapshot } from 'solid-js'
-import { dialog } from './Dialog'
+import { createSignal, deep, For, Show, snapshot } from 'solid-js'
+import Dialog from './Dialog'
+import { confirmDialog } from './ConfirmDialog'
 import { toast } from './Toast'
 import { pickEmoji } from './EmojiPicker'
 import {
@@ -23,45 +24,8 @@ import { replyIcon, textIcon, unreadIcon, pinIcon, editIcon, deleteIcon } from '
 import { toggleMessageReaction } from './Reaction'
 const emojis = ['👍', '❤️', '😂', '🎉', '😮', '😢']
 
-function confirmDeleteMessage(m: Message) {
-	const cancel = (
-		<button type="button" onClick={() => d.close()}>
-			{copy.cancel}
-		</button>
-	) as HTMLButtonElement
-	const confirm = (
-		<button
-			type="button"
-			class="danger"
-			onClick={async () => {
-				confirm.disabled = true
-				try {
-					await deleteMessage(m.id)
-					d.close()
-				} catch (e) {
-					toast((e as Error).message)
-					confirm.disabled = false
-				}
-			}}
-		>
-			{copy.delete}
-		</button>
-	) as HTMLButtonElement
-	const d = dialog(
-		copy.deleteMessageTitle,
-		[
-			(<p>{copy.deleteMessageConfirm}</p>) as HTMLParagraphElement,
-			(
-				<div class="dialog-actions">
-					{cancel}
-					{confirm}
-				</div>
-			) as HTMLDivElement,
-		],
-		cancel,
-		'dialog-compact',
-	)
-}
+type Open = { m: Message; anchor: HTMLElement; point?: { x: number; y: number }; inThread: boolean }
+const [menu, setMenu] = createSignal<Open>()
 
 export function openMessageMenu(
 	m: Message,
@@ -70,209 +34,159 @@ export function openMessageMenu(
 	opts: { inThread?: boolean } = {},
 ) {
 	anchor.dispatchEvent(new Event('message-menu', { bubbles: true }))
-	const mine = new Set(m.reactions.filter((r) => r.mine).map((r) => r.emoji))
-	const writable = !readOnly(m.channelId) && (!state.me || !!state.channels[m.channelId]?.joined)
-	const reactionButtons = [
-		...emojis.map(
-			(e) =>
-				(
-					<button
-						type="button"
-						class="menu-emoji"
-						aria-label={e}
-						aria-pressed={mine.has(e) ? 'true' : 'false'}
-						onClick={() => {
-							d.close()
-							toggleMessageReaction(m, e)
-						}}
-					>
-						{e}
-					</button>
-				) as HTMLButtonElement,
-		),
-		(
-			<button
-				type="button"
-				class="menu-emoji menu-emoji-add"
-				aria-label={copy.moreReactions}
-				title={copy.moreReactions}
-				onClick={(ev: MouseEvent) => {
-					const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect()
-					d.close()
-					if (!state.me) return openAuthModal(true, copy.guestReactReason(state.channels[m.channelId]?.name ?? ''))
-					pickEmoji(
-						anchor,
-						(emoji) => {
-							const latest = state.messages[m.id] ?? m
-							toggleMessageReaction(latest === m ? m : snapshot(deep(latest)), emoji)
-						},
-						{ custom: true, anchorRect: rect },
-					)
-				}}
-			>
-				+
-			</button>
-		) as HTMLButtonElement,
-	]
-	const replyButton =
-		m.kind || opts.inThread
-			? null
-			: ((
-					<button
-						type="button"
-						class="menu-item"
-						onClick={() => {
-							d.close()
-							openThreadRoute(m.channelId, m.threadId ?? m.id)
-						}}
-					>
-						{replyIcon()}
-						<span>{copy.replyInThread}</span>
-					</button>
-				) as HTMLButtonElement)
-	const openChannelButton =
-		!m.kind && opts.inThread && (!m.threadId || m.alsoSend)
-			? ((
-					<button
-						type="button"
-						class="menu-item"
-						onClick={() => {
-							d.close()
-							openInChannel(m.channelId, m.id)
-						}}
-					>
-						{replyIcon()}
-						<span>{copy.openInChannel}</span>
-					</button>
-				) as HTMLButtonElement)
-			: null
-	const unreadButton =
-		!m.kind && !m.deletedAt && state.me && state.channels[m.channelId]?.joined
-			? ((
-					<button
-						type="button"
-						class="menu-item"
-						onClick={() => {
-							d.close()
-							markUnreadFor(m, !!opts.inThread)
-						}}
-					>
-						{unreadIcon()}
-						<span>{copy.markAsUnread}</span>
-					</button>
-				) as HTMLButtonElement)
-			: null
-	const pinButton =
-		writable && !state.channels[m.channelId]?.mirror && !m.kind && state.me && state.channels[m.channelId]?.joined
-			? ((
-					<button
-						type="button"
-						class="menu-item"
-						onClick={() => {
-							d.close()
-							;(m.pinned ? unpinMessage(m.id) : pinMessage(m.id)).catch((x) => toast(x.message))
-						}}
-					>
-						{pinIcon()}
-						<span>{m.pinned ? copy.unpin : copy.pin}</span>
-					</button>
-				) as HTMLButtonElement)
-			: null
-	const copyButton = m.text
-		? ((
-				<button
-					type="button"
-					class="menu-item"
-					onClick={() => {
-						d.close()
-						navigator.clipboard.writeText(m.text).then(
-							() => toast(copy.textCopied),
-							(x) => toast(x.message),
-						)
-					}}
-				>
-					{textIcon()}
-					<span>{copy.copyText}</span>
-				</button>
-			) as HTMLButtonElement)
-		: null
-	const isOwn = writable && !m.kind && m.author.id === state.me?.id
-	const editButton = isOwn
-		? ((
-				<button
-					type="button"
-					class="menu-item"
-					onClick={() => {
-						d.close()
-						setState((s) => void (s.editing = m.id))
-					}}
-				>
-					{editIcon()}
-					<span>{copy.edit}</span>
-				</button>
-			) as HTMLButtonElement)
-		: null
-	const deleteButton = isOwn
-		? ((
-				<button
-					type="button"
-					class="menu-item danger"
-					onClick={() => {
-						d.close()
-						confirmDeleteMessage(m)
-					}}
-				>
-					{deleteIcon()}
-					<span>{copy.delete}</span>
-				</button>
-			) as HTMLButtonElement)
-		: null
-	const d = (
-		<dialog class="MessageMenu message-menu" aria-label={`${nameOf(m.author)} message actions`}>
-			{writable && (
-				<div class="menu-reactions" role="group" aria-label={copy.react}>
-					{reactionButtons}
-				</div>
-			)}
-			{writable &&
-				(replyButton || openChannelButton || unreadButton || pinButton || copyButton || editButton || deleteButton) && (
-					<div class="menu-divider" role="separator" />
-				)}
-			{replyButton}
-			{openChannelButton}
-			{unreadButton}
-			{pinButton}
-			{copyButton}
-			{editButton}
-			{deleteButton}
-		</dialog>
-	) as HTMLDialogElement
-	d.tabIndex = -1
-	d.addEventListener('click', (e) => {
-		if (e.target === d) d.close()
-	})
-	d.addEventListener('contextmenu', (e) => {
-		if (e.target === d) {
-			e.preventDefault()
-			d.close()
-		}
-	})
-	d.addEventListener('close', () => {
-		anchor.classList.remove('menu-open')
-		d.remove()
-	})
-	anchor.classList.add('menu-open')
-	document.body.append(d)
-	d.showModal()
-	if (point && window.innerWidth > 640) {
-		d.classList.add('anchored')
-		const rect = d.getBoundingClientRect()
-		const pad = 8
-		const left = Math.min(Math.max(pad, point.x), Math.max(pad, window.innerWidth - rect.width - pad))
-		const top = Math.min(Math.max(pad, point.y), Math.max(pad, window.innerHeight - rect.height - pad))
-		d.style.left = `${left}px`
-		d.style.top = `${top}px`
+	setMenu({ m, anchor, point, inThread: !!opts.inThread })
+}
+
+// The open message menu; the app shell renders this once.
+export default function MessageMenuDialog() {
+	return (
+		<Show when={menu()} keyed>
+			{(o) => <MessageMenu {...o} />}
+		</Show>
+	)
+}
+
+function MessageMenu(props: Open) {
+	const { m, anchor, point, inThread } = props
+	let first: HTMLButtonElement | undefined
+	const close = () => setMenu()
+	// Closes the menu, then runs the action.
+	const run = (action: () => void) => () => {
+		close()
+		action()
 	}
-	if (point) d.focus({ preventScroll: true })
-	else (replyButton ?? reactionButtons[0]).focus()
+	const writable = () => !readOnly(m.channelId) && (!state.me || !!state.channels[m.channelId]?.joined)
+	const member = () => !!state.me && !!state.channels[m.channelId]?.joined
+	const isOwn = () => writable() && !m.kind && m.author.id === state.me?.id
+	const items = () =>
+		[
+			!m.kind &&
+				!inThread && {
+					icon: replyIcon,
+					label: copy.replyInThread,
+					focus: true,
+					act: () => openThreadRoute(m.channelId, m.threadId ?? m.id),
+				},
+			!m.kind &&
+				inThread &&
+				(!m.threadId || m.alsoSend) && {
+					icon: replyIcon,
+					label: copy.openInChannel,
+					act: () => openInChannel(m.channelId, m.id),
+				},
+			!m.kind &&
+				!m.deletedAt &&
+				member() && { icon: unreadIcon, label: copy.markAsUnread, act: () => markUnreadFor(m, inThread) },
+			writable() &&
+				!state.channels[m.channelId]?.mirror &&
+				!m.kind &&
+				member() && {
+					icon: pinIcon,
+					label: m.pinned ? copy.unpin : copy.pin,
+					act: () => (m.pinned ? unpinMessage(m.id) : pinMessage(m.id)).catch((x) => toast(x.message)),
+				},
+			!!m.text && {
+				icon: textIcon,
+				label: copy.copyText,
+				act: () =>
+					navigator.clipboard.writeText(m.text).then(
+						() => toast(copy.textCopied),
+						(x) => toast(x.message),
+					),
+			},
+			isOwn() && { icon: editIcon, label: copy.edit, act: () => setState((s) => void (s.editing = m.id)) },
+			isOwn() && {
+				icon: deleteIcon,
+				label: copy.delete,
+				danger: true,
+				act: async () => {
+					if (await confirmDialog(copy.deleteMessageTitle, copy.deleteMessageConfirm, copy.delete, true))
+						await deleteMessage(m.id).catch((x) => toast(x.message))
+				},
+			},
+		].filter((x) => !!x)
+	const mine = new Set(m.reactions.filter((r) => r.mine).map((r) => r.emoji))
+	return (
+		<Dialog
+			class={point && window.innerWidth > 640 ? 'MessageMenu message-menu anchored' : 'MessageMenu message-menu'}
+			onClose={() => {
+				anchor.classList.remove('menu-open')
+				close()
+			}}
+			onOpen={(d) => {
+				anchor.classList.add('menu-open')
+				d.tabIndex = -1
+				d.setAttribute('aria-label', `${nameOf(m.author)} message actions`)
+				d.addEventListener('contextmenu', (e) => {
+					if (e.target !== d) return
+					e.preventDefault()
+					d.close()
+				})
+				if (point && window.innerWidth > 640) {
+					const rect = d.getBoundingClientRect()
+					const pad = 8
+					d.style.left = `${Math.min(Math.max(pad, point.x), Math.max(pad, window.innerWidth - rect.width - pad))}px`
+					d.style.top = `${Math.min(Math.max(pad, point.y), Math.max(pad, window.innerHeight - rect.height - pad))}px`
+				}
+				if (point) d.focus({ preventScroll: true })
+				else first?.focus()
+			}}
+		>
+			<Show when={writable()}>
+				<div class="menu-reactions" role="group" aria-label={copy.react}>
+					<For each={emojis}>
+						{(e) => (
+							<button
+								ref={(b) => e === emojis[0] && (first ??= b)}
+								type="button"
+								class="menu-emoji"
+								aria-label={e}
+								aria-pressed={mine.has(e) ? 'true' : 'false'}
+								onClick={run(() => toggleMessageReaction(m, e))}
+							>
+								{e}
+							</button>
+						)}
+					</For>
+					<button
+						type="button"
+						class="menu-emoji menu-emoji-add"
+						aria-label={copy.moreReactions}
+						title={copy.moreReactions}
+						onClick={(ev) => {
+							const rect = ev.currentTarget.getBoundingClientRect()
+							close()
+							if (!state.me) return openAuthModal(true, copy.guestReactReason(state.channels[m.channelId]?.name ?? ''))
+							pickEmoji(
+								anchor,
+								(emoji) => {
+									const latest = state.messages[m.id] ?? m
+									toggleMessageReaction(latest === m ? m : snapshot(deep(latest)), emoji)
+								},
+								{ custom: true, anchorRect: rect },
+							)
+						}}
+					>
+						+
+					</button>
+				</div>
+				<Show when={items().length}>
+					<div class="menu-divider" role="separator" />
+				</Show>
+			</Show>
+			<For each={items()}>
+				{(item) => (
+					<button
+						ref={(b) => item.focus && (first = b)}
+						type="button"
+						class={['menu-item', { danger: !!item.danger }]}
+						onClick={run(item.act)}
+					>
+						{item.icon()}
+						<span>{item.label}</span>
+					</button>
+				)}
+			</For>
+		</Dialog>
+	)
 }

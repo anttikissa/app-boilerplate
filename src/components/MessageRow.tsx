@@ -4,9 +4,9 @@ import type { Attachment, Preview } from '../../shared/chat'
 import { openAuthModal } from '../routes/Auth'
 import { isImage, isVideo, nameOf } from '../../shared/chat'
 import Avatar from './Avatar'
-import { createEffect, Show, For, deep, onCleanup, snapshot } from 'solid-js'
+import { createEffect, createSignal, Show, For, deep, onCleanup, snapshot, untrack } from 'solid-js'
 import { copy } from '../copy'
-import { dialog } from './Dialog'
+import Dialog from './Dialog'
 import MessageText from './MessageText'
 import { pickEmoji } from './EmojiPicker'
 import { tooltip } from './Tooltip'
@@ -41,6 +41,7 @@ function pendingMessageView(id: string) {
 	const photo = <Avatar user={author} />
 	const status = (<span class="meta" role="status" />) as HTMLSpanElement
 	const uncertain = () => !state.pendingSends[id]?.refusal && !!state.pendingSends[id]?.uncertain
+	const [editing, setEditing] = createSignal(false)
 	const recovery = (
 		<div>
 			<Show when={state.pendingSends[id]?.refusal || state.pendingSends[id]?.uncertain}>
@@ -48,13 +49,16 @@ function pendingMessageView(id: string) {
 					<p class="meta">{copy.mayHavePosted}</p>
 				</Show>
 				<div class="actions">
-					<button type="button" class="quiet" onClick={() => (uncertain() ? sendAgain(id) : editPendingMessage(id))}>
+					<button type="button" class="quiet" onClick={() => (uncertain() ? sendAgain(id) : setEditing(true))}>
 						{uncertain() ? copy.sendAgain : copy.edit}
 					</button>
 					<button type="button" class="quiet" onClick={() => discardSend(id)}>
 						{copy.discard}
 					</button>
 				</div>
+			</Show>
+			<Show when={editing()}>
+				<EditPending id={id} onClose={() => setEditing(false)} />
 			</Show>
 		</div>
 	)
@@ -87,20 +91,26 @@ function pendingMessageView(id: string) {
 	) as HTMLElement
 }
 
-function editPendingMessage(id: string) {
-	const p = snapshot(deep(state.pendingSends[id]))
+// Edit a refused send and send it again as a new message.
+function EditPending(props: { id: string; onClose: () => void }) {
+	const p = untrack(() => snapshot(deep(state.pendingSends[props.id])))
 	const editor = messageEditor(
 		p,
 		(text, files) => {
 			send(p.channelId, text, files, p.threadId, p.alsoSend)
-			discardSend(id)
-			d.close()
+			discardSend(props.id)
+			props.onClose()
 		},
-		() => d.close(),
+		props.onClose,
 		true,
 	)
-	const d = dialog(copy.edit, [editor.el], editor.input)
-	d.addEventListener('close', editor.dispose)
+	onCleanup(editor.dispose)
+	return (
+		<Dialog onClose={props.onClose}>
+			<h2>{copy.edit}</h2>
+			{editor.el}
+		</Dialog>
+	)
 }
 
 export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () => string[] }) {
