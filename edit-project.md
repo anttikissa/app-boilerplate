@@ -92,10 +92,10 @@ large documents. Server tests cover `transform` and `diff`.
    zero-length inserts. Keep the field's scroll position.
 7. **Snapshot event:** set `base` to it. If edits are pending, show the
    clash panel.
-8. **409:** show the clash panel, which is already built: My changes
-   and Remote changes, with Keep mine, Keep theirs and Merge. Merge
-   opens an editable box that starts with my text. Keep mine and a
-   saved merge send one edit over the whole text.
+8. **409:** show the clash panel: My changes and Remote changes, with
+   Keep mine, Keep theirs and Merge. Keep mine sends one edit over the
+   whole text. Merge shows the live saved note in the field and keeps
+   my text below it as a reference ("Your changes") until Done.
 9. **After reconnecting:** done. The client reconnects by itself every
    2 seconds and sends pending text once connected. Keep this working.
 10. **Undo:** none of our own. The browser's undo may act oddly after a

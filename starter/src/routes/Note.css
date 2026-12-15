@@ -10,9 +10,9 @@
 	&:has(> aside) > textarea {
 		display: none;
 	}
-	> aside {
+	> .reference {
 		display: grid;
-		gap: 1em;
+		gap: 0.5em;
 		min-width: 0;
 		> h2 {
 			font-size: 1em;
@@ -21,9 +21,24 @@
 		> p {
 			margin: 0;
 		}
-		> textarea {
-			resize: vertical;
-			min-height: 6em;
+		> pre {
+			font: inherit;
+			margin: 0;
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+			border: 1px solid var(--line);
+			padding: 1em;
+		}
+		> button {
+			justify-self: start;
+		}
+	}
+	> aside {
+		display: grid;
+		gap: 1em;
+		min-width: 0;
+		> p {
+			margin: 0;
 		}
 		> .choices {
 			display: flex;

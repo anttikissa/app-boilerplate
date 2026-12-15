@@ -17,10 +17,10 @@ export default function Note(props: { user: string }) {
 	) as HTMLTextAreaElement
 	const note = editor(props.user, field)
 	typeToFocus(() => field)
-	const [merging, setMerging] = createSignal(false)
-	function choose(text?: string) {
-		setMerging(false)
-		note.choose(text)
+	const [reference, setReference] = createSignal<string>()
+	function merge(mine: string) {
+		setReference(mine)
+		note.choose()
 	}
 	onSettled(() => void note.connect())
 	onCleanup(note.stop)
@@ -29,6 +29,16 @@ export default function Note(props: { user: string }) {
 			<h1>Shared note</h1>
 			<p>Everyone who signs in can read and edit this note.</p>
 			{field}
+			<Show when={reference()}>
+				{(mine) => (
+					<section class="reference">
+						<h2>Your changes</h2>
+						<p>Copy anything you need into the note above.</p>
+						<pre>{mine()}</pre>
+						<button onClick={() => setReference()}>Done</button>
+					</section>
+				)}
+			</Show>
 			<p role="status">
 				{note.status()} {note.online() ? '' : 'Waiting for a connection…'}
 			</p>
@@ -49,33 +59,11 @@ export default function Note(props: { user: string }) {
 								<pre>{c().saved.text}</pre>
 							</section>
 						</div>
-						<Show
-							when={merging()}
-							fallback={
-								<div class="choices">
-									<button onClick={() => choose(c().mine)}>Keep mine</button>
-									<button onClick={() => choose()}>Keep theirs</button>
-									<button onClick={() => setMerging(true)}>Merge</button>
-								</div>
-							}
-						>
-							{(() => {
-								const merged = (
-									<textarea aria-label="Merged text" rows="6" maxlength={maxLength} value={c().mine} />
-								) as HTMLTextAreaElement
-								return (
-									<>
-										<h2>Merged text</h2>
-										<p>Starts as my changes. Copy anything you need from the remote changes above.</p>
-										{merged}
-										<div class="choices">
-											<button onClick={() => choose(merged.value)}>Save merged text</button>
-											<button onClick={() => setMerging(false)}>Back</button>
-										</div>
-									</>
-								)
-							})()}
-						</Show>
+						<div class="choices">
+							<button onClick={() => note.choose(c().mine)}>Keep mine</button>
+							<button onClick={() => note.choose()}>Keep theirs</button>
+							<button onClick={() => merge(c().mine)}>Merge</button>
+						</div>
 					</aside>
 				)}
 			</Show>
