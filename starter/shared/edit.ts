@@ -4,12 +4,19 @@ export type Edit = { at: number; del: number; ins: string }
 
 export const apply = (text: string, e: Edit) => text.slice(0, e.at) + e.ins + text.slice(e.at + e.del)
 
-// The one span that turns a into b.
-export function diff(a: string, b: string): Edit {
-	let start = 0
-	while (start < a.length && start < b.length && a[start] === b[start]) start++
-	let end = 0
-	while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+// The caret after input disambiguates edits in repeated text. Never split a UTF-16 pair.
+export function diff(a: string, b: string, caret = b.length): Edit {
+	let start = 0,
+		end = 0
+	const limit = Math.min(a.length, b.length)
+	function matchSuffix(stop: number) {
+		while (end < stop && a.at(-1 - end) === b.at(-1 - end)) end++
+	}
+	matchSuffix(Math.min(limit, b.length - caret))
+	while (start < limit - end && a[start] === b[start]) start++
+	matchSuffix(limit - start)
+	if (start && /[\uD800-\uDBFF]/.test(a[start - 1])) start--
+	if (end && /[\uDC00-\uDFFF]/.test(a[a.length - end])) end--
 	return { at: start, del: a.length - start - end, ins: b.slice(start, b.length - end) }
 }
 

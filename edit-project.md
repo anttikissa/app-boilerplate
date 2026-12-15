@@ -25,10 +25,10 @@ reconnect fix, the offline toggle and the clash panel are already built.
 
 An edit replaces a span: `{ at, del, ins }` removes `del` UTF-16 units
 starting at `at` and inserts `ins` there. Typing, deleting and pasting
-are each one edit. The client finds it from the common start and end of
-the old and new text.
+are each one edit. Pass the caret position after input to `diff` so it
+can tell which copy of repeated text changed. Never split a UTF-16
+surrogate pair at either end of an edit.
 
-`shared/edit.ts` holds `apply(text, e)`, `diff(a, b)` and
 `shared/edit.ts` holds `apply(text, e)`, `diff(a, b, caret?)` and
 `transform(e, p)`. `transform` moves edit `e` past edit `p`, which the
 server applied first:

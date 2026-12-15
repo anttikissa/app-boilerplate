@@ -15,6 +15,23 @@ test('diff finds the one changed span', () => {
 		expect(apply(a, diff(a, b))).toBe(b)
 })
 
+test('typing at opposite ends preserves the actual insertion points', () => {
+	const text = 'a'.repeat(50)
+	const left = diff(text, 'a' + text, 1)
+	const right = diff(text, text + 'b', 51)
+	expect(apply(apply(text, right), transform(left, right))).toBe('a' + text + 'b')
+	expect(apply(apply(text, left), transform(right, left, true))).toBe('a' + text + 'b')
+	expect(diff(text, text.slice(1), 0)).toEqual({ at: 0, del: 1, ins: '' })
+})
+
+test('edits keep both halves of a UTF-16 pair together', () => {
+	const first = diff('😀', '😄')
+	const second = diff('😀', '😃')
+	expect(apply('😄', transform(second, first))).toBe('😄😃')
+	expect(apply('😃', transform(first, second, true))).toBe('😄😃')
+	expect(diff('😀', '🨀')).toEqual({ at: 0, del: 2, ins: '🨀' })
+})
+
 test('transform shifts, keeps and trims edits', () => {
 	const p = { at: 0, del: 0, ins: 'Hi ' }
 	expect(transform({ at: 5, del: 1, ins: 'x' }, p)).toEqual({ at: 8, del: 1, ins: 'x' })
