@@ -1,4 +1,6 @@
-// The live event stream (server-sent events), resuming after Last-Event-ID or ?since=.
+// The live event stream (server-sent events), resuming after Last-Event-ID or ?since=. EventSource cannot
+// send an Accept header, so ?format=ason asks for ASON.
+import { stringify } from '../../shared/ason'
 import { encode } from '../http'
 import { cursor, route } from '../route'
 import { stream } from '../sync'
@@ -12,7 +14,7 @@ export const GET = route('user', (c) => {
 		c.auth.session.expiresAt,
 		since,
 		currentVersion(),
-		(v) => encode(c.req, v),
+		(v) => (c.url.searchParams.get('format') === 'ason' ? stringify(v, 'short') : encode(c.req, v)),
 		c.ended,
 	)
 	return new Response(body, {

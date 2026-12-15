@@ -86,7 +86,10 @@ export async function fetch(req: Request, server?: Server<unknown>): Promise<Res
 				const origin = req.headers.get('origin')
 				if (write && auth.session.cookie && origin && new URL(origin).host !== url.host)
 					fail(403, 'forbidden', 'This request came from another site.')
-				if (write) limited(`writes:${auth.user.id}`, 60, 60_000, 'Too many changes.')
+				if (write)
+					r.limit
+						? limited(`${req.method} ${url.pathname}:${auth.user.id}`, r.limit, 60_000, 'Too many changes.')
+						: limited(`writes:${auth.user.id}`, 60, 60_000, 'Too many changes.')
 			}
 		}
 		let input: unknown = {}

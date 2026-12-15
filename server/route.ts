@@ -21,15 +21,21 @@ export type Result = Response | { status?: number; body?: unknown; headers?: Rec
 type Handler<B, A = Auth> = (c: Ctx<B, A>) => Result | Promise<Result>
 // public: no login; guest: public read when crawlable, else login; user: any login; owner: device login only.
 export type Access = 'public' | 'guest' | 'user' | 'owner'
-export type Route = { access: Access; schema?: BodySchema<any>; handle: Handler<any, any> }
+// limit: writes a minute per account on this route's own key, instead of the shared 60.
+export type Route = { access: Access; schema?: BodySchema<any>; handle: Handler<any, any>; limit?: number }
 
 // A file under server/api/ answers its URL path; each method it handles is an export, such as
 // `export const GET = route('user', (c) => ...)`.
 export function route(access: 'guest', handle: Handler<{}, Auth | null>): Route
 export function route(access: 'public' | 'user' | 'owner', handle: Handler<{}>): Route
-export function route<B>(access: 'public' | 'user' | 'owner', schema: BodySchema<B>, handle: Handler<B>): Route
-export function route(access: Access, a: any, b?: any): Route {
-	return { access, schema: b && a, handle: b ?? a }
+export function route<B>(
+	access: 'public' | 'user' | 'owner',
+	schema: BodySchema<B>,
+	handle: Handler<B>,
+	options?: { limit: number },
+): Route
+export function route(access: Access, a: any, b?: any, options?: { limit: number }): Route {
+	return { access, schema: b && a, handle: b ?? a, limit: options?.limit }
 }
 
 // A text field checked by its shared rule; a missing one gets the rule's message for an empty value.
