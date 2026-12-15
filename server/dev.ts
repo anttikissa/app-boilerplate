@@ -18,6 +18,7 @@ const vite = await createServer({
 		port: config.port,
 		host: config.hostname,
 		strictPort: true,
+		allowedHosts: ['.local'],
 		proxy: Object.fromEntries(runtime.paths.map((p) => [p, { target, xfwd: true }])),
 	},
 })
