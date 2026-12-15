@@ -34,7 +34,7 @@ import StatusDialog, { openStatus } from '../components/Status'
 import EditProfileDialog from '../components/EditProfile'
 import { channelView } from './Channel'
 import { lockIcon } from '../lib/icons'
-import { UpdatePill } from '../components/UpdatePill'
+import { ChangelogDialog, UpdatePill } from '../components/UpdatePill'
 export default function Workspace() {
 	createEffect(
 		() => ({ ...state.chatStyle }),
@@ -209,6 +209,7 @@ export default function Workspace() {
 			</Show>
 			<StatusDialog />
 			<EditProfileDialog />
+			<ChangelogDialog />
 		</div>
 	)
 }

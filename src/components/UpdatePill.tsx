@@ -1,9 +1,9 @@
 // Offer a reload when a new build is available.
 import './UpdatePill.css'
 import { api } from '../api'
-import { createEffect, createRoot } from 'solid-js'
+import { createSignal, For, Show } from 'solid-js'
 import { copy } from '../copy'
-import { dialog } from './Dialog'
+import Dialog from './Dialog'
 import { toast } from './Toast'
 import { buildVersion, setState, state } from '../state'
 import { time } from '../lib/time'
@@ -35,81 +35,67 @@ export function UpdatePill() {
 		</div>
 	)
 }
-const changelogTime = (iso: string) => {
-	const t = (<time datetime={iso} />) as HTMLTimeElement
-	createEffect(
-		() => state.clock,
-		(clock) => void (t.textContent = time(iso, clock)),
-	)
-	return t
+type Changelog = {
+	version: string
+	current: string | null
+	commits: { hash: string; date: string; subject: string; isNew: boolean; isCurrent: boolean }[]
 }
+const [changelog, setChangelog] = createSignal<Changelog>()
 
 export async function showChangelog() {
-	const data = await api<{
-		version: string
-		current: string | null
-		commits: { hash: string; date: string; subject: string; isNew: boolean; isCurrent: boolean }[]
-	}>('GET', `/api/changelog?since=${encodeURIComponent(buildVersion)}`)
-	const hasUpdate = data.version !== buildVersion
-	const newCount = data.commits.filter((c) => c.isNew).length
-	const summary = (
-		<p class="changelog-summary">
-			{`${copy.changelogRunning} `}
-			<code class="version-tag">{buildVersion}</code>
-			{hasUpdate
-				? [
-						` · ${copy.changelogLatest} `,
-						<code class="version-tag is-new">{data.version}</code>,
-						newCount > 0 ? ` · ${copy.changelogSummaryUpdate(newCount)}` : '',
-					]
-				: ` · ${copy.changelogSummaryUpToDate}`}
-		</p>
-	) as HTMLParagraphElement
-	const close = (
-		<button type="button" onClick={() => d.close()}>
-			{copy.close}
-		</button>
-	) as HTMLButtonElement
-	const updateBtn = hasUpdate
-		? ((
-				<button type="button" class="primary" onClick={() => location.reload()}>
-					{copy.updateApp}
-				</button>
-			) as HTMLButtonElement)
-		: null
-	let items: HTMLElement
-	const dispose = createRoot((dispose) => {
-		items = (
-			<ul class="changelog">
-				{data.commits.map((c) => (
-					<li class={`changelog-item${c.isNew ? ' is-new' : ''}${c.isCurrent ? ' is-current' : ''}`}>
-						<div class="changelog-meta">
-							<code class="changelog-hash">{c.hash}</code>
-							{c.date && changelogTime(c.date)}
-							{c.isNew && <span class="changelog-badge is-new">{copy.changelogNew}</span>}
-							{c.isCurrent && <span class="changelog-badge is-current">{copy.changelogCurrent}</span>}
+	setChangelog(await api<Changelog>('GET', `/api/changelog?since=${encodeURIComponent(buildVersion)}`))
+}
+
+// The changelog while it is open; the app shell renders this once.
+export function ChangelogDialog() {
+	return (
+		<Show when={changelog()}>
+			{(data) => {
+				const hasUpdate = () => data().version !== buildVersion
+				const newCount = () => data().commits.filter((c) => c.isNew).length
+				const close = () => setChangelog()
+				return (
+					<Dialog onClose={close} class="Changelog dialog-changelog">
+						<h2>{copy.changelog}</h2>
+						<p class="changelog-summary">
+							{`${copy.changelogRunning} `}
+							<code class="version-tag">{buildVersion}</code>
+							{hasUpdate()
+								? [
+										` · ${copy.changelogLatest} `,
+										<code class="version-tag is-new">{data().version}</code>,
+										newCount() > 0 ? ` · ${copy.changelogSummaryUpdate(newCount())}` : '',
+									]
+								: ` · ${copy.changelogSummaryUpToDate}`}
+						</p>
+						<ul class="changelog">
+							<For each={data().commits}>
+								{(c) => (
+									<li class={['changelog-item', { 'is-new': c.isNew, 'is-current': c.isCurrent }]}>
+										<div class="changelog-meta">
+											<code class="changelog-hash">{c.hash}</code>
+											{c.date && <time datetime={c.date}>{time(c.date, state.clock)}</time>}
+											{c.isNew && <span class="changelog-badge is-new">{copy.changelogNew}</span>}
+											{c.isCurrent && <span class="changelog-badge is-current">{copy.changelogCurrent}</span>}
+										</div>
+										<p class="changelog-subject">{c.subject}</p>
+									</li>
+								)}
+							</For>
+						</ul>
+						<div class="dialog-actions">
+							<button type="button" onClick={close} autofocus={!hasUpdate()}>
+								{copy.close}
+							</button>
+							<Show when={hasUpdate()}>
+								<button type="button" class="primary" autofocus={true} onClick={() => location.reload()}>
+									{copy.updateApp}
+								</button>
+							</Show>
 						</div>
-						<p class="changelog-subject">{c.subject}</p>
-					</li>
-				))}
-			</ul>
-		) as HTMLUListElement
-		return dispose
-	})
-	const d = dialog(
-		copy.changelog,
-		[
-			summary,
-			items!,
-			(
-				<div class="dialog-actions">
-					{close}
-					{updateBtn}
-				</div>
-			) as HTMLDivElement,
-		],
-		updateBtn ?? close,
-		'Changelog dialog-changelog',
+					</Dialog>
+				)
+			}}
+		</Show>
 	)
-	d.addEventListener('close', dispose)
 }
