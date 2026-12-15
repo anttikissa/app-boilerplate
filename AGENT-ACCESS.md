@@ -13,10 +13,8 @@ document covers what is specific to external agents.
 
 Serve a short, public plain-text guide at `/llms.txt` so an external
 agent can use the app without JavaScript, an account, or the source
-code. Make it discoverable from the home page in four ways:
+code. Make it discoverable from the home page:
 
-- Include a visible "Use the API" link in the static HTML served at `/`
-  (not rendered only by JavaScript).
 - Return `/llms.txt` directly on `GET /` when the request sends
   `Accept: text/markdown`.
 - Include `<link rel="service-doc" href="/llms.txt">` in the HTML
