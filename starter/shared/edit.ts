@@ -1,0 +1,29 @@
+// Live merge for short texts of a few kB, where each keypress sends its edit with a version.
+// It is not meant for large documents.
+export type Edit = { at: number; del: number; ins: string }
+
+export const apply = (text: string, e: Edit) => text.slice(0, e.at) + e.ins + text.slice(e.at + e.del)
+
+// The one span that turns a into b.
+export function diff(a: string, b: string): Edit {
+	let start = 0
+	while (start < a.length && start < b.length && a[start] === b[start]) start++
+	let end = 0
+	while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+	return { at: start, del: a.length - start - end, ins: b.slice(start, b.length - end) }
+}
+
+// Moves e past p, which was applied first. With eFirst, e wins a tie of two inserts at one point.
+// When one edit's deletion surrounds the other, the outer one wins and removes the inner insert.
+export function transform(e: Edit, p: Edit, eFirst = false): Edit {
+	const pEnd = p.at + p.del
+	const eEnd = e.at + e.del
+	if (pEnd <= e.at && !(eFirst && p.at === e.at)) return { ...e, at: e.at + p.ins.length - p.del }
+	if (p.at >= eEnd) return e
+	const before = Math.max(0, p.at - e.at)
+	const after = Math.max(0, eEnd - pEnd)
+	if (before && after) return { at: e.at, del: before + p.ins.length + after, ins: e.ins }
+	if (p.at < e.at && pEnd > eEnd) return { at: p.at, del: 0, ins: '' }
+	const first = e.at < p.at || (e.at === p.at && (eEnd < pEnd || (eEnd === pEnd && eFirst)))
+	return { at: first ? e.at : p.at + p.ins.length, del: before + after, ins: e.ins }
+}
