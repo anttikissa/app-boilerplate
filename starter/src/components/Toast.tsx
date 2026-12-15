@@ -4,7 +4,7 @@ let active: HTMLElement | undefined
 export function toast(text: string, undo?: () => void) {
 	active?.remove()
 	const el = (
-		<div class="Toast row" role="status">
+		<div class="Toast row" role="status" onClick={() => el.remove()}>
 			{text}
 			{undo && (
 				<button
