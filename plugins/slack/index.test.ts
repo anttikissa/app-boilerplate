@@ -66,6 +66,10 @@ describe('Slack formatting', () => {
 		expect(localSlackLinks('https://acme.slack.com/archives/C0FCTGC1H/p1796904335831779.', local, o)).toBe(
 			'https://chat.example.com/c/c1.',
 		)
+		ids['C0FCTGC1H/1796904335.831779'] = 'm2'
+		expect(localSlackLinks('https://acme.slack.com/archives/C0FCTGC1H/p1796904335831779', local, o)).toBe(
+			'https://chat.example.com/c/c1?m=m2',
+		)
 		expect(localSlackLinks('https://acme.slack.com/archives/C9/p1796904335831779', local, o)).toBe(
 			'https://acme.slack.com/archives/C9/p1796904335831779',
 		)

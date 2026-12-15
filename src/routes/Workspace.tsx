@@ -26,6 +26,7 @@ import {
 	markChannelRead,
 	markThreadRead,
 	navigate,
+	navigateToMessage,
 	setState,
 	state,
 	readOnly,
@@ -244,7 +245,10 @@ document.addEventListener('click', (e) => {
 	if (!/^\/(c\/|settings(?:\/chat-style)?$|activity$|$)/.test(a.pathname)) return
 	e.preventDefault()
 	if (a.matches('.channel .back') && history.state?.fromActivity) return history.back()
-	navigate(a.pathname)
+	const m = new URLSearchParams(a.search).get('m')
+	const cid = channelOf(a.pathname)
+	if (m && cid) navigateToMessage(cid, m, threadOf(a.pathname))
+	else navigate(a.pathname)
 })
 // Escape outside dialogs and inputs marks the active thread (if unread) or channel read and clears the "New" divider.
 document.addEventListener('keydown', (e) => {

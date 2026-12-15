@@ -124,16 +124,19 @@ export function formatSlackText(
 	return unescape([body, ...files].filter(Boolean).join('\n'))
 }
 
-// Links to mirrored Slack channels and threads as links to their copies here; links to anything else stay.
+// Links to mirrored Slack channels, threads and messages as links to their copies here; links to anything
+// else stay.
 export function localSlackLinks(text: string, local: (externalId: string) => string | null, origin: string) {
 	return text.replace(
-		/https:\/\/[a-z0-9-]+\.slack\.com\/archives\/([A-Z0-9]+)(?:\/p\d{16})?(?:\?[\w.=&%-]*[\w=&%-])?/g,
-		(url, ch) => {
+		/https:\/\/[a-z0-9-]+\.slack\.com\/archives\/([A-Z0-9]+)(?:\/p(\d{10})(\d{6}))?(?:\?[\w.=&%-]*[\w=&%-])?/g,
+		(url, ch, sec, frac) => {
 			const channel = local(ch)
 			if (!channel) return url
 			const root = new URL(url).searchParams.get('thread_ts')
 			const thread = root && local(`${ch}/${root}`)
-			return thread ? `${origin}/c/${channel}/t/${thread}` : `${origin}/c/${channel}`
+			const message = sec && local(`${ch}/${sec}.${frac}`)
+			const path = thread ? `/c/${channel}/t/${thread}` : `/c/${channel}`
+			return `${origin}${path}${message && message !== thread ? `?m=${message}` : ''}`
 		},
 	)
 }
@@ -671,6 +674,24 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			log(`repaired ${refs} channel refs, ${links} links, ${previews} link previews locally`)
 	}
 
+	// One mirrored message as Slack has it now, by its outside id, or undefined.
+	async function slackMessage(externalId: string) {
+		const [channel, ts] = externalId.split('/')
+		const lookup = (method: string) =>
+			call<{ messages: SlackMessage[] }>(method, {
+				channel,
+				ts,
+				latest: ts,
+				oldest: ts,
+				inclusive: 'true',
+				limit: 1,
+			}).then(
+				(r) => r.messages.find((x) => x.ts === ts),
+				() => undefined,
+			)
+		return (await lookup('conversations.history')) ?? (await lookup('conversations.replies'))
+	}
+
 	// Resolves remaining raw #C.../#G... channel ids via conversations.info.
 	async function repairRemote() {
 		let refs = 0
@@ -689,27 +710,24 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		if (refs) log(`repaired ${refs} channel refs from Slack`)
 		let fixed = 0
 		for (const m of mirror.messagesMatching('*📎*')) {
-			const [channel, ts] = m.id.split('/')
-			const lookup = (method: string) =>
-				call<{ messages: SlackMessage[] }>(method, {
-					channel,
-					ts,
-					latest: ts,
-					oldest: ts,
-					inclusive: 'true',
-					limit: 1,
-				}).then(
-					(r) => r.messages.find((x) => x.ts === ts),
-					() => undefined,
-				)
-			const found = (await lookup('conversations.history')) ?? (await lookup('conversations.replies'))
+			const found = await slackMessage(m.id)
 			if (!found?.files?.length) continue
-			await message(channel, found)
+			await message(m.id.split('/')[0], found)
 			if (!mirror.messagesMatching('*📎*').some((x) => x.id === m.id)) fixed++
 		}
 		if (fixed) log(`saved files for ${fixed} messages`)
 		if (!previewsBackfilled) {
 			previewsBackfilled = true
+			// Slack message links mirrored as channel links before message links here existed.
+			let relinked = 0
+			for (const m of mirror.messagesMatching(`*${config.origin}/c/*`)) {
+				if (m.text.includes('?m=')) continue
+				const found = await slackMessage(m.id)
+				if (!found || !/slack\.com\/archives\/[A-Z0-9]+\/p\d/.test(found.text ?? '')) continue
+				await message(m.id.split('/')[0], found)
+				relinked++
+			}
+			if (relinked) log(`refetched ${relinked} messages with Slack message links`)
 			const oldest = String((Date.now() - week) / 1000)
 			let n = 0
 			for (const channel of mirror.ids('c')) {

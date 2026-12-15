@@ -254,10 +254,7 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 			history.replaceState(null, '', url)
 			setState((s) => void (s.path = first))
 		}
-		const id = channelOf(state.path)
-		if (id) await openChannel(id)
-		const tid = threadOf(state.path)
-		if (tid) await openThread(tid)
+		await openPath()
 		if (state.profile) loadProfile(state.profile)
 		return 'guest'
 	}
@@ -281,13 +278,22 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 	})
 	restoreSends()
 	listen(seq)
-	const id = channelOf(state.path)
-	if (id) await openChannel(id)
-	const tid = threadOf(state.path)
-	if (tid) await openThread(tid)
+	await openPath()
 	if (state.profile) loadProfile(state.profile)
 	for (const p of Object.values(state.pendingSends)) if (!p.mirror && !p.refusal) void deliver(p)
 	return 'signedIn'
+}
+
+// Opens the channel and thread in the starting URL. A linked message (?m=) loads its own page first, never
+// the newest one, which would mark unseen messages read.
+async function openPath() {
+	const id = channelOf(state.path)
+	const tid = threadOf(state.path)
+	const linked = new URLSearchParams(location.search).get('m')
+	if (!id) return
+	if (!linked || tid || !state.channels[id]) await openChannel(id)
+	if (linked) await showMessage(id, linked, tid)
+	else if (tid) await openThread(tid)
 }
 
 function updateBadge(count: number) {
