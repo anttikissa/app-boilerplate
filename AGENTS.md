@@ -221,13 +221,11 @@ In the web client, format every shown time in a reactive expression that reads
 `state.clock` (keeping the data it formats), so changing the Clock
 setting updates times already on screen, never only newly drawn ones.
 
-Text is unselectable by default: `body` sets `user-select: none`, and
-only text chosen on purpose opts back in, in the one opt-in rule in
-`src/global.css` (inside `@media (hover: hover)`) or with SwiftUI
-`.textSelection(.enabled)` outside long-press rows. On touch, a long
-press always opens the app's menu and never selects text, so every
-menu for copyable content offers a Copy item instead. Never turn
-selection off per element or clear the selection in JavaScript.
+Keep web text selectable by default. Disable selection only on controls
+or where a gesture conflicts with selection, such as a touch message
+row with a long-press menu. Keep editors selectable and offer Copy in
+menus for copyable content. Never clear selection in JavaScript.
+In SwiftUI, use `.textSelection(.enabled)` outside long-press rows.
 
 In `server/validate.ts`, `''` and `null` count as missing (`undefined`
 in `.optional()`), so in `PATCH` endpoints where an empty string clears

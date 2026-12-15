@@ -19,8 +19,15 @@
 		background: light-dark(#fff3c4, #4a3f10);
 	}
 	@media (pointer: coarse) {
-		& {
+		&:not(.pending-message, .deleted) {
 			-webkit-touch-callout: none;
+			-webkit-user-select: none;
+			user-select: none;
+			.edit-slot {
+				-webkit-touch-callout: default;
+				-webkit-user-select: text;
+				user-select: text;
+			}
 		}
 	}
 	.message-main > :is(header, .text) {

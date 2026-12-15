@@ -98,26 +98,14 @@ html:has(.app) {
 html:has(.app)::-webkit-scrollbar {
 	display: none;
 }
-/* Text is unselectable unless a rule below opts it in, so a touch long press always means the app's menu. */
 body {
 	margin: 0;
+}
+button,
+select,
+.Icon {
 	-webkit-user-select: none;
 	user-select: none;
-}
-/* WebKit blocks typing in fields that inherit user-select: none. */
-input,
-textarea {
-	-webkit-user-select: text;
-	user-select: text;
-}
-@media (hover: hover) {
-	.text,
-	.Profile dd,
-	.Settings .code,
-	.changelog-subject {
-		-webkit-user-select: text;
-		user-select: text;
-	}
 }
 html:has(.app) body {
 	height: 100%;

@@ -245,11 +245,10 @@ obvious.
   thread`, and `More actions` (plus right-click context menu anywhere on
   the message); on mobile web and iOS, actions live in the long-press
   menu, never as permanent inline buttons under every message.
-- Text is unselectable unless chosen on purpose. On touch, a long
-  press only opens the menu, and the menu's `Copy text` copies the
-  message (like Slack's Copy Message). On desktop web, message text,
-  profile fields, the pairing code, and changelog entries can also be
-  selected with the mouse.
+- Web text is selectable by default, including Settings and desktop
+  messages. Buttons, icons and dropdowns do not select text. On touch,
+  a long press on a message opens its menu with `Copy text`. The message
+  editor keeps native text selection.
 - The web app, native iOS app and documented API support the same
   chat actions. STYLE.md defines one distinctive look for both apps;
   use native navigation and text sizing on iOS.
