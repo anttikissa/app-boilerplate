@@ -19,13 +19,11 @@
 					}
 				}
 			}
-			> a:first-child {
-				font-weight: bold;
-			}
 			> a:nth-child(2) {
 				margin-right: auto;
 			}
 			> strong {
+				font-weight: normal;
 				background: var(--dev);
 				color: black;
 				padding: 0.25em;

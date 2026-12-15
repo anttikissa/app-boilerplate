@@ -38,7 +38,7 @@ export default function Note(props: { user: string }) {
 			<Show when={note.conflict()}>
 				{(c) => (
 					<aside>
-						<strong>Text was edited remotely while you were editing. Which version to keep?</strong>
+						<p>Text was edited remotely while you were editing. Which version to keep?</p>
 						<div class="versions">
 							<section>
 								<h2>My changes</h2>
