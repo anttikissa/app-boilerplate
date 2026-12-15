@@ -1,8 +1,8 @@
 // How two people can type in one short note
 //
-// In v0, a save replaced the whole note if its version still matched.
-// That prevented silent overwrites, but even writers at opposite ends
-// had to resolve a conflict. The missing information was what each did.
+// The simplest way to prevent silent overwrites is to save the whole note
+// only if nobody else has saved it since you loaded it. But then even
+// writers typing at opposite ends have to resolve a conflict by hand.
 //
 // Start with "ab". Alice inserts L at 0, then R at 3. Bob inserts X at 1
 // in his copy of "ab". If we compare only "ab" and "LabR", Alice seems
@@ -50,10 +50,9 @@
 //
 // For one short note and one server, this is the simplest design we found
 // that lets both writers type immediately, merges independent edits and
-// keeps v0's manual fallback. Compared with v0, it took 79 extra lines
-// across the note editor, server and shared code, including 43 here.
-// We get immediate feedback and automatic merging without having to
-// keep a permanent identity for every character.
+// lets writers resolve conflicts by hand. Compared with saving the whole
+// note, this took 79 extra lines across the editor, server and shared
+// code, including 43 here. No character needs a permanent identity.
 export type Edit = { at: number; del: number; ins: string }
 
 export const apply = (text: string, e: Edit) => text.slice(0, e.at) + e.ins + text.slice(e.at + e.del)
