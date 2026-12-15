@@ -3,7 +3,7 @@ import * as chat from '../../../chat'
 import { attachment } from '../../../files'
 import { body, fail, privateText, pub } from '../../../http'
 import { log } from '../../../log'
-import * as push from '../../../push'
+import { notify } from '../../../notify'
 import { ok, route, rule } from '../../../route'
 import { v } from '../../../validate'
 import { messageProblem, nonceProblem } from '../../../../shared/rules'
@@ -46,6 +46,6 @@ export const POST = route('user', NewMessage, async (c) => {
 		nonce,
 		alsoSend,
 	)
-	if (created) push.notify(m).catch((e) => log(`push ${m.id} failed: ${e.message}`))
+	if (created) notify(m).catch((e) => log(`push ${m.id} failed: ${e.message}`))
 	return ok(m, created ? 201 : 200)
 })

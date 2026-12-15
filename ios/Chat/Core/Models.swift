@@ -447,28 +447,6 @@ public struct Message: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-public enum SessionKind: String, Codable, Equatable, Sendable {
-    case device
-    case agent
-}
-
-public enum PushKind: String, Codable, Equatable, Sendable {
-    case web
-    case apns
-}
-
-public struct SessionInfo: Codable, Equatable, Identifiable, Sendable {
-    public let id: String
-    public let kind: SessionKind
-    public let label: String
-    public let createdAt: String
-    public let lastUsedAt: String
-    public let current: Bool
-    public let readOnly: Bool
-    public let expiresAt: String?
-    public let push: PushKind?
-}
-
 public enum ChangePayload: Equatable, Sendable {
     case channel(Channel)
     case member(channel: Channel, userId: String)
@@ -561,12 +539,6 @@ public struct ChangeEvent: Codable, Equatable, Sendable {
 
 // MARK: - API Responses & Requests
 
-public struct APIErrorBody: Codable, Equatable, Sendable {
-    public let error: String
-    public let message: String
-    public let field: String?
-}
-
 public struct AuthResponse: Codable, Equatable, Sendable {
     public let user: User
     public let token: String
@@ -575,10 +547,6 @@ public struct AuthResponse: Codable, Equatable, Sendable {
 public struct MeResponse: Codable, Equatable, Sendable {
     public let user: User
     public let session: SessionInfo
-}
-
-public struct SessionsResponse: Codable, Equatable, Sendable {
-    public let sessions: [SessionInfo]
 }
 
 public struct ChannelsResponse: Codable, Equatable, Sendable {
@@ -637,20 +605,10 @@ public struct PinsResponse: Codable, Equatable, Sendable {
     public let messages: [Message]
 }
 
-public struct VersionResponse: Codable, Equatable, Sendable {
-    public let version: String
-    public let seq: Int
-}
-
 public struct ChangesResponse: Codable, Equatable, Sendable {
     public let changes: [ChangeEvent]
     public let seq: Int
     public let more: Bool
-}
-
-public struct PairingCodeResponse: Codable, Equatable, Sendable {
-    public let code: String
-    public let expiresAt: String
 }
 
 public struct UserResponse: Codable, Equatable, Sendable {
@@ -683,10 +641,6 @@ public struct SetStatusRequest: Codable, Sendable {
     public let text: String
     public let emoji: String?
     public let expiresAt: String?
-}
-
-public struct TestPushResponse: Codable, Equatable, Sendable {
-    public let sent: Bool
 }
 
 public struct AuthRequest: Codable, Sendable {
@@ -724,17 +678,4 @@ public struct PostMessageRequest: Codable, Sendable {
 public struct ChangePasswordRequest: Codable, Sendable {
     public let current: String
     public let password: String
-}
-
-public struct CreatePairingCodeRequest: Codable, Sendable {
-    public let readOnly: Bool
-    public let expiresInDays: Int?
-}
-
-public struct RegisterAPNSPushRequest: Codable, Sendable {
-    public struct APNS: Codable, Sendable {
-        public let token: String
-        public let sandbox: Bool
-    }
-    public let apns: APNS
 }

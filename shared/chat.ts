@@ -305,17 +305,7 @@ export type Message = {
 // are the matched words.
 export type SearchResult = { message: Message; excerpt: string[] }
 
-export type Session = {
-	id: string
-	kind: 'device' | 'agent'
-	label: string
-	createdAt: string
-	lastUsedAt: string
-	current: boolean
-	readOnly: boolean
-	expiresAt: string | null
-	push: 'web' | 'apns' | null
-}
+export type { Session } from './session'
 
 export type ThreadRead = {
 	channelId: string

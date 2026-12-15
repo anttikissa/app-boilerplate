@@ -3,21 +3,24 @@
 import { createServer } from 'vite'
 import { fetch } from './app'
 import { config } from './config'
-import { maxFileBytes } from './files'
+import { runtime } from './runtime'
 import { log } from './log'
-import { startPlugins } from './plugins'
 
-const api = Bun.serve({ port: config.port + 1, hostname: config.hostname, fetch, maxRequestBodySize: maxFileBytes })
+const api = Bun.serve({
+	port: config.port + 1,
+	hostname: config.hostname,
+	fetch,
+	maxRequestBodySize: runtime.maxRequestBodySize,
+})
 const target = `http://${api.hostname}:${api.port}`
-const paths = ['/api', '/files/', '/robots.txt', '/sitemap.xml', '/about', '/contact', '/privacy']
 const vite = await createServer({
 	server: {
 		port: config.port,
 		host: config.hostname,
 		strictPort: true,
-		proxy: Object.fromEntries(paths.map((p) => [p, { target, xfwd: true }])),
+		proxy: Object.fromEntries(runtime.paths.map((p) => [p, { target, xfwd: true }])),
 	},
 })
 await vite.listen()
 log(`dev on http://${config.hostname}:${config.port}`)
-await startPlugins()
+await runtime.start(true)

@@ -1,6 +1,7 @@
 // Settings for the selected environment (dev, or prod with --prod) and its secrets from .env.dev or
 // .env.prod. Secrets never enter process.env.
 import { existsSync, readFileSync } from 'node:fs'
+import { site } from './site'
 import { tmpdir } from 'node:os'
 import { parseEnv } from 'node:util'
 
@@ -68,13 +69,13 @@ export const config = {
 	origin: flag('origin', prod ? 'https://app.example.com' : 'http://localhost:4040'),
 	// --private closes the instance: no guests, crawlers or new accounts; accounts come from the CLI or plugins.
 	// Public crawlability (robots.txt, sitemap.xml, server-rendered HTML/Markdown).
-	crawlable: !Bun.argv.includes('--private'),
+	crawlable: site.crawlable && !Bun.argv.includes('--private'),
 	signup: !Bun.argv.includes('--private'),
 	plugins,
 	// Operator details shown on /about, /contact, /privacy, and publisher metadata.
 	operator: {
-		name: flag('operator', 'Hello'),
-		email: flag('contact-email', 'hello@example.com'),
+		name: flag('operator', site.name),
+		email: flag('contact-email', site.email),
 		country: flag('operator-country', ''),
 	},
 	// APNs: the key id and team of APNS_P8, and the iOS app's bundle id. Empty turns APNs off.

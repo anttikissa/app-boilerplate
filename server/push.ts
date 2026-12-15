@@ -1,14 +1,12 @@
-// Push notifications for new messages and the Settings test button: Web Push (RFC 8291 encryption, RFC 8292
-// VAPID) and APNs.
+// Deliver Web Push and APNs notifications to device sessions.
 import { type ClientHttp2Session, connect } from 'node:http2'
-import { type Message, nameOf, summaryOf } from '../shared/chat'
 import { badge } from './activity'
 import { config, optionalSecret, secret } from './config'
 import { db } from './db'
 import { log } from './log'
 
 type Subscription = { endpoint: string; keys: { p256dh: string; auth: string } }
-type Target = {
+export type Target = {
 	id: string
 	user_id: string
 	endpoint: string | null
@@ -65,11 +63,11 @@ export function unsubscribe(session: string) {
 	).run(session)
 }
 
-const targetSql =
+export const targetSql =
 	'SELECT id, user_id, push_endpoint AS endpoint, push_p256dh AS p256dh, push_auth AS auth, apns_token, apns_sandbox FROM sessions'
 
 // Sends one notification to one session. Returns what happened, for the log and the test button.
-async function send(t: Target, n: { title: string; body: string; url: string; tag: string }) {
+export async function send(t: Target, n: { title: string; body: string; url: string; tag: string }) {
 	if (config.test) return 'test: no push'
 	if (t.endpoint) {
 		if (!optionalSecret('VAPID_JSON')) return 'VAPID_JSON is not set'
@@ -91,37 +89,6 @@ async function send(t: Target, n: { title: string; body: string; url: string; ta
 		return res.status === 200 ? 'sent' : `APNs HTTP ${res.status}`
 	}
 	return 'no push address'
-}
-
-export async function notify(m: Message) {
-	const channel = db.query<{ name: string }, [string]>('SELECT name FROM channels WHERE id = ?').get(m.channelId)!
-	const targets = db
-		.query<Target, [string, string, string, string | null]>(
-			`${targetSql} WHERE user_id != ?1 AND (push_endpoint IS NOT NULL OR apns_token IS NOT NULL)
-		AND (user_id IN (SELECT user_id FROM mentions WHERE message_id = ?3)
-			AND (NOT (SELECT private FROM channels WHERE id = ?2) OR user_id IN (SELECT user_id FROM members WHERE channel_id = ?2))
-			OR user_id IN (SELECT tr.user_id FROM thread_reads tr JOIN members mem ON mem.user_id = tr.user_id AND mem.channel_id = ?2
-				WHERE tr.thread_id = ?4 AND tr.last_read_id < ?3))`,
-		)
-		.all(m.author.id, m.channelId, m.id, m.threadId)
-	const mentioned = new Set(m.mentions.map((u) => u.id))
-	if (!targets.length) return
-	const url = m.threadId ? `/c/${m.channelId}/t/${m.threadId}` : `/c/${m.channelId}`
-	const n = {
-		title: m.threadId ? `Reply in #${channel.name}` : `#${channel.name}`,
-		body: `${nameOf(m.author)}: ${summaryOf(m).slice(0, 300)}`,
-		url,
-		tag: m.threadId ?? m.channelId,
-	}
-	const mention = {
-		...n,
-		title: `${nameOf(m.author)} mentioned you in #${channel.name}`,
-		body: summaryOf(m).slice(0, 300),
-	}
-	const outcomes = await Promise.all(
-		targets.map((t) => send(t, mentioned.has(t.user_id) ? mention : n).catch((e) => `error: ${e.message}`)),
-	)
-	log(`push ${m.id}: ${targets.map((t, i) => `${t.id} ${outcomes[i]}`).join(', ')}`)
 }
 
 export async function test(session: string) {

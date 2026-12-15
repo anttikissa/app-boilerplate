@@ -4,7 +4,6 @@ import { type Auth, clearCookie, createSession, sessionCookie } from './auth'
 import { type BodySchema, fail, HttpError, pub } from './http'
 import { take } from './limits'
 import { Schema, v } from './validate'
-import { labelProblem } from '../shared/rules'
 
 export type Ctx<B, A = Auth> = {
 	req: Request
@@ -36,6 +35,8 @@ export function route(access: Access, a: any, b?: any): Route {
 // A text field checked by its shared rule; a missing one gets the rule's message for an empty value.
 export const rule = (problem: (s: string) => string) => v.string(problem('')).refine((s) => !problem(s), problem)
 export const given = (field: string) => v.string(`Add the "${field}" field.`)
+const labelProblem = (s: string) =>
+	!s.trim() ? 'Add a label.' : s.length > 100 ? 'Keep the label under 100 characters.' : ''
 export const Label = pub(rule(labelProblem).transform((s) => s.trim()))
 export const Cookie = pub(v.boolean('cookie must be true or false.').default(false))
 export const Anything = new Schema((x) => x)
@@ -57,7 +58,7 @@ export function tooMany(seconds: number, reason: string) {
 export const authLimit = (ip: string) =>
 	limited(`auth:${ip}`, 10, 60_000, 'Too many sign-in attempts from this address.')
 
-export function logIn(user: { id: string; username: string }, label: string, cookie: boolean, status: number): Result {
+export function logIn(user: { id: string }, label: string, cookie: boolean, status: number): Result {
 	const { token } = createSession(user.id, 'device', label)
 	if (cookie) return { status, body: { user }, headers: { 'set-cookie': sessionCookie(token) } }
 	return { status, body: { user, token } }

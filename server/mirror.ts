@@ -8,7 +8,7 @@ import { customEmojiNamePattern, usernameKey, usernameProblem } from '../shared/
 import { tidAt } from '../shared/tid'
 import { message, readListeners, relays, renameUser, saveMentions, watchReply } from './chat'
 import { log } from './log'
-import { notify } from './push'
+import { notify } from './notify'
 import { config } from './config'
 import { db } from './db'
 import { saveEmojiImage, saveFile, savePhoto } from './files'

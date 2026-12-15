@@ -1,6 +1,7 @@
-// Accounts, device sessions and agent tokens: signup, login, pairing codes and who sends a request.
-import type { Session, User } from '../shared/chat'
-import { usernameKey } from '../shared/rules'
+// Authenticate requests, issue device sessions and pair agents.
+import type { Session } from '../shared/session'
+import { account, accountFields, userById, type AccountRow, type User } from './accounts'
+export * from './accounts'
 import { readCode, secretId, tid } from '../shared/tid'
 import { config } from './config'
 import { db } from './db'
@@ -33,44 +34,6 @@ export function sessionCookie(token: string) {
 }
 export const clearCookie = `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${config.prod ? '; Secure' : ''}`
 
-const userSql = 'SELECT id, username, display_name AS displayName, photo FROM users'
-
-export function userById(id: string) {
-	return db.query<User, [string]>(`${userSql} WHERE id = ?`).get(id)
-}
-
-export function userByName(username: string) {
-	return db.query<User, [string]>(`${userSql} WHERE username_key = ?`).get(usernameKey(username))
-}
-
-export async function signup(username: string, password: string) {
-	if (userByName(username)) fail(409, 'taken', 'This username is taken. Pick another one.', { field: 'username' })
-	const user: User = { id: tid('u'), username, displayName: null, photo: null }
-	db.query('INSERT INTO users (id, username, username_key, password_hash, created_at) VALUES (?, ?, ?, ?, ?)').run(
-		user.id,
-		username,
-		usernameKey(username),
-		await Bun.password.hash(password),
-		Date.now(),
-	)
-	return user
-}
-
-// The user when the password matches, else null.
-export async function checkPassword(username: string, password: string) {
-	const row = db
-		.query<User & { password_hash: string }, [string]>(
-			`SELECT id, username, display_name AS displayName, photo, password_hash FROM users WHERE username_key = ?`,
-		)
-		.get(usernameKey(username))
-	if (!row?.password_hash || !(await Bun.password.verify(password, row.password_hash))) return null
-	return { id: row.id, username: row.username, displayName: row.displayName, photo: row.photo }
-}
-
-export async function setPassword(userId: string, password: string) {
-	db.query('UPDATE users SET password_hash = ? WHERE id = ?').run(await Bun.password.hash(password), userId)
-}
-
 export function createSession(
 	userId: string,
 	kind: 'device' | 'agent',
@@ -97,8 +60,8 @@ export function authenticate(req: Request): Auth | null {
 	const token = bearer ?? cookie
 	if (!token) return null
 	const row = db
-		.query<SessionRow & { username: string; display_name: string | null; photo: string | null }, [string]>(
-			`SELECT s.*, u.username, u.display_name, u.photo FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
+		.query<SessionRow & AccountRow, [string]>(
+			`SELECT s.*, ${accountFields} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
 		)
 		.get(hash(token))
 	if (!row)
@@ -114,7 +77,7 @@ export function authenticate(req: Request): Auth | null {
 		fail(401, 'token_expired', 'This token has expired. Ask the account owner for a new pairing code.')
 	if (now - row.last_used_at > 60_000) db.query('UPDATE sessions SET last_used_at = ? WHERE id = ?').run(now, row.id)
 	return {
-		user: { id: row.user_id, username: row.username, displayName: row.display_name, photo: row.photo },
+		user: account(row),
 		session: { id: row.id, kind: row.kind, readOnly: !!row.read_only, cookie: !bearer, expiresAt: row.expires_at },
 	}
 }

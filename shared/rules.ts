@@ -59,9 +59,6 @@ export const profileFieldLabelProblem = (s: string) =>
 export const profileFieldValueProblem = (s: string) =>
 	!s.trim() ? 'Add a field value.' : s.length > 300 ? 'Keep values under 300 characters.' : ''
 
-export const labelProblem = (s: string) =>
-	!s.trim() ? 'Add a label.' : s.length > 100 ? 'Keep the label under 100 characters.' : ''
-
 // One emoji: a pictograph with optional modifiers and joins, or a flag.
 export const emojiProblem = (s: string) =>
 	/^(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:[\p{Emoji_Modifier}\u200d\ufe0f]|\p{Extended_Pictographic})*)$/u.test(

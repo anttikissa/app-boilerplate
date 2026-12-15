@@ -17,6 +17,7 @@
 		AA0100080000000000000001 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200080000000000000001 /* KeychainStore.swift */; };
 		AA0100090000000000000001 /* OfflineCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200090000000000000001 /* OfflineCache.swift */; };
 		AA01000A0000000000000001 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02000A0000000000000001 /* APIClient.swift */; };
+		AA0100DA0000000000000001 /* ChatAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0200DA0000000000000001 /* ChatAPI.swift */; };
 		AA01000B0000000000000001 /* ChatStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02000B0000000000000001 /* ChatStore.swift */; };
 		AA01000C0000000000000001 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02000C0000000000000001 /* Theme.swift */; };
 		AA01000D0000000000000001 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA02000D0000000000000001 /* RootView.swift */; };
@@ -72,6 +73,7 @@
 		AA0200080000000000000001 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		AA0200090000000000000001 /* OfflineCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineCache.swift; sourceTree = "<group>"; };
 		AA02000A0000000000000001 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		AA0200DA0000000000000001 /* ChatAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAPI.swift; sourceTree = "<group>"; };
 		AA02000B0000000000000001 /* ChatStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStore.swift; sourceTree = "<group>"; };
 		AA02000C0000000000000001 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		AA02000D0000000000000001 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -154,6 +156,7 @@
 				AA0200080000000000000001 /* KeychainStore.swift */,
 				AA0200090000000000000001 /* OfflineCache.swift */,
 				AA02000A0000000000000001 /* APIClient.swift */,
+				AA0200DA0000000000000001 /* ChatAPI.swift */,
 				AA02000B0000000000000001 /* ChatStore.swift */,
 			);
 			path = Core;
@@ -355,6 +358,7 @@
 				AA0100080000000000000001 /* KeychainStore.swift in Sources */,
 				AA0100090000000000000001 /* OfflineCache.swift in Sources */,
 				AA01000A0000000000000001 /* APIClient.swift in Sources */,
+				AA0100DA0000000000000001 /* ChatAPI.swift in Sources */,
 				AA01000B0000000000000001 /* ChatStore.swift in Sources */,
 				AA01000C0000000000000001 /* Theme.swift in Sources */,
 				AA01000D0000000000000001 /* RootView.swift in Sources */,

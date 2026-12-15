@@ -1,5 +1,6 @@
 /* Hello web client styles: crisp neutral surfaces, blue accents, and responsive multi-pane layout. */
 @import './fonts.css';
+@import './shell.css';
 
 :root {
 	color-scheme: light dark;
@@ -75,51 +76,7 @@
 		--fw-semibold: 500;
 	}
 }
-[hidden] {
-	display: none !important;
-}
-:where(*) {
-	touch-action: manipulation;
-}
-* {
-	box-sizing: border-box;
-}
-/* 100% normal-flow app shell: iOS pans the document cleanly for the keyboard and QWERTY <-> Emoji
-   switches without visualViewport chasing or tremble. min(100lvh, calc(100% + env(safe-area-inset-top)))
-   works around WebKit bug 301108 in iOS Home Screen web apps while letting Android's
-   interactive-widget=resizes-content shrink 100% cleanly. */
-html:has(.app) {
-	height: min(100lvh, calc(100% + env(safe-area-inset-top)));
-	overflow-x: hidden;
-	overflow-y: auto;
-	overscroll-behavior-y: none;
-	scrollbar-width: none;
-}
-html:has(.app)::-webkit-scrollbar {
-	display: none;
-}
-body {
-	margin: 0;
-}
-button,
-select,
-.Icon {
-	-webkit-user-select: none;
-	user-select: none;
-}
-html:has(.app) body {
-	height: 100%;
-	min-height: 0;
-}
-/* On iOS WebKit, adding 1 px lets window.scrollY park at 1 while idle so tapping the status bar
-   drops scrollY to 0 and triggers tap-top-to-scroll-up inside inner panes. Every inner scroller also
-   keeps at least 1 px of overflow so iOS activates overscroll-behavior-y: contain locally even when
-   a list is short instead of chaining drags into the outer shell. */
 @supports (-webkit-touch-callout: none) {
-	html:has(.app) body {
-		height: calc(100% + 1px);
-		padding-top: 1px;
-	}
 	:is(
 		.sidebar-body,
 		.Settings > .body,
