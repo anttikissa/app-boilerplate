@@ -2,27 +2,27 @@
 import './ChannelHeader.css'
 import { channelNameProblem, usernameProblem } from '../../shared/rules'
 import { copy } from '../copy'
-import { dialog } from './Dialog'
+import { createSignal, Show, untrack } from 'solid-js'
+import Dialog from './Dialog'
 import { toast } from './Toast'
 import { field, form } from './Form'
 import { addMember, leave, renameChannel, state } from '../state'
 import BackIcon from './BackIcon'
 import SearchButton from './SearchButton'
-import { openPins } from './Pins'
+import Pins from './Pins'
 import { lockIcon, pinIcon } from '../lib/icons'
 // "#name", or a lock and the name for a private channel.
 export const channelTitle = (name: string, isPrivate: boolean) => (isPrivate ? [lockIcon(), name] : [`#${name}`])
-function openAddMember(id: string) {
+function AddMember(props: { id: string; onClose: () => void }) {
 	const username = field(
 		copy.username,
-		{ name: 'username', autocapitalize: 'none', autocomplete: 'off', spellcheck: false },
+		{ name: 'username', autocapitalize: 'none', autocomplete: 'off', spellcheck: false, autofocus: true },
 		usernameProblem,
 	)
-	const cancel = (<button type="button">{copy.cancel}</button>) as HTMLButtonElement
-	const d = dialog(
-		copy.addPeople,
-		[
-			form(
+	return (
+		<Dialog onClose={props.onClose}>
+			<h2>{copy.addPeople}</h2>
+			{form(
 				[username],
 				(
 					<button type="submit" class="primary">
@@ -30,26 +30,29 @@ function openAddMember(id: string) {
 					</button>
 				) as HTMLButtonElement,
 				async () => {
-					await addMember(id, username.value())
-					d.close()
+					await addMember(props.id, username.value())
+					props.onClose()
 				},
-				cancel,
-			),
-		],
-		username.input,
+				(
+					<button type="button" onClick={props.onClose}>
+						{copy.cancel}
+					</button>
+				) as HTMLButtonElement,
+			)}
+		</Dialog>
 	)
-	cancel.addEventListener('click', () => d.close())
 }
 
-function openRenameChannel(id: string) {
-	const name = field(copy.channelName, { name: 'name', value: state.channels[id]?.name ?? '' }, (v) =>
-		channelNameProblem(v),
+function RenameChannel(props: { id: string; onClose: () => void }) {
+	const name = field(
+		copy.channelName,
+		{ name: 'name', value: untrack(() => state.channels[props.id]?.name ?? ''), autofocus: true },
+		channelNameProblem,
 	)
-	const cancel = (<button type="button">{copy.cancel}</button>) as HTMLButtonElement
-	const d = dialog(
-		copy.renameChannelTitle,
-		[
-			form(
+	return (
+		<Dialog onClose={props.onClose}>
+			<h2>{copy.renameChannelTitle}</h2>
+			{form(
 				[name],
 				(
 					<button type="submit" class="primary">
@@ -57,20 +60,24 @@ function openRenameChannel(id: string) {
 					</button>
 				) as HTMLButtonElement,
 				async () => {
-					await renameChannel(id, name.value())
-					d.close()
+					await renameChannel(props.id, name.value())
+					props.onClose()
 				},
-				cancel,
-			),
-		],
-		name.input,
+				(
+					<button type="button" onClick={props.onClose}>
+						{copy.cancel}
+					</button>
+				) as HTMLButtonElement,
+			)}
+		</Dialog>
 	)
-	cancel.addEventListener('click', () => d.close())
 }
 
 export function ChannelHeader(props: { id: string }) {
 	const channel = () => state.channels[props.id]
 	const count = () => channel()?.pinCount ?? 0
+	const [open, setOpen] = createSignal<'pins' | 'rename' | 'add'>()
+	const shut = () => setOpen()
 	return (
 		<header class="ChannelHeader">
 			<a href="/" class="back" aria-label={copy.backToChannels}>
@@ -83,7 +90,7 @@ export function ChannelHeader(props: { id: string }) {
 				hidden={!count()}
 				title={copy.pinnedCount(count())}
 				aria-label={copy.pinnedCount(count())}
-				onClick={() => openPins(props.id)}
+				onClick={() => setOpen('pins')}
 			>
 				{pinIcon()}
 				<span>{count()}</span>
@@ -92,19 +99,14 @@ export function ChannelHeader(props: { id: string }) {
 			<div class="header-actions" hidden={!!state.me && !channel()?.joined}>
 				{state.me ? (
 					<>
-						<button
-							type="button"
-							class="quiet"
-							hidden={!!channel()?.mirror}
-							onClick={() => openRenameChannel(props.id)}
-						>
+						<button type="button" class="quiet" hidden={!!channel()?.mirror} onClick={() => setOpen('rename')}>
 							{copy.renameChannel}
 						</button>
 						<button
 							type="button"
 							class="quiet"
 							hidden={!channel()?.private || !!channel()?.mirror}
-							onClick={() => openAddMember(props.id)}
+							onClick={() => setOpen('add')}
 						>
 							{copy.addPeople}
 						</button>
@@ -122,6 +124,15 @@ export function ChannelHeader(props: { id: string }) {
 				)}
 				<SearchButton />
 			</div>
+			<Show when={open() === 'pins'}>
+				<Pins channelId={props.id} onClose={shut} />
+			</Show>
+			<Show when={open() === 'rename'}>
+				<RenameChannel id={props.id} onClose={shut} />
+			</Show>
+			<Show when={open() === 'add'}>
+				<AddMember id={props.id} onClose={shut} />
+			</Show>
 		</header>
 	) as HTMLElement
 }
