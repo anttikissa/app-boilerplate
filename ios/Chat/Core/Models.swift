@@ -225,7 +225,7 @@ public struct Reaction: Codable, Equatable, Identifiable, Sendable {
     public var customEmojiName: String? {
         guard emoji.count >= 3, emoji.hasPrefix(":"), emoji.hasSuffix(":") else { return nil }
         let inner = emoji.dropFirst().dropLast()
-        return inner.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "_" || $0 == "+" || $0 == "-") }
+        return inner.allSatisfy { !$0.isUppercase && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "+" || $0 == "-") }
             ? String(inner)
             : nil
     }

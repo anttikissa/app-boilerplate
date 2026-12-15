@@ -6,7 +6,7 @@ import { For, Show, createMemo, createSignal, flush, onCleanup, onSettled, untra
 import { Portal } from '@solidjs/web'
 import { copy } from '../copy'
 
-import { customEmojiList, emojiInfo, loadStandardEmoji, recentEmoji, rememberEmoji } from '../emoji'
+import { customEmojiList, emojiInfo, fold, loadStandardEmoji, recentEmoji, rememberEmoji } from '../emoji'
 
 export type PickEmojiOptions = {
 	onRemove?: () => void
@@ -69,10 +69,11 @@ function Picker(props: { request: PickRequest; onClose: () => void }) {
 	}
 
 	const sections = createMemo(() => {
-		const q = query()
-			.trim()
-			.toLowerCase()
-			.replace(/^:+|:+$/g, '')
+		const q = fold(
+			query()
+				.trim()
+				.replace(/^:+|:+$/g, ''),
+		)
 		const list: SectionSpec[] = []
 		if (!q) {
 			const recents = recentEmoji(custom).map(toCell)

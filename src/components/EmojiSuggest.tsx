@@ -7,7 +7,7 @@ import { loadStandardEmoji, rememberEmoji, searchEmojiSuggest, standardEmojiRead
 
 // The :shortcode being typed right before the caret (at least 2 chars after start of text, whitespace, or "(").
 const typing = (input: HTMLTextAreaElement) =>
-	/(?:^|[\s(]):([a-zA-Z0-9_+-]{2,32})$/.exec(input.value.slice(0, input.selectionStart))
+	/(?:^|[\s(]):([\p{L}\p{M}\p{N}_+-]{2,32})$/u.exec(input.value.slice(0, input.selectionStart))
 
 let seq = 0
 

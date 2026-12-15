@@ -147,6 +147,7 @@ describe('Slack custom emoji', () => {
 		const catalog = new Map<string, string>([
 			['torille', 'https://emoji.slack-edge.com/T1/torille/abc.png'],
 			['torille2', 'alias:torille'],
+			['täämutepäironisesti', 'https://emoji.slack-edge.com/T1/taa/abc.png'],
 			['my_thumb', 'alias:+1'],
 			['cycle_a', 'alias:cycle_b'],
 			['cycle_b', 'alias:cycle_a'],
@@ -164,6 +165,10 @@ describe('Slack custom emoji', () => {
 			kind: 'custom',
 			name: 'torille2',
 			url: 'https://emoji.slack-edge.com/T1/torille/abc.png',
+		})
+		expect(resolveSlackEmoji('täämutepäironisesti', catalog)).toMatchObject({
+			kind: 'custom',
+			name: 'täämutepäironisesti',
 		})
 		expect(resolveSlackEmoji('cycle_a', catalog)).toBeNull()
 		expect(resolveSlackEmoji('evil', catalog)).toBeNull()

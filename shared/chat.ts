@@ -156,7 +156,7 @@ export function messageParts(
 		}
 	}
 	if (text.includes(':') && Object.keys(customEmoji).length) {
-		const pattern = /:([a-zA-Z0-9_+-]{1,64}):/g
+		const pattern = /:([\p{L}\p{M}\p{N}_+-]{1,64}):/gu
 		for (let m: RegExpExecArray | null; (m = pattern.exec(text));) {
 			const name = m[1].toLowerCase()
 			if (!Object.hasOwn(customEmoji, name)) {

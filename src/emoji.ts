@@ -20,8 +20,13 @@ export type CustomEmojiEntry = {
 	name: string
 	file: string
 	aliases: string[]
+	// Name and aliases folded for search, as fold() gives.
+	keys: string[]
 	search: string
 }
+
+// Lowercases and drops accents so ":taa" finds ":tää:", as Slack's emoji search does.
+export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 export type EmojiInfo =
 	| { kind: 'custom'; key: string; code: string; name: string; file: string; aliases: string[] }
@@ -62,7 +67,7 @@ function parseStandard(text: string): StandardGroup[] {
 					glyph,
 					name: label,
 					codes,
-					search: `${label.toLowerCase()} ${codes.join(' ')}`,
+					search: fold(`${label} ${codes.join(' ')}`),
 				}
 				standardByGlyph.set(glyph, item)
 				standardByGlyph.set(norm(glyph), item)
@@ -111,12 +116,8 @@ function syncCustom() {
 	customByName = new Map()
 	customEntries = raw.map(([name, file]) => {
 		const aliases = (byFile.get(file) ?? []).filter((n) => n !== name)
-		const entry: CustomEmojiEntry = {
-			name,
-			file,
-			aliases,
-			search: aliases.length ? `${name} ${aliases.join(' ')}` : name,
-		}
+		const keys = [name, ...aliases].map(fold)
+		const entry: CustomEmojiEntry = { name, file, aliases, keys, search: keys.join(' ') }
 		customByName.set(name, entry)
 		return entry
 	})
@@ -190,14 +191,14 @@ export type SuggestItem =
 
 // Searches both custom and standard emoji for :shortcode autocomplete, ranking exact/prefix and recent hits first.
 export function searchEmojiSuggest(query: string, limit = 8): SuggestItem[] {
-	const q = query.toLowerCase()
+	const q = fold(query)
 	if (!q) return []
 	syncCustom()
 	const recents = new Map(recentEmoji(true).map((k, i) => [k, i]))
 	const hits: SuggestItem[] = []
 	for (const c of customEntries) {
-		const exact = c.name === q
-		const prefix = c.name.startsWith(q) || c.aliases.some((a) => a.startsWith(q))
+		const exact = c.keys[0] === q
+		const prefix = c.keys.some((k) => k.startsWith(q))
 		if (!exact && !prefix && !c.search.includes(q)) continue
 		const key = `:${c.name}:`
 		const recentBonus = recents.has(key) ? -0.5 + recents.get(key)! * 0.01 : 0
@@ -214,7 +215,7 @@ export function searchEmojiSuggest(query: string, limit = 8): SuggestItem[] {
 		const exact = s.codes.includes(q)
 		const codePrefix = s.codes.some((c) => c.startsWith(q))
 		const codeMatch = !codePrefix && s.codes.some((c) => c.includes(q))
-		const nameMatch = !codePrefix && !codeMatch && s.name.toLowerCase().includes(q)
+		const nameMatch = !codePrefix && !codeMatch && s.search.includes(q)
 		if (!exact && !codePrefix && !codeMatch && !nameMatch) continue
 		const recentBonus = recents.has(s.glyph) ? -0.5 + recents.get(s.glyph)! * 0.01 : 0
 		hits.push({
