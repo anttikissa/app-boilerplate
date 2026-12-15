@@ -20,9 +20,6 @@
 			}
 		}
 	}
-	&:has(> header > nav > strong) {
-		border-left: 3px solid var(--dev);
-	}
 	> main {
 		min-height: 0;
 		flex: 1;
@@ -31,7 +28,7 @@
 		> .pane {
 			max-width: 44em;
 			margin: auto;
-			padding: calc(1em + var(--kb, 0px)) 1em 1em;
+			padding: 1em;
 			@supports (-webkit-touch-callout: none) {
 				min-height: calc(100% + 1px);
 			}
