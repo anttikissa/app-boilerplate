@@ -57,6 +57,7 @@ sed -n '
  s/ (for Hello: `hello`)//;s/ (`app-boilerplate`)//
  s/not_member/conflict/;s/Join this channel before posting./Review the latest note before saving./
  s|shared/rules.ts|shared/note.ts|
+ s/, `--plugins`//
 ' >> starter/DECISIONS.md
 sed '/^In this boilerplate.s example channel/,/^$/d; /^This boilerplate.s example app/,$d; s/Settings/My devices/g' AGENT-ACCESS.md > starter/AGENT-ACCESS.md
 printf '%s\n' 'Use the shared note walkthrough in /llms.txt. Verify the saved text from a second device.' >> starter/AGENT-ACCESS.md

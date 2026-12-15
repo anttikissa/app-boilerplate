@@ -14,10 +14,6 @@ const prod = Bun.argv.includes('--prod')
 const test = Bun.argv.includes('--test-config')
 const envFile = prod ? '.env.prod' : '.env.dev'
 const keys = ['VAPID_JSON', 'APNS_P8'] as const
-// Plugins in plugins/<name>/ to start, such as --plugins slack. Each may read secrets that start with its
-// name in capitals, such as SLACK_TOKEN.
-const plugins = flag('plugins', '').split(',').filter(Boolean)
-const pluginKey = (key: string) => plugins.some((p) => key.startsWith(p.toUpperCase() + '_'))
 const path = (name: string) => new URL(`../${name}`, import.meta.url).pathname
 const secrets: Record<string, string | undefined> = test ? {} : loadSecrets()
 
@@ -32,6 +28,12 @@ function loadSecrets() {
 	const unknown = Object.keys(values).filter((key) => !keys.some((known) => key === known) && !pluginKey(key))
 	if (unknown.length) console.warn(`${envFile}: unknown keys (typo?): ${unknown.join(', ')}`)
 	return values
+}
+
+// Plugins in plugins/<name>/ may read secrets that start with their name in capitals, such as SLACK_TOKEN.
+function pluginKey(key: string) {
+	const name = key.split('_')[0].toLowerCase()
+	return key.includes('_') && existsSync(path(`plugins/${name}/index.ts`))
 }
 
 export function optionalSecret(key: (typeof keys)[number] | `${Uppercase<string>}_${string}`) {
@@ -67,11 +69,10 @@ export const config = {
 	logs: test ? '' : prod ? `/var/log/${name}` : `${data}/logs`,
 	// The origin people and agents use; push messages, canonical links, and sitemaps name it.
 	origin: flag('origin', prod ? 'https://app.example.com' : 'http://localhost:4040'),
-	// --private closes the instance: no guests, crawlers or new accounts; accounts come from the CLI or plugins.
+	// --private closes the instance: no guests, crawlers or new accounts; accounts come from the CLI.
 	// Public crawlability (robots.txt, sitemap.xml, server-rendered HTML/Markdown).
 	crawlable: site.crawlable && !Bun.argv.includes('--private'),
 	signup: !Bun.argv.includes('--private'),
-	plugins,
 	// Operator details shown on /about, /contact, /privacy, and publisher metadata.
 	operator: {
 		name: flag('operator', site.name),

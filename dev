@@ -2,4 +2,5 @@
 # Runs the dev server: Vite serves the web client with hot reload, and server edits restart the server.
 set -e
 cd "$(dirname "$0")"
+[[ -e .env.dev ]] || (umask 077 && cp .env.example .env.dev)
 exec bun --no-env-file --watch server/dev.ts "$@"

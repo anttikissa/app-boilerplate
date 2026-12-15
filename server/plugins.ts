@@ -16,7 +16,8 @@ export type Plugin = {
 }
 
 export async function startPlugins() {
-	for (const name of config.plugins) {
+	const i = Bun.argv.indexOf('--plugins')
+	for (const name of i > 0 ? Bun.argv[i + 1].split(',') : []) {
 		const plugin: Plugin = await import(`../plugins/${name}/index.ts`)
 		const prefix = name.toUpperCase()
 		await plugin.start({
