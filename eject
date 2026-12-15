@@ -75,7 +75,7 @@ rm server/api/{activity,changelog,channels,emoji,files,search}.ts
 rm server/{api.test,chat,cli,files,import,import.test,mirror,notify,plugins,public,public.test,search,status}.ts
 rm shared/{chat,chat.test,preferences,rules}.ts shared/fixtures/conversation.json
 rm src/{copy,emoji,state}.ts src/fonts.css src/lib/{attach,chatStyle,icons,profile,search,time,timelineReader,unread}.ts
-rm scripts/emoji-data.ts ops/hello{,-dev}.service cli NEW-PROJECT.md TODO.md handoff.md tsx-migration-plan.md
+rm scripts/emoji-data.ts ops/hello{,-dev}.service cli NEW-PROJECT.md TODO.md edit-project.md tsx-migration-plan.md
 rmdir shared/fixtures plugins seed
 # Only the package name in the lockfile changes. Keep every pinned version.
 sed 's/"name": "hello"/"name": "shared-note"/' bun.lock > starter/bun.lock
