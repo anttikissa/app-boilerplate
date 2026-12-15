@@ -2,7 +2,7 @@
 import { createSignal, For, Show } from 'solid-js'
 import type { Session } from '../../shared/session'
 import { api } from '../api'
-import { attempt, confirm } from './Confirm'
+import { attempt, confirmDialog } from './ConfirmDialog'
 import Dialog from './Dialog'
 export default function Devices(props: { sessions: Session[]; onClose: () => void; onChange: () => Promise<void> }) {
 	const [code, setCode] = createSignal<{ agent: boolean; code: string }>()
@@ -30,7 +30,7 @@ export default function Devices(props: { sessions: Session[]; onClose: () => voi
 							<Show when={!s.current}>
 								<button
 									onClick={async () => {
-										if (await confirm('Sign out ' + s.label + '?', 'This ends its access.', 'Sign out'))
+										if (await confirmDialog('Sign out ' + s.label + '?', 'This ends its access.', 'Sign out'))
 											await attempt(async () => {
 												await api('DELETE', '/api/sessions/' + s.id)
 												await props.onChange()
@@ -48,7 +48,7 @@ export default function Devices(props: { sessions: Session[]; onClose: () => voi
 				<button
 					onClick={async () => {
 						if (
-							await confirm(
+							await confirmDialog(
 								'Sign out on this device?',
 								last()
 									? 'This is your last signed-in device. If you sign out, you will permanently lose access to this account. The shared note will stay available to everyone else.'

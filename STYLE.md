@@ -115,7 +115,8 @@ placeholder and tell the user.
   check mark, and every state — or leave the control fully native. A
   half-styled control shows browser defaults that clash with the app.
 - Never use `alert()`, `confirm()` or `prompt()` in the web client.
-  Use the app's modal dialogs. Focus the first input or, for irreversible
+  Use the app's `Dialog` component, or `confirmDialog()` for short
+  questions from handlers. Focus the first input or, for irreversible
   actions, the safest button.
 - Component gallery: the dev site shows every basic control in its
   states at `/components` (`src/components.ts`). Add each new basic

@@ -6,7 +6,7 @@ import './App.css'
 import { api } from './api'
 import type { Session } from '../shared/session'
 import { login } from './lib/device'
-import Confirm, { attempt } from './components/Confirm'
+import ConfirmDialog, { attempt } from './components/ConfirmDialog'
 import Devices from './components/Devices'
 import SignIn from './components/SignIn'
 import { topJump, onHeaderTopTap, trackKeyboard } from './lib/dom'
@@ -95,7 +95,7 @@ export default function App() {
 			<Show when={sessions()}>
 				{(list) => <Devices sessions={list()} onClose={() => setSessions()} onChange={loadSessions} />}
 			</Show>
-			<Confirm />
+			<ConfirmDialog />
 		</div>
 	)
 }

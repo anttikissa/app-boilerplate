@@ -5,7 +5,7 @@ type Question = { title: string; text: string; action?: string; answer: (yes: bo
 const [question, setQuestion] = createSignal<Question>()
 
 // Resolves true only when the reader picks the action. Without an action, the dialog only informs.
-export function confirm(title: string, text: string, action?: string) {
+export function confirmDialog(title: string, text: string, action?: string) {
 	question()?.answer(false)
 	return new Promise<boolean>((resolve) =>
 		setQuestion({
@@ -25,16 +25,16 @@ export async function attempt(action: () => Promise<unknown>) {
 	try {
 		await action()
 	} catch (e) {
-		void confirm('Could not continue', (e as Error).message)
+		void confirmDialog('Could not continue', (e as Error).message)
 	}
 }
 
 export async function update() {
-	if (await confirm('An update is ready', 'Reload to use the new version. Your note will stay here.', 'Reload'))
+	if (await confirmDialog('An update is ready', 'Reload to use the new version. Your note will stay here.', 'Reload'))
 		location.reload()
 }
 
-export default function Confirm() {
+export default function ConfirmDialog() {
 	return (
 		<Show when={question()}>
 			{(q) => (

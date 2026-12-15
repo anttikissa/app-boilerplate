@@ -3,7 +3,7 @@ import { onCleanup, onSettled, Show } from 'solid-js'
 import { maxLength } from '../../shared/note'
 import { editor } from '../lib/note'
 import { typeToFocus } from '../lib/dom'
-import { update } from '../components/Confirm'
+import { update } from '../components/ConfirmDialog'
 import './Note.css'
 export default function Note(props: { user: string }) {
 	const field = (
