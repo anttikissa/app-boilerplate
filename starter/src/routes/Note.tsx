@@ -31,14 +31,27 @@ export default function Note(props: { user: string }) {
 				<button onClick={() => void note.connect()}>Try again</button>
 			</Show>
 			<Show when={note.conflict()}>
-				<aside>
-					<strong>Latest saved note</strong>
-					<pre>{note.conflict()?.text}</pre>
-					<div class="row">
-						<button onClick={() => note.choose(false)}>Use the saved note</button>
-						<button onClick={() => note.choose(true)}>Replace it with my text</button>
-					</div>
-				</aside>
+				{(c) => (
+					<aside>
+						<strong>Someone else saved the note while you were editing. Pick the version to keep.</strong>
+						<div class="versions">
+							<section>
+								<h2>Your version</h2>
+								<pre>{c().mine}</pre>
+								<button class="primary" onClick={() => note.choose(true)}>
+									Keep mine
+								</button>
+								<small>Everyone sees your version. Their changes are lost.</small>
+							</section>
+							<section>
+								<h2>Saved at {new Date(c().saved.edited).toLocaleTimeString()}</h2>
+								<pre>{c().saved.text}</pre>
+								<button onClick={() => note.choose(false)}>Keep saved</button>
+								<small>Your changes are lost.</small>
+							</section>
+						</div>
+					</aside>
+				)}
 			</Show>
 			<Show when={note.updated()}>
 				<button onClick={update}>Update available</button>

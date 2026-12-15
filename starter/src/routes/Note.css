@@ -1,4 +1,4 @@
-/* Long notes and conflict previews wrap inside the pane. */
+/* Long notes and the two versions in a clash wrap inside the pane. */
 .Note {
 	display: grid;
 	gap: 1em;
@@ -7,17 +7,35 @@
 		resize: vertical;
 		min-height: 6em;
 	}
+	&:has(> aside) > textarea {
+		display: none;
+	}
 	> aside {
 		display: grid;
 		gap: 1em;
 		min-width: 0;
-		> pre {
-			font: inherit;
-			margin: 0;
-			white-space: pre-wrap;
-			overflow-wrap: anywhere;
-			border: 1px solid var(--line);
-			padding: 1em;
+		> .versions {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(14em, 1fr));
+			gap: 1em;
+			> section {
+				display: grid;
+				grid-template-rows: auto 1fr auto auto;
+				gap: 0.5em;
+				min-width: 0;
+				> h2 {
+					font-size: 1em;
+					margin: 0;
+				}
+				> pre {
+					font: inherit;
+					margin: 0;
+					white-space: pre-wrap;
+					overflow-wrap: anywhere;
+					border: 1px solid var(--line);
+					padding: 1em;
+				}
+			}
 		}
 	}
 }

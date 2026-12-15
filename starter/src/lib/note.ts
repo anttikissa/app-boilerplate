@@ -10,7 +10,7 @@ type Draft = Pick<Note, 'seq' | 'text' | 'edit'>
 export function editor(user: string, field: HTMLTextAreaElement) {
 	const key = 'draft:' + user
 	const [status, setStatus] = createSignal('Connecting…')
-	const [conflict, setConflict] = createSignal<Note | null>(null)
+	const [conflict, setConflict] = createSignal<{ mine: string; saved: Note } | null>(null)
 	const [updated, setUpdated] = createSignal(false)
 	const [online, setOnline] = createSignal(false)
 	const [failed, setFailed] = createSignal(false)
@@ -39,10 +39,10 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 		field.disabled = false
 		if (!saving && draft && draft.text === current.text) put(undefined)
 		const stale = draft && draft.seq !== current.seq
-		setConflict(stale ? current : null)
+		setConflict(stale ? { mine: draft!.text, saved: current } : null)
 		display(draft?.text ?? current.text)
 		if (draft) {
-			setStatus(stale ? 'Someone else edited the note. Your text is still here.' : 'Saving…')
+			setStatus(stale ? '' : 'Saving…')
 			if (!stale && !saving) schedule()
 			return
 		}
