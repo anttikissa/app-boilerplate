@@ -1,7 +1,7 @@
 // Keep cached channels mounted across thread changes and restore them on return.
 import './Workspace.css'
 import Sidebar from '../components/Sidebar'
-import { openAuthModal } from './Auth'
+import { AuthDialog, openAuthModal } from './Auth'
 import Activity from './Activity'
 import { createEffect, createSignal, runWithOwner, Show, getOwner, onCleanup, onSettled } from 'solid-js'
 import { copy } from '../copy'
@@ -216,6 +216,7 @@ export default function Workspace() {
 			<CropDialog />
 			<MessageMenuDialog />
 			<ConfirmDialog />
+			<AuthDialog />
 		</div>
 	)
 }

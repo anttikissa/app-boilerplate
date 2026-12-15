@@ -1,9 +1,9 @@
 // Share the login and signup fields between private workspaces and guest dialogs.
-import { createSignal } from 'solid-js'
+import { createSignal, Show } from 'solid-js'
 import { passwordProblem, usernameProblem } from '../../shared/rules'
 import { api } from '../api'
 import { copy } from '../copy'
-import { dialog } from '../components/Dialog'
+import Dialog from '../components/Dialog'
 import { field, form } from '../components/Form'
 import { state } from '../state'
 import './Auth.css'
@@ -54,11 +54,10 @@ function buildAuthForm(initialSignup: boolean, onToggle: (signup: boolean) => vo
 		</button>
 	) as HTMLButtonElement
 	const toggle = (
-		<button type="button" class="link">
+		<button type="button" class="link" hidden={!state.signup}>
 			{signup ? copy.haveAccount : copy.needAccount}
 		</button>
 	) as HTMLButtonElement
-	toggle.hidden = !state.signup
 	toggle.addEventListener('click', () => {
 		signup = !signup
 		submit.textContent = signup ? copy.signUp : copy.logIn
@@ -85,31 +84,44 @@ function buildAuthForm(initialSignup: boolean, onToggle: (signup: boolean) => vo
 	return { form: f, toggle, username }
 }
 
-export function openAuthModal(initialSignup: boolean, reason: string) {
-	const cancel = (<button type="button">{copy.cancel}</button>) as HTMLButtonElement
-	const note = (<p class="dialog-reason">{reason}</p>) as HTMLElement
-	const {
-		form: f,
-		toggle,
-		username,
-	} = buildAuthForm(
-		initialSignup,
-		(signup) => {
-			const heading = d.querySelector('h2')
-			if (heading) heading.textContent = signup ? copy.signUp : copy.logIn
-		},
-		cancel,
+type AuthAsk = { signup: boolean; reason: string }
+const [authAsk, setAuthAsk] = createSignal<AuthAsk>()
+
+// Ask a guest to log in or sign up before an action that needs an account.
+export function openAuthModal(signup: boolean, reason: string) {
+	setAuthAsk({ signup, reason })
+}
+
+// The guest login dialog while one is open; the app shell renders this once.
+export function AuthDialog() {
+	return (
+		<Show when={authAsk()} keyed>
+			{(ask) => <AuthModal ask={ask} />}
+		</Show>
 	)
-	const d = dialog(
-		initialSignup ? copy.signUp : copy.logIn,
-		[note, f, (<div class="auth-toggle-row">{toggle}</div>) as HTMLElement],
-		username.input,
-		'auth-dialog',
+}
+
+function AuthModal(props: { ask: AuthAsk }) {
+	const { reason, signup: initial } = props.ask
+	const [signup, setSignup] = createSignal(initial)
+	const close = () => setAuthAsk()
+	const controls = buildAuthForm(
+		initial,
+		setSignup,
+		(
+			<button type="button" onClick={close}>
+				{copy.cancel}
+			</button>
+		) as HTMLButtonElement,
 	)
-	cancel.addEventListener('click', () => d.close())
-	d.addEventListener('click', (e) => {
-		if (e.target === d) d.close()
-	})
+	return (
+		<Dialog onClose={close} class="auth-dialog">
+			<h2>{signup() ? copy.signUp : copy.logIn}</h2>
+			<p class="dialog-reason">{reason}</p>
+			{controls.form}
+			<div class="auth-toggle-row">{controls.toggle}</div>
+		</Dialog>
+	)
 }
 export default function Auth() {
 	const [signup, setSignup] = createSignal(false)
