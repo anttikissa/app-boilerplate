@@ -1,5 +1,5 @@
 // List channels by membership and show live unread counts without replacing existing rows.
-import { For, createMemo } from 'solid-js'
+import { For, createMemo, untrack } from 'solid-js'
 import { state, channelOf, shownStatus } from '../state'
 import { onHeaderTopTap, topJump } from '../lib/dom'
 import { copy } from '../copy'
@@ -9,7 +9,8 @@ import { openAuthModal } from '../routes/Auth'
 import './Sidebar.css'
 export default function Sidebar(props: { onNew: () => void; onStatus: () => void; lock: () => SVGSVGElement }) {
 	let head!: HTMLDivElement, body!: HTMLDivElement, sidebar!: HTMLElement
-	const guest = !state.me
+	// Logging in or out reloads the page, so this holds for the page's life.
+	const guest = untrack(() => !state.me)
 	const channels = createMemo(() => Object.values(state.channels).sort((a, b) => a.name.localeCompare(b.name)))
 	const other = createMemo(() =>
 		channels()

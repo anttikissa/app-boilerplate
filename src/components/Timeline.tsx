@@ -1,6 +1,6 @@
 // Keep the reader anchored while messages, unread dividers and pane sizes change.
 import './Timeline.css'
-import { createEffect, For, onCleanup, Show } from 'solid-js'
+import { createEffect, For, onCleanup, Show, untrack } from 'solid-js'
 import { copy } from '../copy'
 import { toast } from './Toast'
 import { topJump } from '../lib/dom'
@@ -36,7 +36,7 @@ export function Timeline(props: { id: string }) {
 	})
 	createEffect(
 		() => !!state.timelines[id]?.after,
-		() => void updateJumpButton(),
+		() => void untrack(updateJumpButton),
 	)
 
 	let entering = false
@@ -63,7 +63,9 @@ export function Timeline(props: { id: string }) {
 		if (target) keys.splice(keys.indexOf(target), 0, 'line:' + target)
 		return keys
 	}
-	function row(key: string) {
+	// A row reads the store once when built; its own effects keep it current.
+	const row = (key: string) => untrack(() => buildRow(key))
+	function buildRow(key: string) {
 		if (key.startsWith('line:')) return unreadLine()
 		const el = MessageRow({ id: key })
 		const m = state.messages[key]
@@ -254,7 +256,7 @@ export function Timeline(props: { id: string }) {
 			line.classList.add('fading')
 		}, 150)
 	}
-	createEffect(fullyRead, settleLine)
+	createEffect(fullyRead, () => untrack(settleLine))
 	function forward() {
 		movingForward = true
 		progress()

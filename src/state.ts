@@ -805,9 +805,11 @@ function confirmSend(s: State, m: Message, nonce: string) {
 // Sends a pending message again with the same nonce, so the server returns the first post if it has one.
 export function sendAgain(nonce: string) {
 	if (localStorage.getItem(outboxPrefix() + nonce) === null) return discardSend(nonce)
-	const p = { ...state.pendingSends[nonce], late: false, uncertain: false }
-	setState((s) => void (s.pendingSends[nonce] = p))
-	void deliver(p, Date.now())
+	setState((s) => {
+		s.pendingSends[nonce].late = false
+		s.pendingSends[nonce].uncertain = false
+	})
+	void deliver(snapshot(state.pendingSends[nonce]), Date.now())
 }
 
 export function discardSend(nonce: string) {
@@ -872,9 +874,8 @@ async function deliver(p: PendingSend, start = tidTime(p.nonce)) {
 			} catch (e) {
 				if (!state.pendingSends[nonce]) return
 				if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
-					const refused = { ...p, refusal: e.message }
-					setState((s) => void (s.pendingSends[nonce] = refused))
-					localStorage.setItem(outboxPrefix() + nonce, stringify(refused, 'short'))
+					setState((s) => void (s.pendingSends[nonce].refusal = e.message))
+					localStorage.setItem(outboxPrefix() + nonce, stringify({ ...p, refusal: e.message }, 'short'))
 					return
 				}
 				if (p.mirror) {

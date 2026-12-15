@@ -373,10 +373,10 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 		},
 		(v) => {
 			if (!v) return
-			const author = state.messages[id]!.author
-			const deleted = author.username.startsWith('deleted-')
+			const [, username, displayName] = v
+			const deleted = username.startsWith('deleted-')
 			avatarBtn.disabled = deleted
-			avatarBtn.setAttribute('aria-label', copy.openProfileOf(nameOf(author)))
+			avatarBtn.setAttribute('aria-label', copy.openProfileOf(displayName ?? username))
 			nick.disabled = deleted
 		},
 	)
@@ -425,7 +425,10 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 	}
 	tooltip(statusEl, statusTip)
 	createEffect(
-		() => shownStatus(state.messages[id]?.author.status),
+		() => {
+			const st = shownStatus(state.messages[id]?.author.status)
+			return st && { emoji: st.emoji, text: st.text }
+		},
 		(st) => {
 			statusEl.hidden = !st
 			statusEl.textContent = st ? (st.emoji ?? '💬') : ''

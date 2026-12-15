@@ -3,7 +3,17 @@ import './Workspace.css'
 import Sidebar from '../components/Sidebar'
 import { AuthDialog, openAuthModal } from './Auth'
 import Activity from './Activity'
-import { createEffect, createSignal, runWithOwner, Show, getOwner, onCleanup, onSettled } from 'solid-js'
+import {
+	createEffect,
+	createRoot,
+	createSignal,
+	runWithOwner,
+	Show,
+	getOwner,
+	onCleanup,
+	onSettled,
+	untrack,
+} from 'solid-js'
 import { copy } from '../copy'
 
 import { toast } from '../components/Toast'
@@ -43,7 +53,8 @@ export default function Workspace() {
 		() => ({ ...state.chatStyle }),
 		(value) => void applyChatStyle(value),
 	)
-	const guest = !state.me
+	// Logging in or out reloads the page, so this holds for the page's life.
+	const guest = untrack(() => !state.me)
 	const [newChannel, setNewChannel] = createSignal(false)
 	const channelId = () => channelOf(state.path)
 	let content!: HTMLDivElement
@@ -51,7 +62,8 @@ export default function Workspace() {
 		string,
 		{ el: HTMLElement; stick: () => void; leaveView: () => void; enterView: () => void }
 	>()
-	const owner = getOwner()
+	// Cached channel views outlive the screen that first showed them, so they get their own owner.
+	const views = createRoot(() => getOwner())
 	let stickThread!: () => void
 	const threadPane = Thread({
 		onStick: (fn) => {
@@ -95,7 +107,7 @@ export default function Workspace() {
 				</div>
 			)
 		}
-		if (!timelines.has(mode)) runWithOwner(owner, () => timelines.set(mode, channelView(mode)))
+		if (!timelines.has(mode)) runWithOwner(views, () => timelines.set(mode, channelView(mode)))
 		const view = timelines.get(mode)!
 
 		onCleanup(view.leaveView)
