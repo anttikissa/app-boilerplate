@@ -1,6 +1,7 @@
 // Exercise real controls in both themes without writing to the shared note.
 import { createSignal, Show } from 'solid-js'
 import { tooltip } from '../components/Tooltip'
+import Dialog from '../components/Dialog'
 import Menu from '../components/Menu'
 import Password from '../components/Password'
 import { confirmDialog, update } from '../components/ConfirmDialog'
@@ -9,7 +10,8 @@ import './Controls.css'
 export default function Controls() {
 	const [saving, setSaving] = createSignal(false),
 		[invalid, setInvalid] = createSignal(false),
-		[volume, setVolume] = createSignal('40')
+		[volume, setVolume] = createSignal('40'),
+		[renaming, setRenaming] = createSignal(false)
 	const remove = () => toast('Item removed.', () => toast('Item restored.'))
 	return (
 		<article class="Controls stack">
@@ -48,10 +50,31 @@ export default function Controls() {
 					label="Right-click or press and hold."
 					actions={{
 						Duplicate: () => toast('Duplicate selected.'),
-						Rename: () => toast('Rename selected.'),
+						Rename: () => setRenaming(true),
 						Delete: remove,
 					}}
 				/>
+				<Show when={renaming()}>
+					<Dialog onClose={() => setRenaming(false)}>
+						<h2>Rename item</h2>
+						<form
+							class="stack"
+							onSubmit={(e) => {
+								e.preventDefault()
+								toast('Renamed to ' + (new FormData(e.currentTarget).get('name') || 'nothing') + '.')
+								setRenaming(false)
+							}}
+						>
+							<input name="name" aria-label="Name" value="Sample item" autofocus />
+							<div class="row">
+								<button class="primary">Rename</button>
+								<button type="button" onClick={() => setRenaming(false)}>
+									Cancel
+								</button>
+							</div>
+						</form>
+					</Dialog>
+				</Show>
 			</section>
 			<section class="stack">
 				<h2>Fields</h2>

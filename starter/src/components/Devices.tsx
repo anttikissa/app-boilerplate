@@ -64,7 +64,6 @@ export default function Devices(props: { sessions: Session[]; onClose: () => voi
 				>
 					Sign out on this device
 				</button>
-				<button onClick={props.onClose}>Close</button>
 			</Dialog>
 			<Show when={code()}>
 				{(c) => (
