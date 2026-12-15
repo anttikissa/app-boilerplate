@@ -4,16 +4,16 @@
 // drafts, we adjust the position of each edit to account for what the other
 // writer changed. This is called operational transformation (OT).
 //
-// Arthur and Barbara both start with "cat". Arthur adds "red " before the
-// word, then adds an "s" at the end. Barbara types an "o" between the "c"
+// Alice and Bob both start with "cat". Alice adds "red " before the
+// word, then adds an "s" at the end. Bob types an "o" between the "c"
 // and the "a". Neither writer has seen the other's changes yet.
 //
-//   Arthur sees:   cat -> red cat -> red cats -> red coats
-//   Barbara sees:  cat -> coat    -> red coat -> red coats
+//   Alice sees:   cat -> red cat -> red cats -> red coats
+//   Bob sees:     cat -> coat    -> red coat -> red coats
 //
-// If Arthur sent only "red cats", a comparison with "cat" would suggest
-// that he replaced the entire word. His two separate edits tell us that
-// he left the space between the "c" and the "a" alone.
+// If Alice sent only "red cats", a comparison with "cat" would suggest
+// that she replaced the entire word. Her two separate edits tell us that
+// she left the space between the "c" and the "a" alone.
 //
 // How the editors and the server stay in sync
 //
@@ -28,15 +28,15 @@
 //
 //   Server -> editors: The server sends each accepted edit to every connected
 //   editor in version order. This sequence of messages is the incoming stream.
-//   When Arthur's editor receives its own edit ID, it removes that edit from
-//   the queue and sends the next one. Arthur already sees what he typed, so
+//   When Alice's editor receives its own edit ID, it removes that edit from
+//   the queue and sends the next one. Alice already sees what she typed, so
 //   the editor must not insert it a second time.
 //
-// Suppose the server saves Barbara's "coat" first. Arthur's edits still
+// Suppose the server saves Bob's "coat" first. Alice's edits still
 // refer to the older text. To rebase them means to adjust them so they work
 // on the newer text. "red " still goes at the start. The "s" must move one
-// letter to the right because Barbara added an "o". In Arthur's editor the
-// reverse adjustment is just as important: Barbara's "o" must go after the
+// letter to the right because Bob added an "o". In Alice's editor the
+// reverse adjustment is just as important: Bob's "o" must go after the
 // "c" in "red cats", four places farther right than it went in "cat".
 //
 // The server adjusts each edit for every change it has saved since the
@@ -45,19 +45,19 @@
 //
 // When a writer has to choose
 //
-// Arthur deletes "The kitten ate the mouse." while Barbara changes "ate"
-// to "chased". If the server saves Barbara's edit first, Arthur's deletion
-// would erase her new word. Arthur's editor shows him both drafts. He can
-// keep either one or edit a combined version. If the server saves Arthur's
-// deletion first, Barbara gets that choice instead.
+// Alice deletes "The kitten ate the mouse." while Bob changes "ate"
+// to "chased". If the server saves Bob's edit first, Alice's deletion
+// would erase his new word. Alice's editor shows her both drafts. She can
+// keep either one or edit a combined version. If the server saves Alice's
+// deletion first, Bob gets that choice instead.
 //
-// Arthur changes "cast" to "fast". Barbara changes "cast" to "cart".
+// Alice changes "cast" to "fast". Bob changes "cast" to "cart".
 // They changed different letters, so the editor keeps both changes.
 // Both writers see "fart". Neither is particularly pleased.
 //
 // What if they both select "Run" in "Run!" and paste
-// a new word? Arthur pastes "Stop" and Barbara pastes "Go". If the server
-// accepts Arthur's edit first, both see "StopGo!". The editor keeps both
+// a new word? Alice pastes "Stop" and Bob pastes "Go". If the server
+// accepts Alice's edit first, both see "StopGo!". The editor keeps both
 // words in the order the server accepted them. It asks no questions in
 // either case. One of the writers has to notice and fix the wording.
 //
@@ -65,14 +65,14 @@
 //
 // The database keeps the text and version. The server keeps the last 200
 // edits in memory. A restart clears that history even if it takes only a
-// second. The delay itself does not matter. If Arthur's editor still has
-// the current version, it can send his edits as soon as it reconnects.
+// second. The delay itself does not matter. If Alice's editor still has
+// the current version, it can send her edits as soon as it reconnects.
 //
-// Suppose Barbara saved a change just before the server crashed and Arthur
-// missed it. Or Arthur lost Wi-Fi and missed more than 200 edits. The server
-// can send the latest text but cannot replay every change he missed. With
-// no pending edits, Arthur's editor displays the saved text. If his pending
-// edits leave him with a different draft, it shows him both versions.
+// Suppose Bob saved a change just before the server crashed and Alice
+// missed it. Or Alice lost Wi-Fi and missed more than 200 edits. The server
+// can send the latest text but cannot replay every change she missed. With
+// no pending edits, Alice's editor displays the saved text. If her pending
+// edits leave her with a different draft, it shows her both versions.
 //
 // Alternative ways to handle simultaneous edits
 //
