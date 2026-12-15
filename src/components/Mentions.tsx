@@ -1,49 +1,10 @@
-// Hello @mentions and inline links on the web: suggest channel members while typing @ in a message box, and
-// turn matched @usernames and HTTP(S) URLs in message text into interactive elements.
+// Hello @mentions on the web: suggest channel members while typing @ in a message box.
 import './Mentions.css'
 import type { User } from '../../shared/chat'
-import { messageParts, nameOf } from '../../shared/chat'
+import { nameOf } from '../../shared/chat'
 import { api } from '../api'
 import { createEffect } from 'solid-js'
-import { bindInlineEmojiPreview } from './EmojiPreview'
-import { bindProfileTrigger } from '../lib/profile'
 import { state } from '../state'
-
-// Message text as nodes, with HTTP(S) links as external anchors, known :custom_emoji: as inline images, and
-// each mentioned @username wrapped as an interactive profile trigger; the viewer's own mention stands out.
-export function messageNodes(
-	text: string,
-	mentions: { id: string; username: string }[],
-	me: string | undefined,
-	customEmoji: Record<string, string> = {},
-) {
-	return messageParts(text, mentions, customEmoji).map((part) => {
-		if (part.type === 'text') return part.text
-		if (part.type === 'link') {
-			return (
-				<a class="msg-link" href={part.href} target="_blank" rel="noopener noreferrer">
-					{part.text}
-				</a>
-			) as HTMLAnchorElement
-		}
-		if (part.type === 'emoji') {
-			const wrap = (
-				<span class="inline-emoji" role="button" tabindex={0} aria-label={part.text}>
-					<img class="custom-emoji" src={`/files/${part.emoji.file}`} alt={part.text} loading="lazy" decoding="async" />
-				</span>
-			) as HTMLSpanElement
-			bindInlineEmojiPreview(wrap, part.emoji.name)
-			return wrap
-		}
-		const btn = (
-			<button type="button" class={part.user.id === me ? 'mention me' : 'mention'}>
-				{part.text}
-			</button>
-		) as HTMLButtonElement
-		bindProfileTrigger(btn, () => ({ username: part.user.username }))
-		return btn
-	})
-}
 
 // The @word being typed just before the caret, or null.
 const typing = (input: HTMLTextAreaElement) =>

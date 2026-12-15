@@ -2,12 +2,12 @@
 import './MessageRow.css'
 import type { Attachment, Preview } from '../../shared/chat'
 import { openAuthModal } from '../routes/Auth'
-import { isImage, isVideo, nameOf, systemText } from '../../shared/chat'
+import { isImage, isVideo, nameOf } from '../../shared/chat'
 import Avatar from './Avatar'
 import { createEffect, Show, For, deep, onCleanup, snapshot } from 'solid-js'
 import { copy } from '../copy'
 import { dialog } from './Dialog'
-import { messageNodes } from './Mentions'
+import MessageText from './MessageText'
 import { pickEmoji } from './EmojiPicker'
 import { tooltip } from './Tooltip'
 import {
@@ -266,7 +266,6 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 			{copy.edited}
 		</span>
 	) as HTMLSpanElement
-	const bodyEl = (<p class="text" />) as HTMLParagraphElement
 	const editSlot = (<div class="edit-slot" hidden={true} />) as HTMLDivElement
 	const filesEl = (<div class="files" hidden={true} />) as HTMLDivElement
 	const previewsEl = (<div class="previews" hidden={true} />) as HTMLDivElement
@@ -325,7 +324,7 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 						{timeWrap}
 						{editedEl}
 					</header>
-					{bodyEl}
+					<MessageText id={id} />
 					{editSlot}
 					{filesEl}
 					{previewsEl}
@@ -442,32 +441,6 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 		() => !state.messages[id]?.deletedAt && !!state.messages[id]?.editedAt,
 		(edited) => void (editedEl.hidden = !edited),
 	)
-	createEffect(
-		() => {
-			const m = state.messages[id]
-			if (!m) return ''
-			if (m.kind) return systemText(m.kind, m.text)
-			if (m.deletedAt) return copy.messageDeleted
-			const emojiVer = m.text.includes(':') ? state.customEmojiVersion : 0
-			return m.mentions.length || emojiVer
-				? ([m.text, snapshot(deep(m.mentions)), state.me?.id, emojiVer] as const)
-				: m.text
-		},
-		(v) => {
-			const m = state.messages[id]
-			const plain = !m || !!m.kind || !!m.deletedAt
-			const [text, mentions, me] = typeof v === 'string' ? [v, [], undefined] : v
-			const customEmoji = plain || !text.includes(':') ? {} : snapshot(deep(state.customEmoji))
-			bodyEl.replaceChildren(
-				...text
-					.split(/\n\s*\n/)
-					.map(
-						(p) =>
-							(<span class="para">{plain ? [p] : messageNodes(p, mentions, me, customEmoji)}</span>) as HTMLSpanElement,
-					),
-			)
-		},
-	)
 	let disposeEdit: (() => void) | null = null
 	onCleanup(() => disposeEdit?.())
 	const syncFilesHidden = () => {
@@ -492,7 +465,6 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 	createEffect(
 		() => state.editing === id,
 		(editing) => {
-			bodyEl.hidden = editing
 			editSlot.hidden = !editing
 			syncFilesHidden()
 			disposeEdit?.()

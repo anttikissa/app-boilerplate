@@ -28,7 +28,7 @@ document.addEventListener('keydown', (e) => {
 	next!.focus()
 })
 
-// Esc and a tap outside call onClose. The first heading names the dialog. Focus goes to an autofocus field,
+// Esc and a tap outside call onClose; Safari lacks closedby, so a click on the backdrop closes it in code. The first heading names the dialog. Focus goes to an autofocus field,
 // else the first control.
 export default function Dialog(props: {
 	onClose: () => void
@@ -49,7 +49,17 @@ export default function Dialog(props: {
 		}
 	})
 	return (
-		<dialog ref={el} class={['Dialog', props.class]} closedby="any" onClose={() => removed || props.onClose()}>
+		<dialog
+			ref={el}
+			class={['Dialog', props.class]}
+			closedby="any"
+			onClose={() => removed || props.onClose()}
+			onClick={(e) => {
+				const r = el.getBoundingClientRect()
+				const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+				if (e.target === el && !inside) el.close()
+			}}
+		>
 			{props.children}
 		</dialog>
 	)
