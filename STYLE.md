@@ -63,6 +63,8 @@ placeholder and tell the user.
   buttons in an action row and inputs in a field stack with explicit
   gap. Collapse empty error, status, and action slots so valid screens
   keep even rhythm without dead gaps.
+- Give controls explicit padding. Keep icons, arrows and other accessories
+  inside the same padded area as the text, with a gap between them.
 - Dark type: light text on dark looks heavier (the irradiation
   illusion), so a dark theme sets each font weight one step lighter:
   400 becomes 300.
