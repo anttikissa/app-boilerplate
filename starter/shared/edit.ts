@@ -43,23 +43,29 @@
 // writer's version.
 // The editor adjusts an incoming edit for each change still in its queue.
 //
-// When a writer has to choose
+// How this editor handles conflicting edits
 //
-// Alice deletes "The kitten ate the mouse." while Bob changes "ate"
-// to "chased". If the server saves Bob's edit first, Alice's deletion
-// would erase his new word. Alice's editor shows her both drafts. She can
-// keep either one or edit a combined version. If the server saves Alice's
-// deletion first, Bob gets that choice instead.
+// 1. Different letters in the same word
 //
 // Alice changes "cast" to "fast". Bob changes "cast" to "cart".
-// They changed different letters, so the editor keeps both changes.
-// Both writers see "fart". Neither is particularly pleased.
+// They changed different letters, so the editor merges their edits
+// without asking. Both writers see "fart". Neither is particularly pleased.
 //
-// What if they both select "Run" in "Run!" and paste
-// a new word? Alice pastes "Stop" and Bob pastes "Go". If the server
-// accepts Alice's edit first, both see "StopGo!". The editor keeps both
-// words in the order the server accepted them. It asks no questions in
-// either case. One of the writers has to notice and fix the wording.
+// 2. One writer deletes a sentence while the other changes a word in it
+//
+// Alice deletes "The kitten ate the mouse." Bob changes "ate" to "chased".
+// If the server saves Bob's edit first, Alice's deletion would erase his
+// new word. The editor shows Alice both drafts and asks her to keep one
+// or combine them. If the server saves Alice's deletion first, Bob gets
+// that choice instead. The fate of the mouse hangs in the balance.
+//
+// 3. Both writers replace the same word
+//
+// In "Run!", Alice replaces "Run" with "Stop" and Bob replaces it with
+// "Go". Both edits remove exactly the same letters, so the editor removes
+// them once and inserts both new words in the order the server accepted
+// them. If Alice's edit came first, both see "StopGo!". The editor asks
+// no questions. Anyone following those instructions should.
 //
 // What survives a disconnection
 //
