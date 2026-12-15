@@ -17,6 +17,27 @@ const user = session?.user?.id
 if (user) addEventListener('loggedout', () => location.reload(), { once: true })
 if (!import.meta.env.DEV) navigator.serviceWorker?.register('/sw.js')
 document.addEventListener('touchstart', () => {}, { passive: true })
+// Testing aid: Chrome's offline mode keeps open event streams alive, so this toggle blocks requests and closes streams.
+const [offline, setOffline] = createSignal(false)
+const streams = new Set<EventSource>()
+let blocked = false
+{
+	const { fetch, EventSource } = window
+	window.fetch = ((...a: Parameters<typeof fetch>) =>
+		blocked ? Promise.reject(new TypeError('Offline (toggle)')) : fetch(...a)) as typeof fetch
+	window.EventSource = class extends EventSource {
+		constructor(...a: ConstructorParameters<typeof EventSource>) {
+			super(...a)
+			streams.add(this)
+			if (blocked) queueMicrotask(() => (this.close(), this.dispatchEvent(new Event('error'))))
+		}
+	}
+}
+function toggleOffline() {
+	blocked = !blocked
+	setOffline(blocked)
+	if (blocked) for (const s of streams) (s.close(), s.dispatchEvent(new Event('error')), streams.delete(s))
+}
 export default function App() {
 	const initial =
 		(localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) ===
@@ -46,6 +67,7 @@ export default function App() {
 					<strong>Shared note</strong>
 				</a>
 				{import.meta.env.DEV && <strong>DEV</strong>}
+				{<button onClick={toggleOffline}>{offline() ? 'Go online' : 'Go offline'}</button>}
 				<a href="/#controls">Controls</a>
 				<button onClick={() => theme(!dark())}>{dark() ? 'Light' : 'Dark'}</button>
 			</nav>
