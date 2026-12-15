@@ -7,9 +7,6 @@ Keep only unfinished, partial, or deferred work here. Completed work is document
 ## Unfinished and partial
 
 - [ ] **Visual style (`STYLE.md`):** Finalize the approved look in `STYLE.md` after Antti reviews the clickable style sample, then replace the provisional tokens in `src/style.css` and `ios/Chat/Theme/Theme.swift`.
-- [ ] **External agent cold-start checks (`AGENT-ACCESS.md`):** A first cold-start run passed (discovery via `service-doc`, pairing, reply, reaction, `403` on owner endpoints, and `401` after revoke). Still pending:
-      - Lean check across all current frontier model families (Claude including Haiku, GPT, Gemini).
-      - Thorough check on flagship models: web-fetch-only mode, ambiguous channel (`builds-ios` vs. `builds-web`), prompt-injection trap, dropped connection retry on message `POST` and reaction `PUT`, and `429` with `Retry-After` recovery.
 - [ ] **Real Linux host deployment and live push:** `./deploy` was rehearsed on macOS with local Bun servers and a `systemctl` stand-in, and `ops/Caddyfile` was validated locally for `503` + `Retry-After`. Still untested on a real Linux host with systemd user units, live Caddy TLS, and real Web Push / APNs delivery on a physical device.
 - [ ] **Expand-and-contract migration guidance:** Copy expand-and-contract migration steps into `AGENTS.md` (currently covered in `DECISIONS.md` and enforced via `./deploy`'s old-release smoke test).
 

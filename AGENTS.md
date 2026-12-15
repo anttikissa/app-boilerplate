@@ -3,7 +3,8 @@
 A starting point for apps with a server, a web client, an iOS client
 and later an Android client. A new project copies it and replaces this
 paragraph with what the app is. Read `DECISIONS.md` before changing
-behavior, and record each new decision there by topic. To turn this
+behavior. Record decisions that future contributors might otherwise
+reverse, grouped by topic. To turn this
 boilerplate into a real project, follow `NEW-PROJECT.md`.
 
 ## General coding guidance
@@ -119,7 +120,7 @@ children or its own class names, never bare nested element selectors
 a sheet. State is a class on the element (`.mine`, `.picked`). All
 colors, radii and type sizes are custom properties in `src/global.css`.
 
-Before writing or reviewing SolidJS code, read the installed version's
+Once per session, before writing or reviewing SolidJS, read the installed version's
 `node_modules/solid-js/skills/solid-2.0/SKILL.md` and
 `node_modules/solid-js/CHEATSHEET.md`. SolidJS 2.0 differs from SolidJS
 1.x and React, especially in how writes and effects run (no `onMount`,
@@ -432,10 +433,10 @@ Preserve scrolling, pinch zoom and custom gesture surfaces.
 
 ## Tests
 
-`./test` runs `bun check` beside `bun test --parallel`; run it for
-every change. Run `./test --all` before committing changes to shared
-routes, payloads, or client flows so the smoke and browser checks stay
-green. The full and browser checks must build into `dist-test`,
+Skip code tests for documentation-only changes. For code changes, run
+`./test` (typecheck and unit tests). For shared routes, payloads or
+client flows, run `./test --all` instead. It includes the fast checks
+plus smoke and browser checks. Full and browser checks must build into `dist-test`,
 never into the web bundle served by a running deployment.
 
 Tests are maintenance debt; add one only if it catches a plausible
@@ -465,8 +466,8 @@ Wrap commit messages at 72 columns. End with these trailers:
     Implemented by: <model id>
     Session: <session id>
 
-Keep in sync with GitHub and production: after every commit, run
-`git pull --rebase`, `git push`, and `./deploy`. Run `./deploy` in
+After every commit, run `git pull --rebase` and `git push`. Deploy only
+when the running app changes, including published files. Run `./deploy` in
 its own shell call with `unsafeToStop: true` so it is not
 interrupted mid-swap.
 

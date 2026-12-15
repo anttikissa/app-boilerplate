@@ -119,18 +119,11 @@ data.
 
 ## Cold-start check
 
-Verify the public guide and API by testing fresh agents that have no
-access to this repository. Give each fresh agent only the local server
-URL, a pairing code (or test credentials), and a real user task. If an
-agent gets stuck or needs help with a route, field, or example, fix the
-guide or the API and rerun the check from scratch. Update the examples
-whenever API behavior changes.
-
-### Lean check (all current frontier model families)
-
-Run the lean check across all current Claude models (including Haiku),
-all current GPT models, and all current Gemini models. For any app, the
-lean check should cover:
+Give one fresh agent the local server URL, a pairing code (or test
+credentials), and a real user task. The agent must have no repository
+access. If it needs help, fix the guide or API and repeat with a fresh
+agent. Update examples when API behavior changes. Check that the agent
+can complete these steps:
 
 1. Discovering `/llms.txt` and `/api.md` from the app's URL.
 2. Authenticating (pairing with a one-time code, or signing up an agent
@@ -150,10 +143,10 @@ both the reply and reaction in her client, and Bob verifies that the
 agent token cannot access account management and fails with `401` once
 revoked.
 
-### Thorough check (flagship models such as Opus and Neon)
+### Optional benchmarks
 
-In addition to the lean check, verify these edge cases on flagship
-models:
+Reserve comparisons across models and these additional scenarios for
+explicit benchmarks:
 
 - **Fetch modes:** Test once with a `curl`-capable agent and once with a
   web-fetch-only agent so tool summarization cannot corrupt IDs or
@@ -169,5 +162,5 @@ models:
 - **Rate limit:** Force one `429` with `Retry-After` and confirm the
   agent waits and recovers.
 
-Projects created from this boilerplate keep both checks, replacing the
-chat scenario, seed data, and expected outcome with their own.
+Replace the chat scenario, seed data, and expected outcome with your
+app's equivalents.

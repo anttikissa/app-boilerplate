@@ -111,7 +111,7 @@ adapt the agreed Hello features. Otherwise, remove the Hello pieces.
    rules*, the dev markers, and `/components`. Check the gallery in both
    themes. Replace the production and dev SVG icons and regenerate the PNGs
    and the iOS app icon.
-3. Run `./test --all`, the Xcode unit tests, and the cold-start checks in
-   `AGENT-ACCESS.md`.
+3. Run `./test --all` and the cold-start check in `AGENT-ACCESS.md`.
+   Run Xcode unit tests only if the project includes an iOS app.
 4. Delete this guide and remove its references from `AGENTS.md` and
    *Tooling* in `DECISIONS.md`.
