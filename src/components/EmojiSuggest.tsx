@@ -1,6 +1,7 @@
 // Composer :shortcode autocomplete for custom and standard emoji. Wire it before the textarea's own keydown
 // listener so Enter and Tab pick an emoji instead of submitting the message.
 import './EmojiSuggest.css'
+import { For, createSignal } from 'solid-js'
 import type { SuggestItem } from '../emoji'
 import { loadStandardEmoji, rememberEmoji, searchEmojiSuggest, standardEmojiReady } from '../emoji'
 
@@ -12,11 +13,8 @@ let seq = 0
 
 export function emojiSuggest(input: HTMLTextAreaElement) {
 	const listId = `emoji-suggest-${++seq}`
-	const el = (
-		<div class="EmojiSuggest Mentions mention-list emoji-suggest" id={listId} role="listbox" hidden={true} />
-	) as HTMLDivElement
-	let shown: SuggestItem[] = []
-	let active = 0
+	const [shown, setShown] = createSignal<SuggestItem[]>([])
+	const [active, setActive] = createSignal(0)
 	let open = false
 
 	const close = () => {
@@ -40,43 +38,50 @@ export function emojiSuggest(input: HTMLTextAreaElement) {
 		input.focus({ preventScroll: true })
 	}
 
-	const render = () => {
+	const el = (
+		<div class="EmojiSuggest Mentions mention-list emoji-suggest" id={listId} role="listbox" hidden={true}>
+			<For each={shown()} keyed={(item) => item.key}>
+				{(item, i) => (
+					<div
+						id={`${listId}-${i()}`}
+						class="mention-option emoji-suggest-option"
+						role="option"
+						aria-selected={i() === active() ? 'true' : 'false'}
+						onMouseDown={(e: MouseEvent) => e.preventDefault()}
+						onClick={() => pick(item())}
+					>
+						<span class="emoji-suggest-preview" aria-hidden="true">
+							{(() => {
+								const it = item()
+								return it.kind === 'custom' ? <img src={`/files/${it.file}`} alt="" decoding="async" /> : it.glyph
+							})()}
+						</span>
+						<span class="mention-name">{item().code}</span>
+						<span class="mention-username">{item().sub}</span>
+					</div>
+				)}
+			</For>
+		</div>
+	) as HTMLDivElement
+
+	// Signal reads lag until the next flush, so the highlighted row comes in as an argument.
+	const render = (at = active()) => {
 		const m = typing(input)
 		if (!m) return close()
-		shown = searchEmojiSuggest(m[1], 8)
-		if (!shown.length) return close()
-		active = Math.min(active, shown.length - 1)
+		const list = searchEmojiSuggest(m[1], 8)
+		if (!list.length) return close()
+		at = Math.min(at, list.length - 1)
 		open = true
-		el.replaceChildren(
-			...shown.map(
-				(item, i) =>
-					(
-						<div
-							id={`${listId}-${i}`}
-							class="mention-option emoji-suggest-option"
-							role="option"
-							aria-selected={i === active ? 'true' : 'false'}
-							onMouseDown={(e: MouseEvent) => e.preventDefault()}
-							onClick={() => pick(item)}
-						>
-							<span class="emoji-suggest-preview" aria-hidden="true">
-								{item.kind === 'custom' ? <img src={`/files/${item.file}`} alt="" decoding="async" /> : item.glyph}
-							</span>
-							<span class="mention-name">{item.code}</span>
-							<span class="mention-username">{item.sub}</span>
-						</div>
-					) as HTMLDivElement,
-			),
-		)
+		setShown(list)
+		setActive(at)
 		el.hidden = false
-		input.setAttribute('aria-activedescendant', `${listId}-${active}`)
+		input.setAttribute('aria-activedescendant', `${listId}-${at}`)
 	}
 
 	input.addEventListener('input', () => {
 		const m = typing(input)
 		if (!m) return close()
-		if (!open) active = 0
-		render()
+		render(open ? active() : 0)
 		if (!standardEmojiReady()) {
 			loadStandardEmoji().then(
 				() => {
@@ -90,10 +95,9 @@ export function emojiSuggest(input: HTMLTextAreaElement) {
 	input.addEventListener('keydown', (e) => {
 		if (el.hidden || e.isComposing) return
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-			active = (active + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length
-			render()
+			render((active() + (e.key === 'ArrowDown' ? 1 : shown().length - 1)) % shown().length)
 		} else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
-			pick(shown[active])
+			pick(shown()[active()])
 		} else if (e.key === 'Escape') {
 			close()
 		} else return

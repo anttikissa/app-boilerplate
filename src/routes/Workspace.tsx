@@ -48,6 +48,8 @@ import { ChangelogDialog, UpdatePill } from '../components/UpdatePill'
 import CropDialog from '../components/Crop'
 import ConfirmDialog from '../components/ConfirmDialog'
 import MessageMenuDialog from '../components/MessageMenu'
+import EmojiPicker from '../components/EmojiPicker'
+import EmojiPreview from '../components/EmojiPreview'
 export default function Workspace() {
 	createEffect(
 		() => ({ ...state.chatStyle }),
@@ -227,6 +229,8 @@ export default function Workspace() {
 			<ChangelogDialog />
 			<CropDialog />
 			<MessageMenuDialog />
+			<EmojiPicker />
+			<EmojiPreview />
 			<ConfirmDialog />
 			<AuthDialog />
 		</div>

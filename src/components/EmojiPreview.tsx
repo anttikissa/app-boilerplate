@@ -5,8 +5,10 @@ import type { Reaction } from '../../shared/chat'
 import { nameOf } from '../../shared/chat'
 import { copy } from '../copy'
 import { emojiInfo, loadStandardEmoji, standardEmojiReady } from '../emoji'
+import { Show, createSignal, flush } from 'solid-js'
 
-const preview = (<div class="EmojiPreview emoji-preview" role="tooltip" popover="manual" />) as HTMLDivElement
+let preview!: HTMLDivElement
+const [shown, setShown] = createSignal<{ key: string; reaction: Reaction | null }>()
 let activeAnchor: HTMLElement | null = null
 let locked = false
 let hoverTimer: ReturnType<typeof setTimeout> | undefined
@@ -128,37 +130,11 @@ export function hideEmojiPreview() {
 }
 
 function showEmojiPreview(anchor: HTMLElement, key: string, reaction: Reaction | null, lock: boolean) {
-	const info = emojiInfo(key)
 	activeAnchor = anchor
 	locked = lock
-
-	const stage =
-		info.kind === 'custom'
-			? ((
-					<div class="emoji-preview-stage">
-						<img src={`/files/${info.file}`} alt={info.code} decoding="async" />
-					</div>
-				) as HTMLDivElement)
-			: ((<div class="emoji-preview-stage glyph">{info.glyph}</div>) as HTMLDivElement)
-
-	const meta: Node[] = []
-	if (reaction) {
-		const who = formatReactors(reaction.users)
-		if (who) meta.push((<div class="emoji-preview-who">{who}</div>) as HTMLDivElement)
-		meta.push((<div class="emoji-preview-sub">{copy.reactedWith(info.code)}</div>) as HTMLDivElement)
-	} else {
-		meta.push((<div class="emoji-preview-code">{info.code}</div>) as HTMLDivElement)
-	}
-	if (info.kind === 'custom' && info.aliases.length) {
-		const aliasText = info.aliases
-			.slice(0, 4)
-			.map((a) => `:${a}:`)
-			.join(', ')
-		meta.push((<div class="emoji-preview-sub">{copy.alsoEmoji(aliasText)}</div>) as HTMLDivElement)
-	}
-
-	preview.replaceChildren(stage, (<div class="emoji-preview-meta">{meta}</div>) as HTMLDivElement)
-	if (!preview.isConnected) document.body.append(preview)
+	const info = emojiInfo(key)
+	setShown({ key, reaction })
+	flush()
 	if (!preview.matches(':popover-open')) preview.showPopover()
 	positionClearOfMessage(anchor, !!reaction)
 
@@ -276,5 +252,57 @@ export function bindReactionPreview(el: HTMLElement, read: () => Reaction | unde
 			}
 		},
 		true,
+	)
+}
+
+// Rendered once in the workspace; the bind functions above choose what it shows and where.
+export default function EmojiPreview() {
+	return (
+		<div ref={preview} class="EmojiPreview emoji-preview" role="tooltip" popover="manual">
+			<Show when={shown()}>
+				{(s) => {
+					const info = () => emojiInfo(s().key)
+					const aliases = () => {
+						const i = info()
+						return i.kind === 'custom' ? i.aliases.slice(0, 4) : []
+					}
+					return (
+						<>
+							{(() => {
+								const i = info()
+								return i.kind === 'custom' ? (
+									<div class="emoji-preview-stage">
+										<img src={`/files/${i.file}`} alt={i.code} decoding="async" />
+									</div>
+								) : (
+									<div class="emoji-preview-stage glyph">{i.glyph}</div>
+								)
+							})()}
+							<div class="emoji-preview-meta">
+								<Show when={s().reaction} fallback={<div class="emoji-preview-code">{info().code}</div>}>
+									{(reaction) => (
+										<>
+											<Show when={formatReactors(reaction().users)}>
+												{(who) => <div class="emoji-preview-who">{who()}</div>}
+											</Show>
+											<div class="emoji-preview-sub">{copy.reactedWith(info().code)}</div>
+										</>
+									)}
+								</Show>
+								<Show when={aliases().length}>
+									<div class="emoji-preview-sub">
+										{copy.alsoEmoji(
+											aliases()
+												.map((a) => `:${a}:`)
+												.join(', '),
+										)}
+									</div>
+								</Show>
+							</div>
+						</>
+					)
+				}}
+			</Show>
+		</div>
 	)
 }

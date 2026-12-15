@@ -4,6 +4,7 @@ import type { Attachment } from '../../shared/chat'
 import { isImage } from '../../shared/chat'
 import { upload } from '../lib/attach'
 import { copy } from '../copy'
+import { For, Show, createSignal, flush } from 'solid-js'
 
 import { pastedFiles } from '../lib/dom'
 import { pickEmoji } from './EmojiPicker'
@@ -57,15 +58,18 @@ export function bindFilePaste(input: HTMLElement, addFiles: (files: Iterable<Fil
 
 // Editable attachment strip shared by the composer and inline message editor: upload on pick, remove, and reorder.
 export function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: string) => void; onFocus?: () => void }) {
-	let items: PendingFile[] = (opts.initial ?? []).map((f) => ({
-		name: f.name,
-		preview: isImage(f) ? `/files/${f.file}` : null,
-		revoke: false,
-		attachment: f,
-		done: Promise.resolve(f),
-	}))
+	const [items, setItems] = createSignal<PendingFile[]>(
+		(opts.initial ?? []).map((f) => ({
+			name: f.name,
+			preview: isImage(f) ? `/files/${f.file}` : null,
+			revoke: false,
+			attachment: f,
+			done: Promise.resolve(f),
+		})),
+	)
+	// Upload progress is not part of an item's identity, so a finished upload updates its card in place.
+	const [uploaded, setUploaded] = createSignal(0)
 	let dragIndex = -1
-	const el = (<div class="AttachmentTray pending-files" hidden={!items.length} />) as HTMLDivElement
 	const clearMarks = () => {
 		for (const child of el.children) child.classList.remove('drop-before', 'drop-after')
 	}
@@ -74,16 +78,17 @@ export function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: st
 		for (const child of el.children) child.classList.remove('dragging', 'drop-before', 'drop-after')
 	}
 	const drop = (p: PendingFile) => {
-		items = items.filter((x) => x !== p)
+		setItems((list) => list.filter((x) => x !== p))
 		if (p.revoke && p.preview) URL.revokeObjectURL(p.preview)
-		render()
 	}
 	const move = (from: number, to: number, focusDir?: 'prev' | 'next') => {
-		if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return
-		const [moved] = items.splice(from, 1)
-		items.splice(to, 0, moved)
-		render()
+		const list = [...items()]
+		if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return
+		const [moved] = list.splice(from, 1)
+		list.splice(to, 0, moved)
+		setItems(list)
 		if (focusDir) {
+			flush()
 			const card = el.children[to] as HTMLElement | undefined
 			const primary = card?.querySelector<HTMLButtonElement>(`button[data-move="${focusDir}"]`)
 			const fallback = card?.querySelector<HTMLButtonElement>(
@@ -92,111 +97,113 @@ export function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: st
 			;(!primary?.disabled ? primary : fallback)?.focus()
 		}
 	}
-	const render = () => {
-		el.hidden = !items.length
-		const multi = items.length > 1
-		el.replaceChildren(
-			...items.map((p, i) => {
-				const remove = (
+	const dropSide = (e: DragEvent) => {
+		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+		return e.clientX < rect.left + rect.width / 2
+	}
+	const multi = () => items().length > 1
+	const isUploaded = (p: PendingFile) => {
+		uploaded()
+		return !!p.attachment
+	}
+	const card = (p: PendingFile, i: () => number) => {
+		const remove = (
+			<button type="button" class="quiet pending-remove" aria-label={copy.removeFile(p.name)} onClick={() => drop(p)}>
+				×
+			</button>
+		)
+		const controls = (
+			<Show when={multi()}>
+				<span class="pending-move">
 					<button
 						type="button"
-						class="quiet pending-remove"
-						aria-label={copy.removeFile(p.name)}
-						onClick={() => drop(p)}
+						class="quiet"
+						data-move="prev"
+						disabled={i() === 0}
+						aria-label={copy.moveFileEarlier(p.name)}
+						onClick={(e: MouseEvent) => move(i(), i() - 1, e.detail === 0 ? 'prev' : undefined)}
 					>
-						×
+						{menuIcon(chevronLeftPaths)}
 					</button>
-				) as HTMLButtonElement
-				const controls = multi
-					? ((
-							<span class="pending-move">
-								<button
-									type="button"
-									class="quiet"
-									data-move="prev"
-									disabled={i === 0}
-									aria-label={copy.moveFileEarlier(p.name)}
-									onClick={(e: MouseEvent) => move(i, i - 1, e.detail === 0 ? 'prev' : undefined)}
-								>
-									{menuIcon(chevronLeftPaths)}
-								</button>
-								<button
-									type="button"
-									class="quiet"
-									data-move="next"
-									disabled={i === items.length - 1}
-									aria-label={copy.moveFileLater(p.name)}
-									onClick={(e: MouseEvent) => move(i, i + 1, e.detail === 0 ? 'next' : undefined)}
-								>
-									{menuIcon(chevronRightPaths)}
-								</button>
-							</span>
-						) as HTMLSpanElement)
-					: null
-				const node = p.preview
-					? ((
-							<span
-								class={`pending-image${p.attachment ? '' : ' uploading'}${multi ? ' reorderable' : ''}`}
-								title={p.name}
-								draggable={multi ? 'true' : 'false'}
-							>
-								<img src={p.preview} alt={p.name} draggable="false" />
-								{remove}
-								{controls}
-							</span>
-						) as HTMLSpanElement)
-					: ((
-							<span class={`pending-file${multi ? ' reorderable' : ''}`} draggable={multi ? 'true' : 'false'}>
-								{p.name}
-								{controls}
-								{remove}
-							</span>
-						) as HTMLSpanElement)
-				if (multi) {
-					node.addEventListener('dragstart', (e) => {
-						dragIndex = i
-						if (e.dataTransfer) {
-							e.dataTransfer.effectAllowed = 'move'
-							e.dataTransfer.setData('text/plain', String(i))
-						}
-						requestAnimationFrame(() => node.classList.add('dragging'))
-					})
-					node.addEventListener('dragend', clearDrag)
-					node.addEventListener('dragover', (e) => {
-						if (dragIndex === -1 || dragIndex === i) return
-						e.preventDefault()
-						e.stopPropagation()
-						clearMarks()
-						const rect = node.getBoundingClientRect()
-						const before = e.clientX < rect.left + rect.width / 2
-						if ((i === dragIndex + 1 && before) || (i === dragIndex - 1 && !before)) return
-						node.classList.toggle('drop-before', before)
-						node.classList.toggle('drop-after', !before)
-					})
-					node.addEventListener('dragleave', (e) => {
-						if (!node.contains(e.relatedTarget as Node | null)) node.classList.remove('drop-before', 'drop-after')
-					})
-					node.addEventListener('drop', (e) => {
-						if (dragIndex === -1) return
-						e.preventDefault()
-						e.stopPropagation()
-						const rect = node.getBoundingClientRect()
-						const before = e.clientX < rect.left + rect.width / 2
-						let to = before ? i : i + 1
-						if (dragIndex < to) to--
-						const from = dragIndex
-						clearDrag()
-						move(from, to)
-					})
+					<button
+						type="button"
+						class="quiet"
+						data-move="next"
+						disabled={i() === items().length - 1}
+						aria-label={copy.moveFileLater(p.name)}
+						onClick={(e: MouseEvent) => move(i(), i() + 1, e.detail === 0 ? 'next' : undefined)}
+					>
+						{menuIcon(chevronRightPaths)}
+					</button>
+				</span>
+			</Show>
+		)
+		const drag = {
+			onDragStart: (e: DragEvent) => {
+				if (!multi()) return
+				dragIndex = i()
+				if (e.dataTransfer) {
+					e.dataTransfer.effectAllowed = 'move'
+					e.dataTransfer.setData('text/plain', String(i()))
 				}
-				return node
-			}),
+				const node = e.currentTarget as HTMLElement
+				requestAnimationFrame(() => node.classList.add('dragging'))
+			},
+			onDragEnd: clearDrag,
+			onDragOver: (e: DragEvent) => {
+				if (dragIndex === -1 || dragIndex === i()) return
+				e.preventDefault()
+				e.stopPropagation()
+				clearMarks()
+				const before = dropSide(e)
+				if ((i() === dragIndex + 1 && before) || (i() === dragIndex - 1 && !before)) return
+				const node = e.currentTarget as HTMLElement
+				node.classList.toggle('drop-before', before)
+				node.classList.toggle('drop-after', !before)
+			},
+			onDragLeave: (e: DragEvent) => {
+				const node = e.currentTarget as HTMLElement
+				if (!node.contains(e.relatedTarget as Node | null)) node.classList.remove('drop-before', 'drop-after')
+			},
+			onDrop: (e: DragEvent) => {
+				if (dragIndex === -1) return
+				e.preventDefault()
+				e.stopPropagation()
+				let to = dropSide(e) ? i() : i() + 1
+				if (dragIndex < to) to--
+				const from = dragIndex
+				clearDrag()
+				move(from, to)
+			},
+		}
+		return p.preview ? (
+			<span
+				class={['pending-image', { uploading: !isUploaded(p), reorderable: multi() }]}
+				title={p.name}
+				{...drag}
+				draggable={multi() ? 'true' : 'false'}
+			>
+				<img src={p.preview} alt={p.name} draggable="false" />
+				{remove}
+				{controls}
+			</span>
+		) : (
+			<span class={['pending-file', { reorderable: multi() }]} {...drag} draggable={multi() ? 'true' : 'false'}>
+				{p.name}
+				{controls}
+				{remove}
+			</span>
 		)
 	}
+	const el = (
+		<div class="AttachmentTray pending-files" hidden={!items().length}>
+			<For each={items()}>{card}</For>
+		</div>
+	) as HTMLDivElement
 	const addFiles = (files: Iterable<File>) => {
-		let added = false
+		const added: PendingFile[] = []
 		for (const file of files) {
-			if (items.length >= 10) {
+			if (items().length + added.length >= 10) {
 				opts.onError(copy.tooManyFiles)
 				break
 			}
@@ -208,7 +215,7 @@ export function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: st
 				done: upload(file).then(
 					(a) => {
 						p.attachment = a
-						if (items.includes(p)) render()
+						setUploaded((n) => n + 1)
 						return a
 					},
 					(e) => {
@@ -218,11 +225,10 @@ export function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: st
 					},
 				),
 			}
-			items.push(p)
-			added = true
+			added.push(p)
 		}
-		if (added) {
-			render()
+		if (added.length) {
+			setItems((list) => [...list, ...added])
 			opts.onFocus?.()
 		}
 	}
@@ -237,23 +243,21 @@ export function attachmentTray(opts: { initial?: Attachment[]; onError: (msg: st
 				{menuIcon(attachIconPaths)}
 			</button>
 		) as HTMLButtonElement
-	render()
 	return {
 		el,
 		picker,
 		attachButton,
 		addFiles,
-		count: () => items.length,
-		hasUploading: () => items.some((p) => !p.attachment),
-		ready: () => items.flatMap((p) => (p.attachment ? [p.attachment] : [])),
+		count: () => items().length,
+		hasUploading: () => items().some((p) => !p.attachment),
+		ready: () => items().flatMap((p) => (p.attachment ? [p.attachment] : [])),
 		clear: () => {
-			for (const p of items) if (p.revoke && p.preview) URL.revokeObjectURL(p.preview)
-			items = []
-			render()
+			for (const p of items()) if (p.revoke && p.preview) URL.revokeObjectURL(p.preview)
+			setItems([])
 		},
-		resolve: async () => (await Promise.all(items.map((p) => p.done))).filter((f): f is Attachment => f !== null),
+		resolve: async () => (await Promise.all(items().map((p) => p.done))).filter((f): f is Attachment => f !== null),
 		dispose: () => {
-			for (const p of items) if (p.revoke && p.preview) URL.revokeObjectURL(p.preview)
+			for (const p of items()) if (p.revoke && p.preview) URL.revokeObjectURL(p.preview)
 		},
 	}
 }

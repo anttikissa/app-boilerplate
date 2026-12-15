@@ -3,7 +3,7 @@ import './Mentions.css'
 import type { User } from '../../shared/chat'
 import { nameOf } from '../../shared/chat'
 import { api } from '../api'
-import { createEffect } from 'solid-js'
+import { For, Show, createEffect, createSignal } from 'solid-js'
 import { state } from '../state'
 
 // The @word being typed just before the caret, or null.
@@ -14,12 +14,9 @@ const typing = (input: HTMLTextAreaElement) =>
 // Call it before adding the box's own keydown listener, so a pick is not also a send.
 export function mentionSuggest(input: HTMLTextAreaElement, channelId: string, me: () => string | undefined) {
 	const listId = `mentions-${input.id}`
-	const el = (<div class="Mentions mention-list" id={listId} role="listbox" hidden={true} />) as HTMLDivElement
-	input.setAttribute('aria-autocomplete', 'list')
-	input.setAttribute('aria-controls', listId)
 	let members: User[] = []
-	let shown: User[] = []
-	let active = 0
+	const [shown, setShown] = createSignal<User[]>([])
+	const [active, setActive] = createSignal(0)
 	let open = false
 
 	const close = () => {
@@ -34,10 +31,34 @@ export function mentionSuggest(input: HTMLTextAreaElement, channelId: string, me
 		close()
 		input.focus({ preventScroll: true })
 	}
-	const render = () => {
+	const el = (
+		<div class="Mentions mention-list" id={listId} role="listbox" hidden={true}>
+			<For each={shown()} keyed={(u) => u.id}>
+				{(u, i) => (
+					<div
+						id={`${listId}-${i()}`}
+						class="mention-option"
+						role="option"
+						aria-selected={i() === active() ? 'true' : 'false'}
+						onMouseDown={(e: MouseEvent) => e.preventDefault()}
+						onClick={() => pick(u())}
+					>
+						<span class="mention-name">{nameOf(u())}</span>
+						<Show when={u().displayName}>
+							<span class="mention-username">{`@${u().username}`}</span>
+						</Show>
+					</div>
+				)}
+			</For>
+		</div>
+	) as HTMLDivElement
+	input.setAttribute('aria-autocomplete', 'list')
+	input.setAttribute('aria-controls', listId)
+	// Signal reads lag until the next flush, so the highlighted row comes in as an argument.
+	const render = (at = active()) => {
 		const m = typing(input)
 		const q = m?.[1].toLowerCase() ?? ''
-		shown = !m
+		const list = !m
 			? []
 			: members
 					.filter(
@@ -50,28 +71,12 @@ export function mentionSuggest(input: HTMLTextAreaElement, channelId: string, me
 									.some((w) => w.startsWith(q))),
 					)
 					.slice(0, 8)
-		if (!shown.length) return close()
-		active = Math.min(active, shown.length - 1)
-		el.replaceChildren(
-			...shown.map(
-				(u, i) =>
-					(
-						<div
-							id={`${listId}-${i}`}
-							class="mention-option"
-							role="option"
-							aria-selected={i === active ? 'true' : 'false'}
-							onMouseDown={(e: MouseEvent) => e.preventDefault()}
-							onClick={() => pick(u)}
-						>
-							<span class="mention-name">{nameOf(u)}</span>
-							{u.displayName ? <span class="mention-username">{`@${u.username}`}</span> : null}
-						</div>
-					) as HTMLDivElement,
-			),
-		)
+		if (!list.length) return close()
+		at = Math.min(at, list.length - 1)
+		setShown(list)
+		setActive(at)
 		el.hidden = false
-		input.setAttribute('aria-activedescendant', `${listId}-${active}`)
+		input.setAttribute('aria-activedescendant', `${listId}-${at}`)
 	}
 	// Only the latest request may set the members.
 	let request = 0
@@ -92,20 +97,19 @@ export function mentionSuggest(input: HTMLTextAreaElement, channelId: string, me
 	)
 	input.addEventListener('input', async () => {
 		if (!typing(input)) return close()
-		if (!open) {
+		const fresh = !open
+		if (fresh) {
 			open = true
-			active = 0
 			await load()
 		}
-		if (open) render()
+		if (open) render(fresh ? 0 : active())
 	})
 	input.addEventListener('blur', close)
 	input.addEventListener('keydown', (e) => {
 		if (el.hidden || e.isComposing) return
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-			active = (active + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length
-			render()
-		} else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') pick(shown[active])
+			render((active() + (e.key === 'ArrowDown' ? 1 : shown().length - 1)) % shown().length)
+		} else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') pick(shown()[active()])
 		else if (e.key === 'Escape') close()
 		else return
 		e.preventDefault()
