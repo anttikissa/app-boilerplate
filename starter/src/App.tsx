@@ -63,13 +63,17 @@ export default function App() {
 	const header = (
 		<header>
 			<nav class="row">
-				<a href="/#home">
-					<strong>Shared note</strong>
-				</a>
-				{import.meta.env.DEV && <strong>DEV</strong>}
-				{<button onClick={toggleOffline}>{offline() ? 'Go online' : 'Go offline'}</button>}
+				<a href="/#home">Shared note</a>
 				<a href="/#controls">Controls</a>
-				<button onClick={() => theme(!dark())}>{dark() ? 'Light' : 'Dark'}</button>
+				{import.meta.env.DEV && <strong>DEV</strong>}
+				<label class="row">
+					<input type="checkbox" role="switch" checked={offline()} onChange={toggleOffline} />
+					Simulate offline
+				</label>
+				<label class="row">
+					<input type="checkbox" role="switch" checked={dark()} onChange={(e) => theme(e.currentTarget.checked)} />
+					Dark
+				</label>
 			</nav>
 		</header>
 	) as HTMLElement

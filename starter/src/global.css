@@ -95,6 +95,36 @@ select {
 	background-size: 0.4em 0.4em;
 	background-repeat: no-repeat;
 }
+label:has(> input[role='switch']) {
+	user-select: none;
+	cursor: pointer;
+}
+input[role='switch'] {
+	appearance: none;
+	position: relative;
+	width: 2.6em;
+	height: 1.5em;
+	margin: 0;
+	border: 1px solid var(--line);
+	background: var(--bg);
+	cursor: pointer;
+	&::before {
+		content: '';
+		position: absolute;
+		inset: 3px auto 3px 3px;
+		aspect-ratio: 1;
+		background: var(--line);
+		transition: translate 0.15s;
+	}
+	&:checked {
+		background: var(--accent);
+		border-color: var(--accent);
+		&::before {
+			background: var(--bg);
+			translate: 1.1em 0;
+		}
+	}
+}
 button.primary {
 	color: var(--bg);
 	background: var(--accent);

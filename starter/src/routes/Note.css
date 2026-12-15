@@ -14,13 +14,47 @@
 		display: grid;
 		gap: 1em;
 		min-width: 0;
+		> h2 {
+			font-size: 1em;
+			margin: 0;
+		}
+		> p {
+			margin: 0;
+		}
+		> textarea {
+			resize: vertical;
+			min-height: 6em;
+		}
+		> .choices {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 1em;
+		}
+		/* Keep mine and Keep theirs mark the version they keep and fade the one they drop. */
+		> .versions > section > pre {
+			transition:
+				opacity 0.15s,
+				border-color 0.15s;
+		}
+		@media (hover: hover) {
+			&:has(> .choices > :nth-child(1):is(:focus-visible, :hover)) > .versions > :nth-child(2) > pre,
+			&:has(> .choices > :nth-child(2):is(:focus-visible, :hover)) > .versions > :nth-child(1) > pre {
+				opacity: 0.4;
+				text-decoration: line-through;
+			}
+			&:has(> .choices > :nth-child(1):is(:focus-visible, :hover)) > .versions > :nth-child(1) > pre,
+			&:has(> .choices > :nth-child(2):is(:focus-visible, :hover)) > .versions > :nth-child(2) > pre {
+				border-color: var(--accent);
+				box-shadow: inset 0 0 0 1px var(--accent);
+			}
+		}
 		> .versions {
 			display: grid;
 			grid-template-columns: repeat(auto-fit, minmax(14em, 1fr));
 			gap: 1em;
 			> section {
 				display: grid;
-				grid-template-rows: auto 1fr auto auto;
+				grid-template-rows: auto 1fr;
 				gap: 0.5em;
 				min-width: 0;
 				> h2 {

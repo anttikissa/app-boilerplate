@@ -138,9 +138,9 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 		updated,
 		failed,
 		connect,
-		choose(mine: boolean) {
+		choose(text?: string) {
 			if (!current) return
-			put(mine && draft ? { ...draft, seq: current.seq, edit: tid('e') } : undefined)
+			put(text !== undefined && draft ? { ...draft, text, seq: current.seq, edit: tid('e') } : undefined)
 			render()
 		},
 		stop() {
