@@ -51,9 +51,11 @@
 // keep either one or edit a combined version. If the server saves Arthur's
 // deletion first, Barbara gets that choice instead.
 //
-// The algorithm checks positions, not meaning. If Arthur changes "but" to
-// "nut" and Barbara changes "but" to "bug", both see "nug". They changed
-// different letters. What if they both select "Run" in "Run!" and paste
+// Arthur changes "cast" to "fast". Barbara changes "cast" to "cart".
+// They changed different letters, so the editor keeps both changes.
+// Both writers see "fart". Neither is particularly pleased.
+//
+// What if they both select "Run" in "Run!" and paste
 // a new word? Arthur pastes "Stop" and Barbara pastes "Go". If the server
 // accepts Arthur's edit first, both see "StopGo!". The editor keeps both
 // words in the order the server accepted them. It asks no questions in
@@ -109,7 +111,7 @@ export const apply = (text: string, e: Edit) => text.slice(0, e.at) + e.ins + te
 
 // The editor compares the text before and after each input. The server also
 // uses diff when an API caller sends the whole note instead of one edit.
-// diff("but", "nut") -> { at: 0, del: 1, ins: "n" }
+// diff("cast", "fast") -> { at: 0, del: 1, ins: "f" }
 // In "boook", which "o" did the writer add? The cursor just after the new
 // letter tells us. Keep both halves of a UTF-16 surrogate pair together.
 export function diff(a: string, b: string, caret = b.length): Edit {
