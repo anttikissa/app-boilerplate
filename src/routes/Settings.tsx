@@ -8,7 +8,7 @@ import { upload } from '../lib/attach'
 import Avatar from '../components/Avatar'
 import { copy } from '../copy'
 import { cropPhoto } from '../components/Crop'
-import { dialog } from '../components/Dialog'
+import Dialog from '../components/Dialog'
 import { toast } from '../components/Toast'
 import { onHeaderTopTap, topJump } from '../lib/dom'
 import { field, form } from '../components/Form'
@@ -43,6 +43,7 @@ export default function Settings() {
 	// The device list is server data the store does not hold.
 	const [sessions, setSessions] = createSignal<Session[]>([])
 	const [pushStatus, setPushStatus] = createSignal('')
+	const [deleting, setDeleting] = createSignal(false)
 	const load = async () => setSessions((await api<{ sessions: Session[] }>('GET', '/api/sessions')).sessions)
 
 	onSettled(() => {
@@ -220,13 +221,16 @@ export default function Settings() {
 							>
 								{copy.logOut}
 							</button>
-							<button type="button" class="danger" onClick={deleteAccount}>
+							<button type="button" class="danger" onClick={() => setDeleting(true)}>
 								{copy.deleteAccount}
 							</button>
 						</div>
 					</Section>
 				</div>
 			</div>
+			<Show when={deleting()}>
+				<DeleteAccount onClose={() => setDeleting(false)} />
+			</Show>
 		</section>
 	)
 	onHeaderTopTap(head, topJump(body))
@@ -341,20 +345,17 @@ function passwordForm() {
 	return f
 }
 
-function deleteAccount() {
-	const password = field(copy.password, { name: 'password', type: 'password', autocomplete: 'current-password' }, (v) =>
-		v ? '' : 'Enter your password.',
+function DeleteAccount(props: { onClose: () => void }) {
+	const password = field(
+		copy.password,
+		{ name: 'password', type: 'password', autocomplete: 'current-password', autofocus: true },
+		(v) => (v ? '' : 'Enter your password.'),
 	)
-	const cancel = (
-		<button type="button" onClick={() => d.close()}>
-			{copy.cancel}
-		</button>
-	) as HTMLButtonElement
-	const d = dialog(
-		copy.deleteAccount,
-		[
-			(<p>{copy.deleteAccountHelp}</p>) as HTMLParagraphElement,
-			form(
+	return (
+		<Dialog onClose={props.onClose}>
+			<h2>{copy.deleteAccount}</h2>
+			<p>{copy.deleteAccountHelp}</p>
+			{form(
 				[password],
 				(
 					<button type="submit" class="danger">
@@ -366,9 +367,12 @@ function deleteAccount() {
 					setState((s) => void (s.me = null))
 					location.assign('/')
 				},
-				cancel,
-			),
-		],
-		password.input,
+				(
+					<button type="button" onClick={props.onClose}>
+						{copy.cancel}
+					</button>
+				) as HTMLButtonElement,
+			)}
+		</Dialog>
 	)
 }
