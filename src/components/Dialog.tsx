@@ -1,5 +1,5 @@
 // Show content as a modal in the top layer while the caller's <Show> keeps it in the page.
-import { createRoot, onSettled } from 'solid-js'
+import { onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import './Dialog.css'
 function focusables(el: Element) {
@@ -28,8 +28,8 @@ document.addEventListener('keydown', (e) => {
 	next!.focus()
 })
 
-// Esc and a tap outside call onClose; Safari lacks closedby, so a click on the backdrop closes it in code. The first heading names the dialog. Focus goes to an autofocus field,
-// else the first control.
+// Esc and a tap outside call onClose; Safari lacks closedby, so a click on the backdrop closes it in
+// code. The first heading names the dialog. Focus goes to an autofocus field, else the first control.
 export default function Dialog(props: {
 	onClose: () => void
 	class?: string
@@ -63,37 +63,4 @@ export default function Dialog(props: {
 			{props.children}
 		</dialog>
 	)
-}
-
-// A modal dialog. Focus goes to `focus` (the first input, or the least destructive button), else the first
-// control. The dialog removes itself when closed.
-export function dialog(
-	title: string,
-	content: (HTMLElement | string | null | false | undefined)[],
-	focus?: HTMLElement,
-	className?: string,
-) {
-	// Dialogs open from event handlers, which have no owner; the root owns the dialog until it closes.
-	const [el, dispose] = createRoot(
-		(dispose) =>
-			[
-				(
-					<dialog class={['Dialog', className]} aria-labelledby="dialog-title">
-						<h2 id="dialog-title" class="dialog-title">
-							{title}
-						</h2>
-						{content}
-					</dialog>
-				) as HTMLDialogElement,
-				dispose,
-			] as const,
-	)
-	el.addEventListener('close', () => {
-		el.remove()
-		dispose()
-	})
-	document.body.append(el)
-	el.showModal()
-	;(focus ?? focusables(el)[0])?.focus()
-	return el
 }

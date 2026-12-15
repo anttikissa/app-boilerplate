@@ -1,13 +1,14 @@
 // Dev-only component gallery at /components: every basic control in its states on one page, so a
 // half-styled control (browser defaults showing through) is seen before it ships.
 import type { JSX } from '@solidjs/web'
-import { dialog } from '../components/Dialog'
+import Dialog from '../components/Dialog'
+import ConfirmDialog, { confirmDialog } from '../components/ConfirmDialog'
 import { toast } from '../components/Toast'
 import { field, form } from '../components/Form'
 import { tooltip } from '../components/Tooltip'
 
 import Range from '../components/Range'
-import { createSignal } from 'solid-js'
+import { createSignal, Show } from 'solid-js'
 import './Components.css'
 
 function section(title: string, ...rows: JSX.Element[]) {
@@ -53,44 +54,34 @@ function options(disabled = false) {
 	) as HTMLSelectElement
 }
 
-function openForm() {
-	const name = field('Name', { name: 'name', placeholder: 'Your name' }, (v) => (v ? '' : 'Enter a name.'))
-	const cancel = (
-		<button type="button" onClick={() => d.close()}>
-			Cancel
-		</button>
-	) as HTMLButtonElement
-	const f = form(
-		[name],
-		(
-			<button type="submit" class="primary">
-				Save
-			</button>
-		) as HTMLButtonElement,
-		async () => d.close(),
-		cancel,
+function FormDialog(props: { onClose: () => void }) {
+	const name = field('Name', { name: 'name', placeholder: 'Your name', autofocus: true }, (v) =>
+		v ? '' : 'Enter a name.',
 	)
-	const d = dialog('Form dialog', [f], name.input)
-}
-
-function openConfirm() {
-	const d = dialog('Delete this item?', [
-		(<p>You cannot undo this.</p>) as HTMLParagraphElement,
-		(
-			<div class="dialog-actions">
-				<button type="button" onClick={() => d.close()}>
-					Cancel
-				</button>
-				<button type="button" class="danger" onClick={() => d.close()}>
-					Delete
-				</button>
-			</div>
-		) as HTMLDivElement,
-	])
+	return (
+		<Dialog onClose={props.onClose}>
+			<h2>Form dialog</h2>
+			{form(
+				[name],
+				(
+					<button type="submit" class="primary">
+						Save
+					</button>
+				) as HTMLButtonElement,
+				async () => props.onClose(),
+				(
+					<button type="button" onClick={props.onClose}>
+						Cancel
+					</button>
+				) as HTMLButtonElement,
+			)}
+		</Dialog>
+	)
 }
 
 export default function Components() {
 	const [leading, setLeading] = createSignal(22)
+	const [formOpen, setFormOpen] = createSignal(false)
 	const withError = field('With error', { value: 'x' }, () => 'This value is not valid.')
 	withError.check()
 	const tip = (<button type="button">Hover or focus me</button>) as HTMLButtonElement
@@ -147,10 +138,13 @@ export default function Components() {
 				'Overlays',
 				row(
 					'Open',
-					<button type="button" onClick={openForm}>
+					<button type="button" onClick={() => setFormOpen(true)}>
 						Form dialog
 					</button>,
-					<button type="button" onClick={openConfirm}>
+					<button
+						type="button"
+						onClick={() => confirmDialog('Delete this item?', 'You cannot undo this.', 'Delete', true)}
+					>
 						Confirm dialog
 					</button>,
 					<button type="button" onClick={() => toast('A short message')}>
@@ -159,6 +153,10 @@ export default function Components() {
 					tip,
 				),
 			)}
+			<Show when={formOpen()}>
+				<FormDialog onClose={() => setFormOpen(false)} />
+			</Show>
+			<ConfirmDialog />
 		</main>
 	) as HTMLElement
 }

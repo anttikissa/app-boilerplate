@@ -4,7 +4,6 @@
 		width: fit-content;
 		min-width: min(20rem, calc(100vw - 32px));
 	}
-	.dialog-title,
 	> h2 {
 		font-size: 1.0625rem;
 		font-weight: var(--fw-semibold);
