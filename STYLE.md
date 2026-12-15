@@ -58,11 +58,18 @@ placeholder and tell the user.
 - Spacing and containers: containers own layout rhythm through explicit
   padding and flex or grid gap on a 4 px scale. Headings and paragraphs
   inside UI containers carry zero outer margin so top, bottom, and side
-  insets stay balanced (above all in dialogs and sidebars). Never place
-  sibling controls or labels in an unspaced inline flow; wrap related
-  buttons in an action row and inputs in a field stack with explicit
-  gap. Collapse empty error, status, and action slots so valid screens
-  keep even rhythm without dead gaps.
+  insets stay balanced (above all in dialogs and sidebars). Distinct
+  elements — especially rounded controls, cards, and framed boxes — never
+  touch edge-to-edge with zero spacing: separate siblings with explicit
+  container gap (at least 4 px inside compact switchers, 8 px between
+  related controls, and 16 px between stacked dialog or screen blocks),
+  or join them inside one shared container with square inner seams and
+  1 px dividers. Never place sibling controls or labels in an unspaced
+  inline or block flow, and never use `display: contents` inside a
+  parent without an explicit flex or grid gap; wrap related buttons in
+  an action row and inputs in a field stack with explicit gap. Collapse
+  empty error, status, and action slots so valid screens keep even
+  rhythm without dead gaps.
 - Give controls explicit padding. Keep icons, arrows and other accessories
   inside the same padded area as the text, with a gap between them.
 - Dark type: light text on dark looks heavier (the irradiation
@@ -90,6 +97,10 @@ placeholder and tell the user.
   pane) pin their top header and bottom footer full-bleed at matching
   heights so horizontal dividers meet the vertical seam in unbroken
   T-junctions without inset gaps or vertical steps.
+- Row dividers: when a list puts dividers between rows, either the
+  dividers run edge to edge across the container or rows get no
+  background fill on hover or focus. Never let an inset divider end
+  mid-edge against a tinted row.
 - Hover transitions: never transition the CSS `background` shorthand
   between a gradient (`background-image`) and a solid color
   (`background-color`), because `background-image` snaps to `none` while
