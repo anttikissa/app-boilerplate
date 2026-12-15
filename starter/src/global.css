@@ -1,0 +1,139 @@
+/* Basic controls share the same edges, spacing and interaction states. */
+:root {
+	color-scheme: light;
+	--bg: white;
+	--fg: black;
+	--line: oklch(60% 0 0);
+	--accent: oklch(45.2% 0.3132 264.05);
+	--hover: oklch(90% 0 0);
+	--dev: oklch(72% 0.17 55);
+	--error: oklch(48% 0.2 27);
+	--title: 1.6rem;
+	--heading: 1.2rem;
+	font: 1rem/1.45 system-ui;
+	color: var(--fg);
+	background: var(--bg);
+	accent-color: var(--accent);
+	caret-color: var(--accent);
+}
+:root.dark {
+	color-scheme: dark;
+	--bg: oklch(17% 0 0);
+	--fg: white;
+	--accent: oklch(78% 0.12 264);
+	--hover: oklch(34% 0 0);
+	--error: oklch(80% 0.12 27);
+}
+::selection {
+	background: var(--accent);
+	color: var(--bg);
+}
+h1,
+h2,
+p {
+	margin: 0;
+}
+h1 {
+	font-size: var(--title);
+}
+h2 {
+	font-size: var(--heading);
+}
+a {
+	color: var(--accent);
+}
+.stack {
+	display: grid;
+	gap: 1em;
+	min-width: 0;
+	grid-template-columns: minmax(0, 1fr);
+}
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 1em;
+}
+button,
+a,
+select,
+input {
+	-webkit-tap-highlight-color: transparent;
+}
+button,
+select {
+	cursor: pointer;
+}
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+	min-width: 0;
+	margin: 0;
+	border-radius: 0;
+	outline: none;
+}
+button,
+select,
+textarea,
+input:not([type='checkbox'], [type='radio'], [type='range']) {
+	padding: 0.65em 1em;
+	background: var(--bg);
+	border: 1px solid var(--line);
+}
+select {
+	appearance: none;
+	padding-right: 3em;
+	background-image:
+		linear-gradient(45deg, transparent 50%, currentColor 50%),
+		linear-gradient(135deg, currentColor 50%, transparent 50%);
+	background-position:
+		right 1.4em center,
+		right 1em center;
+	background-size: 0.4em 0.4em;
+	background-repeat: no-repeat;
+}
+button.primary {
+	color: var(--bg);
+	background: var(--accent);
+	border-color: var(--accent);
+}
+button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+input:focus,
+textarea:focus {
+	border-color: var(--accent) !important;
+}
+@media (hover: hover) {
+	button:enabled:hover,
+	select:hover {
+		background-color: var(--hover);
+		color: var(--fg);
+	}
+	button:focus-visible,
+	select:focus-visible {
+		border-color: var(--accent);
+	}
+	button.primary:focus-visible {
+		border-color: var(--fg);
+	}
+	input:is([type='radio'], [type='range'], [type='checkbox']):focus-visible {
+		outline: 1px solid var(--accent);
+	}
+}
+button:enabled:active {
+	background: var(--fg);
+	color: var(--bg);
+}
+@media (forced-colors: active) {
+	:focus-visible {
+		outline: 1px solid Highlight;
+	}
+}
+[role='alert'] {
+	color: var(--error);
+}

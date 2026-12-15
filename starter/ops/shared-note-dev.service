@@ -1,0 +1,16 @@
+[Unit]
+Description=Shared Note (development)
+After=network.target
+
+[Service]
+WorkingDirectory=%h/shared-note-dev
+Environment="PATH=%h/.bun/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=%h/.bun/bin/bun --no-env-file server/index.ts --port 6810
+Restart=always
+RestartSec=1
+TimeoutStopSec=10
+MemoryMax=1G
+UMask=0077
+
+[Install]
+WantedBy=default.target

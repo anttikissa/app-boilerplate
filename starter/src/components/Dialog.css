@@ -1,0 +1,27 @@
+/* Keep long dialogs scrollable above the keyboard. */
+.Dialog {
+	background: var(--bg);
+	color: inherit;
+	border: 1px solid var(--fg);
+	padding: 1em;
+	width: min(28em, 100% - 2em);
+	max-height: calc(100% - var(--kb, 0px) - 2em);
+	overscroll-behavior: contain;
+	top: var(--kb, 0px);
+	> h2 {
+		margin-bottom: 1em;
+	}
+	&::backdrop {
+		background: oklch(0% 0 0/0.45);
+	}
+	&.menu {
+		margin: 0;
+		width: max-content;
+		max-width: calc(100% - 1em);
+		display: grid;
+		gap: 1em;
+		> h2 {
+			display: none;
+		}
+	}
+}

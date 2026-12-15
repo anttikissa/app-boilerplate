@@ -1,0 +1,17 @@
+// !$*UTF8*$!
+{archiveVersion = 1; classes = {}; objectVersion = 77; objects = {
+ AAAAAAAAAAAAAAAAAAAAAA01 = {isa = PBXProject;buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA02; compatibilityVersion = "Xcode 16.0";developmentRegion = en; knownRegions = (en, Base);mainGroup = AAAAAAAAAAAAAAAAAAAAAA03; productRefGroup = AAAAAAAAAAAAAAAAAAAAAA04; projectDirPath = "";projectRoot = "";targets = (AAAAAAAAAAAAAAAAAAAAAA05);};
+ AAAAAAAAAAAAAAAAAAAAAA02 = {isa = XCConfigurationList; buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA06,AAAAAAAAAAAAAAAAAAAAAA07);defaultConfigurationName = Release;};
+ AAAAAAAAAAAAAAAAAAAAAA03 = {isa = PBXGroup;children = (AAAAAAAAAAAAAAAAAAAAAA08,AAAAAAAAAAAAAAAAAAAAAA04);sourceTree = "<group>";};
+ AAAAAAAAAAAAAAAAAAAAAA04 = {isa = PBXGroup;children = (AAAAAAAAAAAAAAAAAAAAAA09);name = Products;sourceTree = "<group>";};
+ AAAAAAAAAAAAAAAAAAAAAA05 = {isa = PBXNativeTarget; buildConfigurationList = AAAAAAAAAAAAAAAAAAAAAA10; buildPhases = (AAAAAAAAAAAAAAAAAAAAAA11,AAAAAAAAAAAAAAAAAAAAAA12);buildRules = ();dependencies = ();fileSystemSynchronizedGroups = (AAAAAAAAAAAAAAAAAAAAAA08); name = SharedNote; productName = SharedNote;productReference = AAAAAAAAAAAAAAAAAAAAAA09;productType = "com.apple.product-type.application";};
+ AAAAAAAAAAAAAAAAAAAAAA08 = {isa = PBXFileSystemSynchronizedRootGroup;path = SharedNote;sourceTree = "<group>";};
+ AAAAAAAAAAAAAAAAAAAAAA09 = {isa = PBXFileReference;explicitFileType = wrapper.application;path = SharedNote.app;sourceTree = BUILT_PRODUCTS_DIR;};
+ AAAAAAAAAAAAAAAAAAAAAA10 = {isa = XCConfigurationList;buildConfigurations = (AAAAAAAAAAAAAAAAAAAAAA13,AAAAAAAAAAAAAAAAAAAAAA14);defaultConfigurationName = Release;};
+ AAAAAAAAAAAAAAAAAAAAAA11 = {isa = PBXSourcesBuildPhase;files = ();};
+ AAAAAAAAAAAAAAAAAAAAAA12 = {isa = PBXResourcesBuildPhase;files = ();};
+ AAAAAAAAAAAAAAAAAAAAAA06 = {isa = XCBuildConfiguration;name = Debug;buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.0;SWIFT_VERSION = 6.0;SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;SWIFT_OPTIMIZATION_LEVEL = "-Onone";};};
+ AAAAAAAAAAAAAAAAAAAAAA13 = {isa = XCBuildConfiguration;name = Debug;buildSettings = {GENERATE_INFOPLIST_FILE = YES;INFOPLIST_KEY_CFBundleDisplayName = "Shared Note"; INFOPLIST_KEY_UILaunchScreen_Generation = YES;INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;PRODUCT_BUNDLE_IDENTIFIER = com.example.sharednote.dev;PRODUCT_NAME = "$(TARGET_NAME)";TARGETED_DEVICE_FAMILY = "1,2";};};
+ AAAAAAAAAAAAAAAAAAAAAA07 = {isa = XCBuildConfiguration;name = Release;buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 18.0;SWIFT_VERSION = 6.0;};};
+ AAAAAAAAAAAAAAAAAAAAAA14 = {isa = XCBuildConfiguration;name = Release;buildSettings = {GENERATE_INFOPLIST_FILE = YES;INFOPLIST_KEY_CFBundleDisplayName = "Shared Note"; INFOPLIST_KEY_UILaunchScreen_Generation = YES;INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;PRODUCT_BUNDLE_IDENTIFIER = com.example.sharednote;PRODUCT_NAME = "$(TARGET_NAME)";TARGETED_DEVICE_FAMILY = "1,2";};};
+ };rootObject = AAAAAAAAAAAAAAAAAAAAAA01;}

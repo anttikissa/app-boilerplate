@@ -43,11 +43,13 @@ Ids come from `tid()`, secrets (sessions, tokens) from `secretId()`.
 Never use UUIDs or a hand-written random string. Raw random bytes are
 only for crypto keys, IVs, salts and protocol fields.
 
-Make random ids and secrets as short as their use allows. Size each one
-from how many valid values exist, how long they live and how fast an
-attacker can guess (rate limits cut the odds a lot); a temporary image
-URL needs only enough characters to stop guessing. One-time codes can
-be shortest: 4 base32 characters have the entropy of 6 digits.
+Use the shortest code that keeps the risk acceptable. Estimate the number
+of guesses possible during its lifetime after rate limits, including
+multiple sources. Multiply by the number of live codes and divide by
+32 raised to the code length for an upper bound on the chance of any hit.
+Weigh the harm of a hit and how easily it could go unnoticed. A visible
+new device and a silent reader of private data carry different risks.
+Four base32 characters have the entropy of six digits.
 
 Encode alphanumeric ids and codes in Crockford base32: write lower
 case, read leniently (any case; o as 0; i and l as 1).

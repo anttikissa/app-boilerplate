@@ -1,0 +1,15 @@
+/* Feedback floats outside the document flow. */
+.Toast {
+	position: fixed;
+	left: 50%;
+	translate: -50% 0;
+	width: max-content;
+	max-width: calc(100% - 2em);
+	bottom: calc(1em + env(safe-area-inset-bottom));
+	background: var(--fg);
+	color: var(--bg);
+	padding: 1em;
+	> button {
+		color: var(--fg);
+	}
+}

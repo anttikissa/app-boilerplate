@@ -13,7 +13,7 @@ public final class KeychainTokenStore: TokenStoring {
     private let service: String
     private let account: String
 
-    public init(service: String = "com.example.chat", account: String = "authToken") {
+    public init(service: String, account: String = "authToken") {
         self.service = service
         self.account = account
     }

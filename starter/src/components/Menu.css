@@ -1,0 +1,9 @@
+/* Only the long-press target reserves text selection. */
+.Menu {
+	justify-content: space-between;
+	border: 1px solid var(--line);
+	padding: 1em;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}

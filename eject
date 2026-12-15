@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Run once in a fresh export or clone. Leave shared code in place.
+set -euo pipefail
+cd "$(dirname "$0")"
+if [[ ! -d starter || -e data || -e node_modules || -e .env.dev || -e .env.prod ]] ||
+   [[ -e .git && -n $(git status --porcelain) ]]; then
+  echo 'Run ./eject in a fresh archive or clean clone before installing.' >&2
+  exit 1
+fi
+
+cat > starter/AGENTS.md <<'END'
+# Shared Note
+
+Everyone who signs in can edit one note. Read `DECISIONS.md` before changing
+behavior. Record lasting decisions there. Keep the web and native clients
+aligned with `design/`. Follow `AGENT-ACCESS.md` when changing the API.
+
+END
+sed -n '/^## General coding guidance/,$p' AGENTS.md | sed '
+  /^In any web screen/,/^$/d
+  /^On phones, view changes/,/^$/d
+  /^Serve every user photo/,/^$/d
+  /^In the web client, format every/,/^$/d
+  /^When jumping to a message/,/^In web and iOS client actions/{ /^In web and iOS client actions/!d; }
+  /^Parse inline links/,/^Prevent browser double-tap/{ /^Prevent browser double-tap/!d; }
+  /^When checking a posted message/,/^$/d
+  s/After every commit, run/With a configured upstream, run/
+' >> starter/AGENTS.md
+
+sed '/^## Example app/,$d; s|`./build`,|`./build`);|; s|  `./cli`); |  |' DECISIONS.md > starter/DECISIONS.md
+cat >> starter/DECISIONS.md <<'END'
+## Accounts
+
+A visit never creates an account. A device can create one explicitly or
+join an existing one with a single-use code. Agent codes grant separate,
+revocable access. Only devices can manage access.
+
+## Updates
+
+Offer a reload when the live server reports a different web build. Keep
+unsaved text on the device until the server confirms the edit. Never reload
+a working editor automatically.
+
+END
+sed -n '
+ /^## Clients/,/^  refactors or fixes/p
+ /^## Web controls/p
+ /^The first time the app needs/,/after a tap. Never remove/p
+ /^- Numbers:/,/^  lives only in a tooltip/p
+ /^## Forms/,/^## Updates/{ /^## Updates/!p; }
+ /^## HTTP API/,/^  duplicate./p
+ /^- Return accurate/,/^  returning .*200.*)/p
+ /^## Live updates/,/^  itself and sends/p
+ /^## Database/,/^## Plugins and mirrors/{ /^## Plugins and mirrors/!p; }
+ /^## Logs/,/^  open it directly/p
+' DECISIONS.md | sed '
+ s/ (for Hello: `hello`)//;s/ (`app-boilerplate`)//
+ s/not_member/conflict/;s/Join this channel before posting./Review the latest note before saving./
+ s|shared/rules.ts|shared/note.ts|
+' >> starter/DECISIONS.md
+sed '/^In this boilerplate.s example channel/,/^$/d; /^This boilerplate.s example app/,$d; s/Settings/My devices/g' AGENT-ACCESS.md > starter/AGENT-ACCESS.md
+printf '%s\n' 'Use the shared note walkthrough in /llms.txt. Verify the saved text from a second device.' >> starter/AGENT-ACCESS.md
+printf '# Style\n\nUse square controls, 1 px borders, 1 em gaps and blue accents in OKLCH.\nAfter a tap, only a chosen value or an active text editor may stay highlighted.\n\n' > starter/STYLE.md
+sed -n '/^## Shared rules/,$p' STYLE.md | sed '/manifest), 1024/c\
+  manifest), 1024 (iOS app).
+/^  makes them./d' >> starter/STYLE.md
+
+mv src/components/{Dialog.tsx,Tooltip.tsx,Tooltip.css} starter/src/components/
+mkdir starter/ios/SharedNote/Core
+mv ios/Chat/Core/{APIClient,ASON,Crockford,KeychainStore}.swift starter/ios/SharedNote/Core/
+rm -r db/migrations design ios/Chat{,.xcodeproj,Tests,UITests} plugins/slack public seed/crumb src/{components,routes,fonts}
+rm -r server/api/{channels,me,messages,usernames,users}
+rm server/api/{activity,changelog,channels,emoji,files,search}.ts
+rm server/{api.test,chat,cli,files,import,import.test,mirror,notify,plugins,public,public.test,search,status}.ts
+rm shared/{chat,chat.test,preferences,rules}.ts shared/fixtures/conversation.json
+rm src/{copy,emoji,state}.ts src/fonts.css src/lib/{attach,chatStyle,icons,profile,search,time,timelineReader,unread}.ts
+rm scripts/emoji-data.ts ops/hello{,-dev}.service cli NEW-PROJECT.md TODO.md handoff.md tsx-migration-plan.md
+rmdir shared/fixtures plugins seed
+# Only the package name in the lockfile changes. Keep every pinned version.
+sed 's/"name": "hello"/"name": "shared-note"/' bun.lock > starter/bun.lock
+cp -R starter/. .
+rm -r starter
+rm eject

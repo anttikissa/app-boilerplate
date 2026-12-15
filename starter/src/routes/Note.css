@@ -1,0 +1,23 @@
+/* Long notes and conflict previews wrap inside the pane. */
+.Note {
+	display: grid;
+	gap: 1em;
+	min-width: 0;
+	> textarea {
+		resize: vertical;
+		min-height: 6em;
+	}
+	> aside {
+		display: grid;
+		gap: 1em;
+		min-width: 0;
+		> pre {
+			font: inherit;
+			margin: 0;
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+			border: 1px solid var(--line);
+			padding: 1em;
+		}
+	}
+}

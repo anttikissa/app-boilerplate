@@ -30,7 +30,7 @@ struct ChatApp: App {
         let args = ProcessInfo.processInfo.arguments
         let reset = args.contains("-chatResetState")
         if reset {
-            KeychainTokenStore().deleteToken()
+            KeychainTokenStore(service: "com.example.chat").deleteToken()
             OfflineCache().clearChatData(
                 keepingServerURL: OfflineCache.defaultServerURL,
                 use24HourClock: TimeFormatting.deviceUses24HourClock()

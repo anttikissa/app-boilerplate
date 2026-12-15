@@ -94,5 +94,5 @@ echo
 if [ -n "$need_bun_path" ]; then
   echo "Open a new shell, then start with: ./dev"
 else
-  echo "Start with: ./dev (or run ./cli seed first for demo accounts)"
+  echo "Start with: ./dev"
 fi

@@ -116,7 +116,7 @@ public final class ChatStore {
 
     public init(
         api: ChatAPI = LiveChatAPI(),
-        tokenStore: TokenStoring = KeychainTokenStore(),
+        tokenStore: TokenStoring = KeychainTokenStore(service: "com.example.chat"),
         cache: OfflineCaching = OfflineCache()
     ) {
         self.api = api

@@ -1,0 +1,7 @@
+/* Separate each group of controls. */
+.Controls {
+	> section {
+		padding: 1em;
+		border: 1px solid var(--line);
+	}
+}

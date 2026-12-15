@@ -1,0 +1,16 @@
+[Unit]
+Description=Shared Note
+After=network.target
+
+[Service]
+WorkingDirectory=%h/shared-note-prod
+Environment="PATH=%h/.bun/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=%h/.bun/bin/bun --no-env-file server/index.ts --prod
+Restart=always
+RestartSec=1
+TimeoutStopSec=10
+MemoryMax=1G
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -799,4 +799,5 @@ component; later uses reuse it.
   production secrets, inspect database state and logs, and capture
   screenshots of each client showing the same screen. Keep these
   commands in repository docs, never in `/llms.txt` or `/api.md`.
-- New projects: an agent follows `NEW-PROJECT.md`; no script.
+- New projects follow `NEW-PROJECT.md`. Run `./eject` on a fresh copy
+  to remove Hello while keeping the working foundation.
