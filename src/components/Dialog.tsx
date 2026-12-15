@@ -1,5 +1,6 @@
 // Trap keyboard focus in the topmost dialog and restore it on close.
 // The focusable controls a Tab can reach inside el, in order.
+import { createRoot } from 'solid-js'
 import './Dialog.css'
 function focusables(el: Element) {
 	return [
@@ -35,15 +36,25 @@ export function dialog(
 	focus?: HTMLElement,
 	className?: string,
 ) {
-	const el = (
-		<dialog class={['Dialog', className]} aria-labelledby="dialog-title">
-			<h2 id="dialog-title" class="dialog-title">
-				{title}
-			</h2>
-			{content}
-		</dialog>
-	) as HTMLDialogElement
-	el.addEventListener('close', () => el.remove())
+	// Dialogs open from event handlers, which have no owner; the root owns the dialog until it closes.
+	const [el, dispose] = createRoot(
+		(dispose) =>
+			[
+				(
+					<dialog class={['Dialog', className]} aria-labelledby="dialog-title">
+						<h2 id="dialog-title" class="dialog-title">
+							{title}
+						</h2>
+						{content}
+					</dialog>
+				) as HTMLDialogElement,
+				dispose,
+			] as const,
+	)
+	el.addEventListener('close', () => {
+		el.remove()
+		dispose()
+	})
 	document.body.append(el)
 	el.showModal()
 	;(focus ?? focusables(el)[0])?.focus()

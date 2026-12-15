@@ -65,7 +65,7 @@ sed -n '/^## Shared rules/,$p' STYLE.md | sed '/manifest), 1024/c\
   manifest), 1024 (iOS app).
 /^  makes them./d' >> starter/STYLE.md
 
-mv src/components/{Dialog.tsx,Tooltip.tsx,Tooltip.css} starter/src/components/
+mv src/components/{Tooltip.tsx,Tooltip.css} starter/src/components/
 mkdir starter/ios/SharedNote/Core
 mv ios/Chat/Core/{APIClient,ASON,Crockford,KeychainStore}.swift starter/ios/SharedNote/Core/
 rm -r db/migrations design ios/Chat{,.xcodeproj,Tests,UITests} plugins/slack public seed/crumb src/{components,routes,fonts}

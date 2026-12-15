@@ -3,7 +3,7 @@ import { onCleanup, onSettled, Show } from 'solid-js'
 import { maxLength } from '../../shared/note'
 import { editor } from '../lib/note'
 import { typeToFocus } from '../lib/dom'
-import { update } from '../components/Prompt'
+import { update } from '../components/Confirm'
 import './Note.css'
 export default function Note(props: { user: string }) {
 	const field = (
@@ -16,10 +16,8 @@ export default function Note(props: { user: string }) {
 		/>
 	) as HTMLTextAreaElement
 	const note = editor(props.user, field)
-	onSettled(() => {
-		void note.connect()
-		typeToFocus(() => field)
-	})
+	typeToFocus(() => field)
+	onSettled(() => void note.connect())
 	onCleanup(note.stop)
 	return (
 		<section class="Note">

@@ -8,8 +8,9 @@
 	max-height: calc(100% - var(--kb, 0px) - 2em);
 	overscroll-behavior: contain;
 	top: var(--kb, 0px);
-	> h2 {
-		margin-bottom: 1em;
+	&[open] {
+		display: grid;
+		gap: 1em;
 	}
 	&::backdrop {
 		background: oklch(0% 0 0/0.45);

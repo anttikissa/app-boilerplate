@@ -1,4 +1,10 @@
 // Name the device in the list of active sign-ins.
+import { api } from '../api'
+// Without a code, create a new account; with one, join the account that issued it.
+export async function login(code?: string) {
+	await api('POST', code === undefined ? '/api/users' : '/api/sessions', { code, label: deviceLabel(), cookie: true })
+	location.reload()
+}
 export function deviceLabel() {
 	const ua = navigator.userAgent
 	const os = /iPhone/.test(ua)

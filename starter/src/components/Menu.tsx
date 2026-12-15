@@ -1,9 +1,10 @@
 // Keep long presses separate from scrolling and suppress the tap after a hold.
 import './Menu.css'
-import { dialog } from './Dialog'
-import { onCleanup } from 'solid-js'
+import { createSignal, For, onCleanup, Show } from 'solid-js'
+import Dialog from './Dialog'
 export default function Menu(props: { label: string; actions: Record<string, () => void> }) {
 	let timer: ReturnType<typeof setTimeout>, point: PointerEvent | undefined
+	const [at, setAt] = createSignal<{ x: number; y: number }>()
 	function cancel() {
 		clearTimeout(timer)
 		point = undefined
@@ -23,29 +24,7 @@ export default function Menu(props: { label: string; actions: Record<string, () 
 			addEventListener('touchcancel', clear, true)
 		}
 		cancel()
-		if (document.querySelector('dialog.menu:modal')) return
-		const box = dialog(
-			'Actions',
-			Object.entries(props.actions).map(
-				([label, run]) =>
-					(
-						<button
-							type="button"
-							onClick={() => {
-								box.close()
-								run()
-							}}
-						>
-							{label}
-						</button>
-					) as HTMLElement,
-			),
-			undefined,
-			'menu',
-		)
-		box.closedBy = 'any'
-		box.style.left = Math.max(8, Math.min(x, innerWidth - box.offsetWidth - 8)) + 'px'
-		box.style.top = Math.max(8, Math.min(y, innerHeight - box.offsetHeight - 8)) + 'px'
+		setAt({ x, y })
 	}
 	return (
 		<div
@@ -77,6 +56,33 @@ export default function Menu(props: { label: string; actions: Record<string, () 
 			>
 				Open menu
 			</button>
+			<Show when={at()}>
+				{(p) => (
+					<Dialog
+						class="menu"
+						onClose={() => setAt()}
+						onOpen={(box) => {
+							box.style.left = Math.max(8, Math.min(p().x, innerWidth - box.offsetWidth - 8)) + 'px'
+							box.style.top = Math.max(8, Math.min(p().y, innerHeight - box.offsetHeight - 8)) + 'px'
+						}}
+					>
+						<h2>Actions</h2>
+						<For each={Object.entries(props.actions)}>
+							{([label, run]) => (
+								<button
+									type="button"
+									onClick={() => {
+										setAt()
+										run()
+									}}
+								>
+									{label}
+								</button>
+							)}
+						</For>
+					</Dialog>
+				)}
+			</Show>
 		</div>
 	)
 }

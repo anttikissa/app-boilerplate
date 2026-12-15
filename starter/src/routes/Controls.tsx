@@ -3,7 +3,7 @@ import { createSignal, Show } from 'solid-js'
 import { tooltip } from '../components/Tooltip'
 import Menu from '../components/Menu'
 import Password from '../components/Password'
-import { confirmAction, update } from '../components/Prompt'
+import { confirm, update } from '../components/Confirm'
 import { toast } from '../components/Toast'
 import './Controls.css'
 export default function Controls() {
@@ -31,9 +31,11 @@ export default function Controls() {
 					>
 						{saving() ? 'Saving…' : 'Save'}
 					</button>
-					<button onClick={() => confirmAction('Saved', 'Your changes are saved.')}>Show a message</button>
+					<button onClick={() => confirm('Saved', 'Your changes are saved.')}>Show a message</button>
 					<button
-						onClick={() => confirmAction('Delete this item?', 'This is a sample confirmation.', 'Delete', remove)}
+						onClick={async () => {
+							if (await confirm('Delete this item?', 'This is a sample confirmation.', 'Delete')) remove()
+						}}
 					>
 						Delete an item
 					</button>
