@@ -2,7 +2,8 @@
 import './Status.css'
 import { statusTextProblem } from '../../shared/rules'
 import { copy } from '../copy'
-import { dialog } from './Dialog'
+import { createSignal, deep, Show, snapshot, untrack } from 'solid-js'
+import Dialog from './Dialog'
 import { toast } from './Toast'
 import { field, form } from './Form'
 import { pickEmoji } from './EmojiPicker'
@@ -23,9 +24,25 @@ function clearAt(choice: string) {
 	return d.toISOString()
 }
 
+const [open, setOpen] = createSignal(false)
+export const openStatus = () => setOpen(true)
 setStatusOpener(openStatus)
-export function openStatus() {
-	const current = shownStatus(state.me?.status)
+
+// The status dialog while it is open; the app shell renders this once.
+export default function StatusDialog() {
+	return (
+		<Show when={open()}>
+			<Status onClose={() => setOpen(false)} />
+		</Show>
+	)
+}
+
+function Status(props: { onClose: () => void }) {
+	// The dialog edits the status as it was on opening.
+	const current = untrack(() => {
+		const st = shownStatus(state.me?.status)
+		return st && snapshot(deep(st))
+	})
 	let emoji = current?.emoji ?? ''
 	const emojiButton: HTMLButtonElement = (
 		<button
@@ -46,7 +63,13 @@ export function openStatus() {
 	) as HTMLButtonElement
 	const text = field(
 		copy.status,
-		{ name: 'text', value: current?.text ?? '', placeholder: copy.statusPlaceholder, autocomplete: 'off' },
+		{
+			name: 'text',
+			value: current?.text ?? '',
+			placeholder: copy.statusPlaceholder,
+			autocomplete: 'off',
+			autofocus: true,
+		},
 		statusTextProblem,
 	)
 	const until = (
@@ -58,22 +81,14 @@ export function openStatus() {
 		</select>
 	) as HTMLSelectElement
 	const cancel = (
-		<button type="button" onClick={() => d.close()}>
+		<button type="button" onClick={props.onClose}>
 			{copy.cancel}
 		</button>
 	) as HTMLButtonElement
 	const clear =
 		current &&
 		((
-			<button
-				type="button"
-				onClick={() =>
-					clearStatus().then(
-						() => d.close(),
-						(e) => toast(e.message),
-					)
-				}
-			>
+			<button type="button" onClick={() => clearStatus().then(props.onClose, (e) => toast(e.message))}>
 				{copy.clearStatus}
 			</button>
 		) as HTMLButtonElement)
@@ -95,7 +110,7 @@ export function openStatus() {
 		) as HTMLButtonElement,
 		async () => {
 			await setStatus(text.value(), emoji, until.value === 'keep' ? current!.expiresAt : clearAt(until.value))
-			d.close()
+			props.onClose()
 		},
 		...(clear ? [clear] : []),
 		cancel,
@@ -109,5 +124,10 @@ export function openStatus() {
 		) as HTMLDivElement,
 		f.querySelector('.form-error'),
 	)
-	const d = dialog(copy.setStatus, [f], text.input, 'Status')
+	return (
+		<Dialog onClose={props.onClose} class="Status">
+			<h2>{copy.setStatus}</h2>
+			{f}
+		</Dialog>
+	)
 }
