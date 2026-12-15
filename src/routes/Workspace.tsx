@@ -3,7 +3,7 @@ import './Workspace.css'
 import Sidebar from '../components/Sidebar'
 import { openAuthModal } from './Auth'
 import Activity from './Activity'
-import { createEffect, runWithOwner, Show, getOwner, onCleanup, onSettled } from 'solid-js'
+import { createEffect, createSignal, runWithOwner, Show, getOwner, onCleanup, onSettled } from 'solid-js'
 import { copy } from '../copy'
 
 import { toast } from '../components/Toast'
@@ -29,7 +29,7 @@ import Thread from './Thread'
 import { searching } from '../lib/search'
 import Search from './Search'
 import { channelTitle } from '../components/ChannelHeader'
-import { openNewChannel } from '../components/NewChannel'
+import NewChannel from '../components/NewChannel'
 import { openStatus } from '../components/Status'
 import { channelView } from './Channel'
 import { lockIcon } from '../lib/icons'
@@ -40,6 +40,7 @@ export default function Workspace() {
 		(value) => void applyChatStyle(value),
 	)
 	const guest = !state.me
+	const [newChannel, setNewChannel] = createSignal(false)
 	const channelId = () => channelOf(state.path)
 	let content!: HTMLDivElement
 	const timelines = new Map<
@@ -189,7 +190,7 @@ export default function Workspace() {
 	onCleanup(() => document.removeEventListener('keydown', onKeyDown))
 	return (
 		<div class="Workspace app">
-			<Sidebar onNew={openNewChannel} onStatus={openStatus} lock={lockIcon} />
+			<Sidebar onNew={() => setNewChannel(true)} onStatus={openStatus} lock={lockIcon} />
 			<main>
 				<div class="offline" role="status" hidden={state.connected}>
 					{copy.reconnecting}
@@ -202,6 +203,9 @@ export default function Workspace() {
 				</div>
 			</main>
 			<Profile onSetStatus={openStatus} />
+			<Show when={newChannel()}>
+				<NewChannel onClose={() => setNewChannel(false)} />
+			</Show>
 		</div>
 	)
 }

@@ -1,13 +1,12 @@
 // Create a channel from the sidebar.
 import { channelNameProblem } from '../../shared/rules'
 import { copy } from '../copy'
-import { dialog } from './Dialog'
+import Dialog from './Dialog'
 import { field, form } from './Form'
 import { createChannel } from '../state'
-export function openNewChannel() {
-	const name = field(copy.channelName, { name: 'name', autocapitalize: 'none' }, channelNameProblem)
+export default function NewChannel(props: { onClose: () => void }) {
+	const name = field(copy.channelName, { name: 'name', autocapitalize: 'none', autofocus: true }, channelNameProblem)
 	const isPrivate = (<input type="checkbox" />) as HTMLInputElement
-	const cancel = (<button type="button">{copy.cancel}</button>) as HTMLButtonElement
 	const f = form(
 		[name],
 		(
@@ -17,9 +16,13 @@ export function openNewChannel() {
 		) as HTMLButtonElement,
 		async () => {
 			await createChannel(name.value(), isPrivate.checked)
-			d.close()
+			props.onClose()
 		},
-		cancel,
+		(
+			<button type="button" onClick={props.onClose}>
+				{copy.cancel}
+			</button>
+		) as HTMLButtonElement,
 	)
 	f.insertBefore(
 		(
@@ -30,6 +33,10 @@ export function openNewChannel() {
 		) as HTMLLabelElement,
 		f.querySelector('.form-error'),
 	)
-	const d = dialog(copy.newChannel, [f], name.input)
-	cancel.addEventListener('click', () => d.close())
+	return (
+		<Dialog onClose={props.onClose}>
+			<h2>{copy.newChannel}</h2>
+			{f}
+		</Dialog>
+	)
 }

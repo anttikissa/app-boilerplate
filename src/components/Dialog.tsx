@@ -1,6 +1,6 @@
-// Trap keyboard focus in the topmost dialog and restore it on close.
-// The focusable controls a Tab can reach inside el, in order.
-import { createRoot } from 'solid-js'
+// Show content as a modal in the top layer while the caller's <Show> keeps it in the page.
+import { createRoot, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import './Dialog.css'
 function focusables(el: Element) {
 	return [
@@ -27,6 +27,33 @@ document.addEventListener('keydown', (e) => {
 	e.preventDefault()
 	next!.focus()
 })
+
+// Esc and a tap outside call onClose. The first heading names the dialog. Focus goes to an autofocus field,
+// else the first control.
+export default function Dialog(props: {
+	onClose: () => void
+	class?: string
+	onOpen?: (el: HTMLDialogElement) => void
+	children: JSX.Element
+}) {
+	let el!: HTMLDialogElement,
+		removed = false
+	onSettled(() => {
+		el.ariaLabelledByElements = [...el.querySelectorAll('h1, h2')].slice(0, 1)
+		el.showModal()
+		props.onOpen?.(el)
+		// Closing before removal lets the browser return focus to the control that opened the dialog.
+		return () => {
+			removed = true
+			el.close()
+		}
+	})
+	return (
+		<dialog ref={el} class={['Dialog', props.class]} closedby="any" onClose={() => removed || props.onClose()}>
+			{props.children}
+		</dialog>
+	)
+}
 
 // A modal dialog. Focus goes to `focus` (the first input, or the least destructive button), else the first
 // control. The dialog removes itself when closed.
