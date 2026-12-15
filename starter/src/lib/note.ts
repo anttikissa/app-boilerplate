@@ -92,19 +92,26 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 			return false
 		}
 	}
+	let retry: ReturnType<typeof setTimeout> | undefined
+	function reconnect() {
+		clearTimeout(retry)
+		if (!closed) retry = setTimeout(connect, 2000)
+	}
 	async function connect() {
 		stream?.close()
 		setFailed(false)
-		if (!(await refresh()) || closed) return
+		if (!(await refresh())) return reconnect()
+		if (closed) return
 		const events = (stream = new EventSource('/api/events?since=' + current!.seq))
 		events.addEventListener('hello', (e) => {
 			setOnline(true)
 			if (!import.meta.env.DEV && JSON.parse(e.data).version !== BUILD_VERSION) setUpdated(true)
+			render()
 		})
 		events.onmessage = (e) => receive(JSON.parse(e.data))
 		events.onerror = () => {
 			setOnline(false)
-			if (events.readyState === EventSource.CLOSED) void refresh()
+			if (events.readyState === EventSource.CLOSED) reconnect()
 		}
 	}
 	function change() {
@@ -140,6 +147,7 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 			closed = true
 			stream?.close()
 			clearTimeout(timer)
+			clearTimeout(retry)
 		},
 	}
 }
