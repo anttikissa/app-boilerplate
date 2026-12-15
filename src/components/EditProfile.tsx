@@ -11,34 +11,32 @@ import {
 	titleProblem,
 } from '../../shared/rules'
 import { copy } from '../copy'
-import { dialog } from './Dialog'
+import { createSignal, deep, For, Show, snapshot, untrack } from 'solid-js'
+import Dialog from './Dialog'
 import { toast } from './Toast'
 import { field, form } from './Form'
 import { state, updateProfile } from '../state'
-let tzListLoaded = false
-function ensureTimezoneDatalist() {
-	if (tzListLoaded) return
-	tzListLoaded = true
-	const supported = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf
-	if (!supported) return
-	const list = (
-		<datalist id="profile-timezones">
-			{supported('timeZone').map((tz) => (
-				<option value={tz} />
-			))}
-		</datalist>
-	) as HTMLDataListElement
-	document.body.append(list)
+const [open, setOpen] = createSignal(false)
+export const openEditProfile = () => setOpen(true)
+const timezones =
+	(Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? []
+
+// The profile editor while it is open; the app shell renders this once.
+export default function EditProfileDialog() {
+	return (
+		<Show when={open() && state.me}>
+			<EditProfile onClose={() => setOpen(false)} />
+		</Show>
+	)
 }
 
-export function openEditProfile() {
-	const me = state.me
-	if (!me) return
-	ensureTimezoneDatalist()
+function EditProfile(props: { onClose: () => void }) {
+	// The dialog edits the profile as it was on opening.
+	const me = untrack(() => snapshot(deep(state.me!)))
 
 	const displayName = field(
 		copy.displayName,
-		{ name: 'displayName', value: me.displayName ?? '', autocomplete: 'name' },
+		{ name: 'displayName', value: me.displayName ?? '', autocomplete: 'name', autofocus: true },
 		displayNameProblem,
 	)
 	const title = field(
@@ -75,73 +73,66 @@ export function openEditProfile() {
 		timezone.el.lastChild,
 	)
 
-	type Row = { label: HTMLInputElement; value: HTMLInputElement; el: HTMLElement }
-	const rows: Row[] = []
-	const rowsList = (<div class="profile-fields-editor" />) as HTMLDivElement
+	// Each row keeps its inputs; the list only adds and removes rows.
+	type Row = { label: string; value: string; added?: boolean; labelEl?: HTMLInputElement; valueEl?: HTMLInputElement }
+	const [rows, setRows] = createSignal<Row[]>((me.fields ?? []).map((f) => ({ label: f.label, value: f.value })))
 	const fieldsError = (<div class="field-error" role="alert" />) as HTMLDivElement
-	const addBtn = (
-		<button type="button" onClick={() => addRow('', '', true)}>
-			{copy.addField}
-		</button>
-	) as HTMLButtonElement
-
-	const syncAdd = () => {
-		addBtn.hidden = rows.length >= maxProfileFields
-	}
-	const addRow = (l = '', v = '', focus = false) => {
-		if (rows.length >= maxProfileFields) return
-		const label = (
-			<input type="text" value={l} placeholder={copy.fieldLabel} aria-label={copy.fieldLabel} />
-		) as HTMLInputElement
-		const value = (
-			<input type="text" value={v} placeholder={copy.fieldValue} aria-label={copy.fieldValue} />
-		) as HTMLInputElement
-		const remove = (
-			<button
-				type="button"
-				class="quiet"
-				aria-label={copy.removeField}
-				title={copy.removeField}
-				onClick={() => {
-					const i = rows.indexOf(row)
-					if (i !== -1) rows.splice(i, 1)
-					row.el.remove()
-					fieldsError.textContent = ''
-					syncAdd()
-				}}
-			>
-				×
-			</button>
-		) as HTMLButtonElement
-		const row: Row = {
-			label,
-			value,
-			el: (
-				<div class="profile-field-row">
-					{label}
-					{value}
-					{remove}
-				</div>
-			) as HTMLDivElement,
-		}
-		rows.push(row)
-		rowsList.append(row.el)
-		syncAdd()
-		if (focus) label.focus()
-	}
-
-	for (const item of me.fields ?? []) addRow(item.label, item.value)
 	const aboutEditor = (
 		<div class="field">
 			<label>{copy.aboutSection}</label>
-			{rowsList}
+			<div class="profile-fields-editor">
+				<For each={rows()}>
+					{(row) => (
+						<div class="profile-field-row">
+							<input
+								ref={(el: HTMLInputElement) => {
+									row.labelEl = el
+									// An added row takes focus once it is on the page.
+									if (row.added) queueMicrotask(() => el.focus())
+								}}
+								type="text"
+								value={row.label}
+								placeholder={copy.fieldLabel}
+								aria-label={copy.fieldLabel}
+							/>
+							<input
+								ref={(el: HTMLInputElement) => (row.valueEl = el)}
+								type="text"
+								value={row.value}
+								placeholder={copy.fieldValue}
+								aria-label={copy.fieldValue}
+							/>
+							<button
+								type="button"
+								class="quiet"
+								aria-label={copy.removeField}
+								title={copy.removeField}
+								onClick={() => {
+									setRows((rs) => rs.filter((r) => r !== row))
+									fieldsError.textContent = ''
+								}}
+							>
+								×
+							</button>
+						</div>
+					)}
+				</For>
+			</div>
 			{fieldsError}
-			<div class="actions">{addBtn}</div>
+			<div class="actions">
+				<button
+					type="button"
+					hidden={rows().length >= maxProfileFields}
+					onClick={() => setRows((rs) => [...rs, { label: '', value: '', added: true }])}
+				>
+					{copy.addField}
+				</button>
+			</div>
 		</div>
 	) as HTMLDivElement
 
 	const cancel = (
-		<button type="button" onClick={() => d.close()}>
+		<button type="button" onClick={props.onClose}>
 			{copy.cancel}
 		</button>
 	) as HTMLButtonElement
@@ -155,20 +146,20 @@ export function openEditProfile() {
 		async () => {
 			fieldsError.textContent = ''
 			const fields: ProfileField[] = []
-			for (const r of rows) {
-				const l = r.label.value.trim()
-				const v = r.value.value.trim()
+			for (const r of rows()) {
+				const l = r.labelEl!.value.trim()
+				const v = r.valueEl!.value.trim()
 				if (!l && !v) continue
 				const lp = profileFieldLabelProblem(l)
 				if (lp) {
 					fieldsError.textContent = lp
-					r.label.focus()
+					r.labelEl!.focus()
 					return
 				}
 				const vp = profileFieldValueProblem(v)
 				if (vp) {
 					fieldsError.textContent = vp
-					r.value.focus()
+					r.valueEl!.focus()
 					return
 				}
 				fields.push({ label: l, value: v })
@@ -180,13 +171,20 @@ export function openEditProfile() {
 				fields,
 			})
 			toast(copy.profileSaved)
-			d.close()
+			props.onClose()
 		},
 		cancel,
 	)
 	f.insertBefore(aboutEditor, f.querySelector('.form-error'))
-	const d = dialog(copy.editProfile, [f], displayName.input, 'EditProfile dialog-profile')
-	d.addEventListener('click', (e) => {
-		if (e.target === d) d.close()
-	})
+	return (
+		<Dialog onClose={props.onClose} class="EditProfile dialog-profile">
+			<h2>{copy.editProfile}</h2>
+			{f}
+			<datalist id="profile-timezones">
+				{timezones.map((tz) => (
+					<option value={tz} />
+				))}
+			</datalist>
+		</Dialog>
+	)
 }

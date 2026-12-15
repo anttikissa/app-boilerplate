@@ -31,6 +31,7 @@ import Search from './Search'
 import { channelTitle } from '../components/ChannelHeader'
 import NewChannel from '../components/NewChannel'
 import StatusDialog, { openStatus } from '../components/Status'
+import EditProfileDialog from '../components/EditProfile'
 import { channelView } from './Channel'
 import { lockIcon } from '../lib/icons'
 import { UpdatePill } from '../components/UpdatePill'
@@ -207,6 +208,7 @@ export default function Workspace() {
 				<NewChannel onClose={() => setNewChannel(false)} />
 			</Show>
 			<StatusDialog />
+			<EditProfileDialog />
 		</div>
 	)
 }
