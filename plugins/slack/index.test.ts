@@ -2,7 +2,13 @@
 import { describe, expect, test } from 'bun:test'
 import { db } from '../../server/db'
 import { mirror } from '../../server/mirror'
-import { collapseRedundantLinks, formatSlackText, isAllowedSlackEmojiUrl, resolveSlackEmoji } from './index'
+import {
+	collapseRedundantLinks,
+	formatSlackText,
+	localSlackLinks,
+	isAllowedSlackEmojiUrl,
+	resolveSlackEmoji,
+} from './index'
 
 describe('Slack formatting', () => {
 	test('resolves channel references with missing, empty, or fallback labels', () => {
@@ -43,6 +49,25 @@ describe('Slack formatting', () => {
 		)
 		expect(collapseRedundantLinks('Read the guide (https://example.com/guides/)')).toBe(
 			'Read the guide (https://example.com/guides/)',
+		)
+	})
+
+	test('links to mirrored Slack threads and channels point here; others stay', () => {
+		const ids: Record<string, string> = { C0FCTGC1H: 'c1', 'C0FCTGC1H/1796893176.016279': 'm1' }
+		const local = (id: string) => ids[id] ?? null
+		const o = 'https://chat.example.com'
+		expect(
+			localSlackLinks(
+				'(https://acme.slack.com/archives/C0FCTGC1H/p1796904335831779?thread_ts=1796893176.016279&cid=C0FCTGC1H)!',
+				local,
+				o,
+			),
+		).toBe('(https://chat.example.com/c/c1/t/m1)!')
+		expect(localSlackLinks('https://acme.slack.com/archives/C0FCTGC1H/p1796904335831779.', local, o)).toBe(
+			'https://chat.example.com/c/c1.',
+		)
+		expect(localSlackLinks('https://acme.slack.com/archives/C9/p1796904335831779', local, o)).toBe(
+			'https://acme.slack.com/archives/C9/p1796904335831779',
 		)
 	})
 })

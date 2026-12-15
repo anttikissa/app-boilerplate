@@ -108,6 +108,36 @@ export function mirror(source: string) {
 				)
 				.all(source, glob),
 
+		// Non-deleted mirrored messages whose stored previews match a SQLite GLOB pattern.
+		previewsMatching: (glob: string) =>
+			db
+				.query<{ id: string; previews: string }, [string, string]>(
+					`SELECT mi.external_id AS id, m.previews FROM mirror_ids mi
+					JOIN messages m ON m.id = mi.local_id
+					WHERE mi.source = ? AND substr(mi.local_id, 1, 1) = 'm' AND m.deleted_at IS NULL AND m.previews GLOB ?`,
+				)
+				.all(source, glob)
+				.map((r) => ({ id: r.id, previews: parse(r.previews) as Preview[] })),
+
+		// Updates a mirrored message's link previews in place; true when they changed.
+		setPreviews(externalId: string, previews: Preview[]) {
+			const id = row(externalId)?.local_id
+			const m =
+				id &&
+				db
+					.query<{ channel_id: string; thread_id: string | null }, [string]>(
+						'SELECT channel_id, thread_id FROM messages WHERE id = ? AND deleted_at IS NULL',
+					)
+					.get(id)
+			if (!id || !m) return false
+			const value = previews.length ? stringify(previews, 'short') : null
+			if (!db.query('UPDATE messages SET previews = ?1 WHERE id = ?2 AND previews IS NOT ?1').run(value, id).changes)
+				return false
+			record('message', id, m.channel_id)
+			if (m.thread_id) record('message', m.thread_id, m.channel_id)
+			return true
+		},
+
 		// Updates a mirrored message's text in place without changing its edited time or read positions.
 		setText(externalId: string, text: string) {
 			const id = row(externalId)?.local_id

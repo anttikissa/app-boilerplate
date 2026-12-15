@@ -3,6 +3,7 @@
 // xoxc- token, and the d and dbd cookies SLACK_COOKIE and SLACK_DBD), as their own browser does.
 import { existsSync, readFileSync } from 'node:fs'
 import { imageInfo, maxEmojiBytes, maxFileBytes, photoSizes } from '../../server/files'
+import { config } from '../../server/config'
 import { fail } from '../../server/http'
 import { mentionPattern, urlSpans, type Attachment, type Preview } from '../../shared/chat'
 import type { Plugin } from '../../server/plugins'
@@ -121,6 +122,20 @@ export function formatSlackText(
 		.replace(/:([a-zA-Z0-9_+'-]+(?:::skin-tone-\d)?):/g, (all, name) => emojiOf(name) ?? all)
 	const files = (opts.files ?? []).map((f) => `📎 ${f.title || f.name || 'file'}`)
 	return unescape([body, ...files].filter(Boolean).join('\n'))
+}
+
+// Links to mirrored Slack channels and threads as links to their copies here; links to anything else stay.
+export function localSlackLinks(text: string, local: (externalId: string) => string | null, origin: string) {
+	return text.replace(
+		/https:\/\/[a-z0-9-]+\.slack\.com\/archives\/([A-Z0-9]+)(?:\/p\d{16})?(?:\?[\w.=&%-]*[\w=&%-])?/g,
+		(url, ch) => {
+			const channel = local(ch)
+			if (!channel) return url
+			const root = new URL(url).searchParams.get('thread_ts')
+			const thread = root && local(`${ch}/${root}`)
+			return thread ? `${origin}/c/${channel}/t/${thread}` : `${origin}/c/${channel}`
+		},
+	)
 }
 
 // Collapses previously mirrored redundant "example.com/a (https://example.com/a/)" links to the bare URL.
@@ -477,8 +492,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 				const data = await downloadPreviewImage(imageUrl).catch(() => null)
 				if (data) image = mirror.file(key, { name: 'preview', data, user: author, channel })
 			}
-			const plain = (s: string, max: number) =>
-				s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').slice(0, max)
+			const plain = (s: string, max: number) => formatted(s).slice(0, max)
 			out.push({
 				url,
 				...(a.title && { title: plain(a.title, 300) }),
@@ -497,13 +511,22 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		for (const id of userIds) await user(id)
 		const channelIds = new Set([...raw.matchAll(/<#([A-Z0-9]+)(?:\|[^>]*)?>/g)].map((x) => x[1]))
 		for (const id of channelIds) await channelName(id)
-		return formatSlackText(raw, {
-			user: (id) => mirror.name(id),
-			channel: (id) => mirror.name(id) || channelNames.get(id) || null,
-			emoji: unicodeEmoji,
-			files: missingFiles,
-		})
+		return formatted(raw, missingFiles)
 	}
+
+	// Slack markup as plain text with names known here, and Slack links to mirrored content as links here.
+	const formatted = (raw: string, files?: SlackFile[]) =>
+		localSlackLinks(
+			formatSlackText(raw, {
+				user: (id) => mirror.name(id),
+				channel: (id) => mirror.name(id) || channelNames.get(id) || null,
+				emoji: unicodeEmoji,
+				files,
+			}),
+			local,
+			config.origin,
+		)
+	const local = (externalId: string) => mirror.find(externalId)?.local_id ?? null
 
 	const shown = (m: SlackMessage) =>
 		!m.subtype || ['thread_broadcast', 'bot_message', 'file_share', 'me_message', 'tombstone'].includes(m.subtype)
@@ -628,7 +651,24 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 				links++
 			}
 		}
-		if (refs || links) log(`repaired ${refs} channel refs, ${links} redundant links locally`)
+		for (const m of mirror.messagesMatching('*.slack.com/archives/*')) {
+			const next = localSlackLinks(m.text, local, config.origin)
+			if (next !== m.text) {
+				mirror.setText(m.id, next)
+				links++
+			}
+		}
+		let previews = 0
+		for (const m of mirror.previewsMatching('*<[h@#!m]*')) {
+			const next = m.previews.map((p) => ({
+				...p,
+				...(p.title && { title: formatted(p.title) }),
+				...(p.text && { text: formatted(p.text) }),
+			}))
+			if (mirror.setPreviews(m.id, next)) previews++
+		}
+		if (refs || links || previews)
+			log(`repaired ${refs} channel refs, ${links} links, ${previews} link previews locally`)
 	}
 
 	// Resolves remaining raw #C.../#G... channel ids via conversations.info.
