@@ -306,7 +306,9 @@ export function trackKeyboard(arg?: (() => boolean | void) | KeyboardOptions) {
 		}
 		// iOS sometimes raises the keyboard without panning the page (e.g. a field that kept focus while
 		// the app was in the background), hiding the composer. Pan to the end whenever it is hidden.
-		const hidden = kb && scrollY + h < doc.scrollHeight - 2
+		const el = document.activeElement
+		const low = !!el && el.getBoundingClientRect().bottom > h
+		const hidden = kb && low && scrollY + h < doc.scrollHeight - 2
 		if (kb && (!was || h < lastH - 10 || hidden)) {
 			const pin = opts.onGrow?.()
 			if ((was && pin) || hidden) scrollTo(0, Math.max(0, doc.scrollHeight - h))
