@@ -1,6 +1,14 @@
 // List channels by membership and show live unread counts without replacing existing rows.
-import { For, createMemo, untrack } from 'solid-js'
+import { For, createMemo, createSignal, untrack } from 'solid-js'
 import { state, channelOf, shownStatus } from '../state'
+import {
+	CHANNEL_DIVIDER,
+	type ChannelSort,
+	nextChannelSort,
+	readChannelSort,
+	saveChannelSort,
+	sidebarChannelKeys,
+} from '../lib/channelSort'
 import { onHeaderTopTap, topJump } from '../lib/dom'
 import { copy } from '../copy'
 import Avatar from './Avatar'
@@ -11,7 +19,15 @@ export default function Sidebar(props: { onNew: () => void; onStatus: () => void
 	let head!: HTMLDivElement, body!: HTMLDivElement, sidebar!: HTMLElement
 	// Logging in or out reloads the page, so this holds for the page's life.
 	const guest = untrack(() => !state.me)
+	const [sort, setSort] = createSignal<ChannelSort>(readChannelSort())
+	const sortLabels: Record<ChannelSort, string> = {
+		'unread-first': copy.channelSortUnreadFirst,
+		mine: copy.channelSortMine,
+		all: copy.channelSortAll,
+	}
+	const sortTip = () => copy.channelSortLabel(sortLabels[sort()], sortLabels[nextChannelSort(sort())])
 	const channels = createMemo(() => Object.values(state.channels).sort((a, b) => a.name.localeCompare(b.name)))
+	const primary = createMemo(() => (guest ? channels().map((c) => c.id) : sidebarChannelKeys(channels(), sort())))
 	const other = createMemo(() =>
 		channels()
 			.filter((c) => !c.joined)
@@ -27,7 +43,7 @@ export default function Sidebar(props: { onNew: () => void; onStatus: () => void
 			<li>
 				<a
 					href={'/c/' + id}
-					class={['channel-link', { 'has-unread': unread() > 0 }]}
+					class={['channel-link', { 'has-unread': unread() > 0, unjoined: !guest && !channel()?.joined }]}
 					aria-current={channelOf(state.path) === id ? 'page' : undefined}
 				>
 					<span class="ch-prefix">{channel()?.private ? props.lock() : '#'}</span>
@@ -84,39 +100,74 @@ export default function Sidebar(props: { onNew: () => void; onStatus: () => void
 				<div class="sidebar-section">
 					<div class="sidebar-section-head">
 						<h2 class="heading">{guest ? copy.publicChannels : copy.channels}</h2>
-						<button
-							type="button"
-							class="quiet new-channel-btn"
-							title={copy.newChannel}
-							aria-label={copy.newChannel}
-							onClick={() => (guest ? openAuthModal(true, copy.guestNewChannelReason) : props.onNew())}
-						>
-							<svg
-								viewBox="0 0 16 16"
-								width="14"
-								height="14"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.8"
-								stroke-linecap="round"
-								aria-hidden="true"
+						<div class="sidebar-section-tools">
+							{!guest && (
+								<button
+									type="button"
+									class="quiet channel-sort-btn"
+									title={sortTip()}
+									aria-label={sortTip()}
+									onClick={() => {
+										const next = nextChannelSort(sort())
+										setSort(next)
+										saveChannelSort(next)
+									}}
+								>
+									<svg
+										class="sort-icon"
+										viewBox="0 0 16 16"
+										width="14"
+										height="14"
+										fill="none"
+										stroke="currentColor"
+										stroke-width={sort() === 'all' ? '1.5' : '1.6'}
+										stroke-linecap="round"
+										aria-hidden="true"
+									>
+										{sort() === 'unread-first' && <circle cx="4" cy="4.5" r="1.8" fill="currentColor" stroke="none" />}
+										<path
+											d={
+												sort() === 'unread-first'
+													? 'M8 4.5h5.5M3 8.5h10.5M3 12.5h7.5'
+													: sort() === 'mine'
+														? 'M3 4.5h10M3 8h10M3 11.5h10'
+														: 'M6 3L4.8 13M11.2 3L10 13M3 6.2h10M2.5 10h10'
+											}
+										/>
+									</svg>
+									<span>{sortLabels[sort()]}</span>
+								</button>
+							)}
+							<button
+								type="button"
+								class="quiet new-channel-btn"
+								title={copy.newChannel}
+								aria-label={copy.newChannel}
+								onClick={() => (guest ? openAuthModal(true, copy.guestNewChannelReason) : props.onNew())}
 							>
-								<path d="M8 3.25v9.5M3.25 8h9.5" />
-							</svg>
-						</button>
+								<svg
+									viewBox="0 0 16 16"
+									width="14"
+									height="14"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.8"
+									stroke-linecap="round"
+									aria-hidden="true"
+								>
+									<path d="M8 3.25v9.5M3.25 8h9.5" />
+								</svg>
+							</button>
+						</div>
 					</div>
 					<ul class="channel-list">
-						<For
-							each={channels()
-								.filter((c) => guest || c.joined)
-								.map((c) => c.id)}
-						>
-							{row}
+						<For each={primary()}>
+							{(id) => (id === CHANNEL_DIVIDER ? <li class="list-divider" role="separator" /> : row(id))}
 						</For>
 					</ul>
 				</div>
 				{!guest && (
-					<div class="sidebar-section" hidden={!other().length}>
+					<div class="sidebar-section" hidden={sort() === 'all' || !other().length}>
 						<h2 class="heading">{copy.otherChannels}</h2>
 						<ul class="channel-list other">
 							<For each={other()}>{row}</For>

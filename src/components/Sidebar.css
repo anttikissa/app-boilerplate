@@ -25,6 +25,7 @@
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		overflow-x: hidden;
 		overscroll-behavior-y: contain;
 		padding: 10px 10px 14px;
 		display: flex;
@@ -43,8 +44,14 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 4px;
-		padding: 2px 2px 2px 10px;
+		gap: var(--space-1);
+		padding: 2px 0 2px 10px;
+	}
+	.sidebar-section-tools {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-width: 0;
 	}
 	.heading {
 		padding: 2px 10px;
@@ -56,6 +63,22 @@
 	}
 	.sidebar-section-head > .heading {
 		padding: 0;
+	}
+	.quiet.channel-sort-btn {
+		height: 24px;
+		min-height: 24px;
+		padding: 0 4px;
+		gap: var(--space-1);
+		border-radius: var(--radius-sm);
+		font-size: 0.72rem;
+		font-weight: var(--fw-medium);
+		line-height: 1;
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+	.sort-icon {
+		display: block;
+		flex-shrink: 0;
 	}
 	.quiet.new-channel-btn {
 		width: 24px;
@@ -75,6 +98,11 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
+	}
+	.list-divider {
+		height: 1px;
+		background: var(--divider);
+		margin: 6px 10px;
 	}
 	.channel-link,
 	.settings-link {
@@ -199,15 +227,18 @@
 		color: var(--accent);
 		opacity: 0.85;
 	}
-	.channel-list.other .channel-link {
+	.channel-list.other .channel-link,
+	.channel-link.unjoined {
 		color: var(--muted);
 	}
 	@media (hover: hover) {
-		.channel-list.other .channel-link:hover {
+		.channel-list.other .channel-link:hover,
+		.channel-link.unjoined:hover {
 			color: var(--fg);
 		}
 	}
-	.channel-list.other .channel-link[aria-current] {
+	.channel-list.other .channel-link[aria-current],
+	.channel-link.unjoined[aria-current] {
 		color: var(--accent);
 	}
 	> .sidebar-foot {
@@ -280,6 +311,13 @@
 		.channel-link,
 		.settings-link {
 			padding: 0 var(--space-3);
+		}
+		.quiet.channel-sort-btn {
+			height: 36px;
+			min-height: 36px;
+			padding: 0 10px;
+			gap: 6px;
+			font-size: 0.875rem;
 		}
 		.quiet.new-channel-btn {
 			width: 36px;

@@ -430,6 +430,12 @@ obvious.
   Exclude transparent tap padding from that measurement. Message spacing
   sets the gap between groups in channels, threads and the preview. Keep
   messages inside a group together regardless of that setting.
+- Sidebar channel list order lives in a one-tap cycle button beside `+`
+  on the Channels header: `Unread first` (unread messages and unread
+  threads pinned above a hairline divider, then joined channels A-Z),
+  `Mine` (joined channels A-Z), and `All` (joined and unjoined together,
+  unread joined channels first, hiding the separate Other channels
+  section). Store the choice locally per device in `localStorage`.
 
 The first time the app needs one of these, build it as an app
 component; later uses reuse it.
