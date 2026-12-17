@@ -121,6 +121,8 @@ children or its own class names, never bare nested element selectors
 (`.Chat header`), because they leak into components nested in it, like
 a sheet. State is a class on the element (`.mine`, `.picked`). All
 colors, radii and type sizes are custom properties in `src/global.css`.
+Before deleting a CSS rule, grep every client for its class names; a
+rule removed with one view can still style another view.
 
 Once per session, before writing or reviewing SolidJS, read the installed version's
 `node_modules/solid-js/skills/solid-2.0/SKILL.md` and
