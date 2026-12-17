@@ -78,9 +78,9 @@ placeholder and tell the user.
 - Review: with a dark theme, add dark screenshots for a new component
   or a new combination of colors or backgrounds; UI built from existing
   ones needs one theme.
-- Shapes: pick one family and keep it. Do not mix pill controls or pill
-  badges with lightly rounded boxes. A rounded box inside another takes
-  the parent's radius minus the padding between them (concentric).
+- Shapes: Use consistent shapes for similar roles. Mix shapes only to
+  express function or hierarchy. Pills and circles belong together.
+  Keep closely nested corners concentric.
 - Pill padding: side padding at least half the pill's height; less
   only beside a trailing mark such as a chevron.
 - Focus: one focus style for the whole app, keyboard only
