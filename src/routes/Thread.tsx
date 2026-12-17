@@ -1,7 +1,9 @@
 // Show the current thread beside its channel or full screen on phones.
-import { createEffect, For, onCleanup, Show } from 'solid-js'
+import { createEffect, For, onCleanup, Show, untrack } from 'solid-js'
 import { onHeaderTopTap, topJump } from '../lib/dom'
 import { readInteractions, readPause, timelineReader } from '../lib/timelineReader'
+import { drawUnreadLine, lineTop, retractUnreadLine, syncUnreadLine, unreadAnimation } from '../lib/unread'
+import UnreadLine from '../components/UnreadLine'
 import { MessageRow } from '../components/MessageRow'
 import { Composer } from '../components/Composer'
 import BackIcon from '../components/BackIcon'
@@ -11,6 +13,7 @@ import { copy } from '../copy'
 import {
 	channelOf,
 	closeThread,
+	firstUnreadId,
 	loadNewerThread,
 	loadOlderThread,
 	markThreadRead,
@@ -35,19 +38,43 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 	const visible = () => !!(activeThreadId() && activeChannelId())
 	const thread = () => state.threads[activeThreadId() ?? '']
 	const count = () => Math.max(state.messages[activeThreadId() ?? '']?.thread?.count ?? 0, thread()?.ids.length ?? 0)
-	const unread = () => {
-		const tr = state.threadReads[activeThreadId() ?? '']
-		return state.me && tr
-			? tr.unreadCount > 0
-				? copy.unreadReplies(tr.unreadCount)
-				: tr.markedUnread
-					? copy.markedAsUnread
-					: null
-			: null
+	const read = () => (state.me ? state.threadReads[activeThreadId() ?? ''] : undefined)
+	const unread = () => !!read() && (read()!.unreadCount > 0 || read()!.markedUnread)
+	function lineTarget() {
+		const t = thread()
+		const after = state.threadDividers[activeThreadId() ?? '']
+		// The line shows only when the read position is inside the loaded replies.
+		if (!state.me || after == null || !t?.ids.length || (t.before !== null && t.ids[0] > after)) return null
+		return firstUnreadId(t.ids, after)
+	}
+	function keys() {
+		if (!visible()) return []
+		const keys = [...(thread()?.ids ?? []), ...pendingIds(activeChannelId()!, activeThreadId()!)]
+		const target = lineTarget()
+		if (target) keys.splice(keys.indexOf(target), 0, 'line:' + target)
+		return keys
 	}
 	const back = () => (history.state?.fromActivity ? history.back() : closeThread())
-	let resizer!: HTMLDivElement, head!: HTMLElement, scroller!: HTMLDivElement, repliesEl!: HTMLDivElement
-	const jumpLatest = JumpLatest({}) as HTMLButtonElement
+	let resizer!: HTMLDivElement, head!: HTMLElement, wrap!: HTMLDivElement, scroller!: HTMLDivElement
+	let repliesEl!: HTMLDivElement
+	const jumpLatest = JumpLatest({ count: () => read()?.unreadCount ?? 0 }) as HTMLButtonElement
+	function unreadLine(tid: string) {
+		const { line, dock } = UnreadLine({
+			onGo: () => {
+				top.cancel()
+				scroller.scrollTo({ top: lineTop(line, scroller) - 64, behavior: 'smooth' })
+			},
+			onRead: () => void markThreadRead(tid),
+		})
+		if (unreadAnimation.id === tid && scroller.isConnected) {
+			unreadAnimation.id = null
+			drawUnreadLine(line)
+		}
+		onCleanup(() => {
+			if (scroller.clientHeight && activeThreadId() === tid) retractUnreadLine(line, dock, scroller, wrap)
+		})
+		return [line, dock]
+	}
 	const pane = (
 		<aside class="Thread" aria-label={copy.thread} hidden={!visible()} style={{ '--thread-w': paneWidth + 'px' }}>
 			<div
@@ -80,13 +107,7 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 					×
 				</button>
 			</header>
-			<div class="unread-bar" hidden={!unread()}>
-				<span>{unread()}</span>
-				<button type="button" class="quiet" onClick={() => void markThreadRead(activeThreadId()!)}>
-					{copy.markAsRead}
-				</button>
-			</div>
-			<div class="scroll-wrap">
+			<div class="scroll-wrap" ref={wrap}>
 				<div class="thread-timeline" ref={scroller}>
 					<div class="thread-timeline-inner">
 						<div>
@@ -111,10 +132,16 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 							)}
 						</div>
 						<div ref={repliesEl} class="thread-replies" role="log" aria-live="polite">
-							<For
-								each={visible() ? [...(thread()?.ids ?? []), ...pendingIds(activeChannelId()!, activeThreadId()!)] : []}
-							>
-								{(rid) => <MessageRow id={rid} inThread listIds={() => thread()?.ids ?? []} />}
+							<For each={keys()}>
+								{(key) =>
+									untrack(() =>
+										key.startsWith('line:') ? (
+											unreadLine(activeThreadId()!)
+										) : (
+											<MessageRow id={key} inThread listIds={() => thread()?.ids ?? []} />
+										),
+									)
+								}
 							</For>
 						</div>
 					</div>
@@ -189,8 +216,8 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 	})
 	document.addEventListener('visibilitychange', readSeen)
 	onCleanup(() => document.removeEventListener('visibilitychange', readSeen))
-	createEffect(unread, (text) => {
-		if (text) requestAnimationFrame(readSeen)
+	createEffect(unread, (on) => {
+		if (on) requestAnimationFrame(readSeen)
 	})
 	const updateJumpButton = () => {
 		const tid = activeThreadId()
@@ -240,6 +267,7 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 			? { el: first, next: first.nextElementSibling, top: (first as HTMLElement).offsetTop - scroller.scrollTop }
 			: null
 		updateJumpButton()
+		syncUnreadLine(repliesEl, scroller)
 		readSeen()
 		if (!top.active() && scroller.scrollTop < 160 && state.threads[tid]?.before) loadOlderThread(tid)
 		if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160 && state.threads[tid]?.after)
@@ -255,6 +283,7 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 			if (target) scroller.scrollTop = (target as HTMLElement).offsetTop - anchor.top
 		}
 		updateJumpButton()
+		syncUnreadLine(repliesEl, scroller)
 		readSeen()
 	}
 	// Images, link cards and videos change height when they load, without any DOM mutation; the scroller itself

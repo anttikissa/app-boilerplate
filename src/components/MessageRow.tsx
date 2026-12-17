@@ -171,19 +171,6 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 		markUnreadFor(m, inThread)
 	})
 
-	const unreadDivider = (
-		<div class="unread-divider" role="separator" hidden={true}>
-			<span>{copy.newDivider}</span>
-		</div>
-	) as HTMLDivElement
-	createEffect(
-		() => inThread && isUnreadDividerTarget(id, opts.listIds, inThread),
-		(show) => {
-			unreadDivider.hidden = !show
-			el.classList.toggle('has-unread-divider', show)
-		},
-	)
-
 	const hoverBar = HoverBar({
 		id,
 		inThread,
@@ -338,7 +325,7 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 	) as HTMLDivElement
 	const threadStrip = inThread ? null : (ThreadStrip({ id }) as HTMLElement)
 
-	el.append(unreadDivider, hoverBar, pinSlot)
+	el.append(hoverBar, pinSlot)
 	if (broadcastBanner) el.append(broadcastBanner)
 	if (alsoSentEl) el.append(alsoSentEl)
 	el.append(

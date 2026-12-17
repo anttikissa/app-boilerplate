@@ -17,13 +17,19 @@ import {
 } from '../state'
 import JumpLatest from './JumpLatest'
 import { atReadEnd, readInteractions, readPause, timelineReader } from '../lib/timelineReader'
-import { unreadAnimation } from '../lib/unread'
+import { drawUnreadLine, lineTop, retractUnreadLine, syncUnreadLine, unreadAnimation } from '../lib/unread'
+import UnreadLine from './UnreadLine'
 import { MessageRow } from './MessageRow'
 export function Timeline(props: { id: string }) {
 	const id = props.id
 	const scroller = (<div class="timeline" />) as HTMLDivElement
 	const body = (<div class="timeline-body" />) as HTMLDivElement
-	const jumpLatest = JumpLatest({ channel: id }) as HTMLButtonElement
+	const jumpLatest = JumpLatest({
+		count: () => {
+			const ch = state.channels[id]
+			return state.me && ch?.joined ? ch.unreadCount : 0
+		},
+	}) as HTMLButtonElement
 	const updateJumpButton = () =>
 		(jumpLatest.hidden =
 			!state.timelines[id]?.after && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140)
@@ -144,37 +150,19 @@ export function Timeline(props: { id: string }) {
 		}
 	}
 
-	// The line and its pill; the pill lives in a zero-height sticky dock right after the line, so the browser
-	// moves it with no script.
 	function unreadLine() {
-		const go = (
-			<button type="button" class="unread-go">
-				{copy.newMessages}
-			</button>
-		) as HTMLButtonElement
-		const read = (
-			<button type="button" class="unread-read">
-				{copy.markRead}
-			</button>
-		) as HTMLButtonElement
-		const pill = (
-			<span class="unread-pill">
-				{go}
-				{read}
-			</span>
-		) as HTMLSpanElement
-		const line = (<div class="unread-line" role="separator" />) as HTMLDivElement
-		const dock = (<div class="unread-dock">{pill}</div>) as HTMLDivElement
-		go.addEventListener('click', () => {
-			top.cancel()
-			scroller.scrollTo({ top: lineTop(line) - 64, behavior: 'smooth' })
+		const { line, dock } = UnreadLine({
+			onGo: () => {
+				top.cancel()
+				scroller.scrollTo({ top: lineTop(line, scroller) - 64, behavior: 'smooth' })
+			},
+			onRead: () => markChannelRead(id).catch((e) => toast(e.message)),
 		})
 		line.addEventListener('transitionend', (e) => {
 			if (e.propertyName === 'opacity' && line.classList.contains('fading')) clearLocalDivider(id, null)
 		})
-		read.addEventListener('click', () => markChannelRead(id).catch((e) => toast(e.message)))
-		if (unreadAnimation.channel === id && scroller.isConnected) {
-			unreadAnimation.channel = null
+		if (unreadAnimation.id === id && scroller.isConnected) {
+			unreadAnimation.id = null
 			const old = items.querySelector(':scope > .unread-line')
 			const target = document.getElementById('m-' + lineTarget())
 			const upper =
@@ -183,51 +171,22 @@ export function Timeline(props: { id: string }) {
 			const keep = old ? (upper?.previousElementSibling ?? target) : target
 			if (keep && (!atBottom || state.timelines[id]?.after)) keepAt(keep, !old)
 			beforeSlide = places()
-			line.classList.add('drawn')
-			line.addEventListener('animationend', () => line.classList.remove('drawn'), { once: true })
+			drawUnreadLine(line)
 		}
 		onCleanup(() => {
 			if (!laidOut() || channelOf(state.path) !== id) return
 			const view = scroller.getBoundingClientRect()
 			const lr = line.getBoundingClientRect()
-			const pr = pill.getBoundingClientRect()
 			if (!lineTarget()) {
 				const next = dock.nextElementSibling
 				if (!atBottom && next && lr.top >= view.top && lr.bottom <= view.bottom) keepAt(next, true)
 				beforeSlide = places()
 			}
-			if (line.classList.contains('fading')) return
-			const ghostLine = line.cloneNode() as HTMLElement
-			const ghostDock = dock.cloneNode(true) as HTMLElement
-			ghostLine.className = 'unread-line leaving'
-			ghostDock.className = 'unread-dock leaving'
-			ghostLine.style.cssText += `;top:${lr.top - view.top}px;left:${lr.left - view.left}px;width:${lr.width}px`
-			ghostDock.style.cssText = `top:${(pr.top + pr.bottom) / 2 - view.top}px;left:${pr.left - view.left}px;width:${pr.width}px`
-			const exit = (
-				<div class="unread-exit">
-					{ghostLine}
-					{ghostDock}
-				</div>
-			) as HTMLDivElement
-			exit.inert = true
-			timeline.append(exit)
-			ghostDock.addEventListener('animationend', () => exit.remove(), { once: true })
+			retractUnreadLine(line, dock, scroller, timeline)
 		})
 		return [line, dock]
 	}
-	const lineTop = (line: Element) =>
-		line.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
-	// The pill rides the line while it is on screen and sticks to the top or bottom edge once the line scrolls away.
-	const syncLine = () => {
-		const line = items.querySelector<HTMLElement>(':scope > .unread-line')
-		const pill = line?.nextElementSibling?.firstElementChild as HTMLElement | undefined
-		if (!line || !pill) return
-		const y = line.getBoundingClientRect().top + 13 - scroller.getBoundingClientRect().top
-		const away = y < 21 || y > scroller.clientHeight - 38
-		line.style.setProperty('--gap', pill.offsetWidth / 2 + 'px')
-		pill.classList.toggle('stuck', away)
-		line.classList.toggle('away', away)
-	}
+	const syncLine = () => syncUnreadLine(items, scroller)
 
 	const read = timelineReader(scroller, id, false)
 	readInteractions(items, read)
@@ -330,7 +289,7 @@ export function Timeline(props: { id: string }) {
 		if (ch?.joined && (ch.unreadCount > 0 || ch.markedUnread) && state.channelDividers[id] != null) {
 			const line = items.querySelector(':scope > .unread-line')
 			if (line) {
-				scroller.scrollTop = lineTop(line) - 64
+				scroller.scrollTop = lineTop(line, scroller) - 64
 				return done()
 			}
 			if (!jumped && ch.lastReadId) {

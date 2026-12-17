@@ -305,6 +305,9 @@ recording reads. Never show the newest page first: doing so marks unseen
 messages as read. Start the highlight timer on the rendered frame so a
 slow render cannot consume the highlight interval.
 
+Channels and threads show unread state with the same parts (the unread
+line and pill in `UnreadLine`, the count on `JumpLatest`); never give
+one view its own variant.
 Web channels and threads must share `timelineReader` so a manual unread
 mark protects that message from plain touches and scrolling for 3 seconds.
 A direct interaction reads through its target, never through later visible rows.

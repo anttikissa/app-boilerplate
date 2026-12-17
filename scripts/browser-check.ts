@@ -272,6 +272,10 @@ try {
 		`document.querySelector('.thread-replies .message .text').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, altKey: true }))`,
 	)
 	await alice.until('window.badgeCount === 2', 'marking a reply unread pauses thread reading')
+	await alice.until(
+		`document.querySelector('.thread-replies > .unread-line + .unread-dock + .message')`,
+		'the thread shows the unread line above the marked reply',
+	)
 	await alice.evaluate(`document.querySelector('.thread-back').click()`)
 	await alice.until(`document.querySelector('.Activity .item.unread') !== null`, 'the thread stays unread in Activity')
 	await alice.evaluate(`document.querySelector('.Activity .item.unread').click()`)

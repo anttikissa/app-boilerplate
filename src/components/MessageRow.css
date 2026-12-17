@@ -434,33 +434,6 @@
 				glow 1.2s ease;
 		}
 	}
-	.unread-divider {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin: -2px 0 6px;
-	}
-	.unread-divider[hidden] {
-		display: none;
-	}
-	.unread-divider::before {
-		content: '';
-		flex: 1;
-		height: 1px;
-		background-color: var(--unread);
-	}
-	.unread-divider > span {
-		font-size: 0.6875rem;
-		font-weight: var(--fw-semibold);
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--unread);
-		line-height: 1;
-		flex-shrink: 0;
-	}
-	&.has-unread-divider > .HoverBar {
-		top: 16px;
-	}
 	button.also-sent-note {
 		display: inline-block;
 		align-self: flex-start;
