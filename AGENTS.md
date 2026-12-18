@@ -253,6 +253,11 @@ WebKit bug 301108 in iOS Home Screen web apps while still shrinking on
 Android `interactive-widget=resizes-content`) and
 `overscroll-behavior-y: none` so the outer shell never rubberbands into
 blank space when iOS `body` carries the 1 px status-bar tap overflow.
+Set `touch-action: pan-x pinch-zoom` on the app's document root only.
+Overscroll protection stops bounce, but a drag can still undo the keyboard
+pan within the page's scroll range. Keep vertical touch scrolling in the
+inner panes. Verify that a drag on the reply box cannot move the page
+after the keyboard pans it, and that the message list still scrolls.
 Never use `position: fixed`, `100dvh`, or per-frame `visualViewport`
 chasing on the chat shell, because iOS animates keyboard and
 QWERTY-to-Emoji pans on its compositor thread and JavaScript chasing

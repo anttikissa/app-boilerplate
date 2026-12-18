@@ -465,6 +465,36 @@ try {
 	await bob.evaluate(`document.getElementById('m-${m400}').querySelector('.HoverBar button.reply').click()`)
 	await bob.until(`!document.querySelector('.Thread').hidden`, 'phone thread opens')
 	await sleep(200)
+	await bob.command('Emulation.setTouchEmulationEnabled', { enabled: true })
+	const y = await bob.evaluate(`(() => {
+		const spacer = document.createElement('div');
+		spacer.id = 'keyboard-space';
+		spacer.style.height = '350px';
+		document.body.append(spacer);
+		window.scrollTo(0, 350);
+		return document.querySelector('.Thread .Composer').getBoundingClientRect().bottom - 8;
+	})()`)
+	assert.equal(y, 486, 'the native pan moves the whole shell up')
+	const drag = async (top: number, direction: number) => {
+		await bob.command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 150, y: top }] })
+		for (const dy of [40, 100, 160])
+			await bob.command('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [{ x: 150, y: top + direction * dy }],
+			})
+		await bob.command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+		await bob.evaluate(
+			`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`,
+		)
+	}
+	await drag(y, 1)
+	assert.equal(await bob.evaluate('scrollY'), 350, 'dragging the reply box cannot undo the keyboard pan')
+	await bob.evaluate(`document.querySelector('.thread-timeline-inner').style.minHeight = '2000px'`)
+	await drag(280, -1)
+	assert.ok(await bob.evaluate(`document.querySelector('.thread-timeline').scrollTop > 0`), 'the thread still scrolls')
+	await bob.evaluate(`document.querySelector('.thread-timeline-inner').style.minHeight = ''`)
+	await bob.evaluate(`document.getElementById('keyboard-space').remove()`)
+	await bob.command('Emulation.setTouchEmulationEnabled', { enabled: false })
 	await bob.evaluate(`document.querySelector('.thread-back').click()`)
 	await bob.until(`document.querySelector('.Thread').hidden`, 'phone thread closes')
 	await sleep(200)

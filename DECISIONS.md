@@ -384,9 +384,12 @@ obvious.
   and `overscroll-behavior-y: none` works around WebKit bug 301108 in iOS
   Home Screen web apps while still letting Android's
   `interactive-widget=resizes-content` shrink `100%` cleanly and keeping
-  the outer shell from rubberbanding past its bounds. Every scrollable
-  pane (`.sidebar-body`, `.timeline`, `.thread-timeline`,
-  `.settings-body`, `.search-scroll`, `.profile-body`, and
+  the outer shell from rubberbanding past its bounds. The root allows
+  horizontal gestures and pinch zoom. Only inner panes accept vertical
+  drags, because dragging the page back to the top hides the composer
+  behind the keyboard. WebKit still pans the page when a field gets
+  focus. Every scrollable pane (`.sidebar-body`, `.timeline`,
+  `.thread-timeline`, `.settings-body`, `.search-scroll`, `.profile-body`, and
   `.style-controls`) sets `overscroll-behavior-y: contain` and keeps at
   least 1 px of vertical overflow on iOS WebKit so short or edge-scrolled
   lists rubberband inside the pane instead of dragging the shell;

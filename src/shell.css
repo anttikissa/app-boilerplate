@@ -17,6 +17,7 @@ html:has(.app) {
 	overflow-x: hidden;
 	overflow-y: auto;
 	overscroll-behavior-y: none;
+	touch-action: pan-x pinch-zoom;
 	scrollbar-width: none;
 }
 html:has(.app)::-webkit-scrollbar {
