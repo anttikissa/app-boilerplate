@@ -183,15 +183,6 @@ export default function Workspace() {
 		}
 		return undefined
 	}
-	const keepComposer = (e: MouseEvent) => {
-		if (!matchMedia('(pointer: coarse)').matches || !(e.target instanceof Element)) return
-		const field = document.activeElement
-		if (!field?.matches('.Composer textarea') || !field.closest('.Channel, .Thread')?.contains(e.target)) return
-		if (e.target.closest('textarea, input:not([type=checkbox]), select, [contenteditable]')) return
-		e.preventDefault()
-	}
-	document.addEventListener('mousedown', keepComposer, true)
-	onCleanup(() => document.removeEventListener('mousedown', keepComposer, true))
 	trackKeyboard({
 		onGrow: () => {
 			if (document.activeElement?.closest('.Thread .composer')) {

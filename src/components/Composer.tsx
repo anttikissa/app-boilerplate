@@ -34,12 +34,6 @@ export function Composer(props: { channelId: string; threadId?: string }) {
 					</label>
 				) as HTMLLabelElement)
 			: null
-	alsoSendRow?.addEventListener('click', (e) => {
-		if (e.target === alsoSendInput || document.activeElement !== input || !matchMedia('(pointer: coarse)').matches)
-			return
-		e.preventDefault()
-		alsoSendInput!.click()
-	})
 	if (isThread && alsoSendText) {
 		createEffect(
 			() => state.channels[channelId]?.name ?? '',

@@ -91,12 +91,6 @@ placeholder and tell the user.
   bordered control, which creates double-decker lines. Touch devices
   have no keyboard, so buttons and links never show focus there; only a
   text field shows it while you type.
-- On touch screens, keep the keyboard and selection when a tap stays in
-  the same chat. This includes messages, blank space, reactions, the
-  checkbox and its label, and jumps to the top or bottom. Sending keeps
-  the keyboard open. Leave dismissal to the system control, such as
-  Safari's checkmark. Do not add a drag gesture. After navigation or a
-  full-screen image, leave the keyboard closed.
 - Pressed: a pressed control darkens its fill on every device; the small
   downward nudge is for mouse only. Touch shows no grey tap box.
 - Pane seams: side-by-side panes (such as the channel sidebar and main

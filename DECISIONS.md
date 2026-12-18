@@ -409,9 +409,8 @@ obvious.
   drops it on frame 1 while the keyboard is open without a touch or
   resize) and scrolls the active inner pane to the top. Jumps within
   two viewport heights scroll smoothly; longer jumps fade the list out
-  over 180 ms, jump to the top, and fade back in. Both the status bar
-  and the header leave a focused chat composer and its keyboard in place.
-  In channels with multi-year histories, tapping
+  over 180 ms, dismiss the keyboard in parallel if open, jump to the
+  top, and fade back in. In channels with multi-year histories, tapping
   the top scrolls to the top of the currently loaded messages rather
   than teleporting years back to message #1, then loads the next older
   page quietly above the landed message so another swipe or tap steps

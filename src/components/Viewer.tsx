@@ -159,7 +159,6 @@ export function openViewer(
 
 	el.addEventListener('close', () => el.remove())
 	document.body.append(el)
-	if (matchMedia('(pointer: coarse)').matches) document.querySelector<HTMLElement>('.Composer textarea:focus')?.blur()
 	el.showModal()
 	strip.scrollLeft = start * strip.clientWidth
 	show()
