@@ -206,6 +206,7 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 	resizer.addEventListener('pointerup', stopDrag)
 	resizer.addEventListener('pointercancel', stopDrag)
 	let atBottom = false
+	let pendingOpen = false
 	let anchor: { el: Element; next: Element | null; top: number } | null = null
 	let readReplies: ReturnType<typeof timelineReader> | undefined
 	readInteractions(repliesEl, (message, deliberate) => readReplies?.(message, deliberate))
@@ -274,10 +275,19 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 			loadNewerThread(tid)
 	})
 
+	// On open: the unread line when a reply is unread, else the root at the top.
+	const placeOpen = () => {
+		const t = thread()
+		if (!t || !scroller.clientHeight || (t.ids.length && !document.getElementById('tm-' + t.ids.at(-1)))) return
+		pendingOpen = false
+		const line = repliesEl.querySelector<HTMLElement>(':scope > .unread-line')
+		if (unread() && line) scroller.scrollTop = lineTop(line, scroller) - 64
+	}
 	const keepPlace = () => {
 		const tid = activeThreadId()
 		if (!tid) return
-		if (atBottom && !state.threads[tid]?.after) scroller.scrollTop = scroller.scrollHeight
+		if (pendingOpen) placeOpen()
+		else if (atBottom && !state.threads[tid]?.after) scroller.scrollTop = scroller.scrollHeight
 		else if (anchor) {
 			const target = anchor.el.isConnected ? anchor.el : anchor.next?.isConnected ? anchor.next : null
 			if (target) scroller.scrollTop = (target as HTMLElement).offsetTop - anchor.top
@@ -320,6 +330,8 @@ export default function Thread(props: ThreadPaneDeps & { onStick: (stick: () => 
 			anchor = null
 			atBottom = false
 			scroller.scrollTop = 0
+			pendingOpen = true
+			placeOpen()
 			if (!matchMedia('(pointer: coarse)').matches && signedIn && joined && !readOnly) {
 				queueMicrotask(() => {
 					if (document.querySelector('dialog[open]') || state.highlight) return
