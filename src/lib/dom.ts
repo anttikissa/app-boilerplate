@@ -136,6 +136,7 @@ export function topJump(scroller: HTMLElement, opts: TopJumpOptions = {}): TopJu
 	}
 	const go = (blurKb = false) => {
 		if (!scroller.isConnected || scroller.clientHeight <= 0) return
+		if (document.activeElement?.matches('.Composer textarea')) blurKb = false
 		cancel()
 		opts.onStart?.()
 		const needLoad = !!opts.loadTop && !!opts.hasEarlier?.()
@@ -359,6 +360,7 @@ export function trackKeyboard(arg?: (() => boolean | void) | KeyboardOptions) {
 			Math.abs(h - lastH) <= 2
 		) {
 			quietUntil = now + 700
+			if (document.activeElement?.matches('.Composer textarea')) scrollTo(0, prevY)
 			opts.onTopTap(true)
 			return
 		}

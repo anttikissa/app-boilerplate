@@ -526,6 +526,29 @@ try {
 	assert.ok(await bob.evaluate(`document.querySelector('.thread-timeline').scrollTop > 0`), 'the thread still scrolls')
 	await bob.evaluate(`document.querySelector('.thread-timeline-inner').style.minHeight = ''`)
 	await bob.evaluate(`document.getElementById('keyboard-space').remove()`)
+	const tapThread = async (selector: string) => {
+		const point = await bob.evaluate(`(() => {
+			const box = document.querySelector('.Thread ${selector}').getBoundingClientRect();
+			return {x: box.x + box.width/2, y: box.y + box.height/2};
+		})()`)
+		await bob.command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+		await bob.command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+	}
+	await tapThread('.Composer textarea')
+	for (const [selector, checked] of [
+		['.also-send-row span', true],
+		['.also-send-row input', false],
+		['.thread-title-wrap', false],
+	] as const) {
+		await tapThread(selector)
+		assert.deepEqual(
+			await bob.evaluate(
+				`[document.activeElement.matches('.Thread .Composer textarea'), document.querySelector('.Thread input[type=checkbox]').checked]`,
+			),
+			[true, checked],
+			selector,
+		)
+	}
 	await bob.command('Emulation.setTouchEmulationEnabled', { enabled: false })
 	await bob.evaluate(`document.querySelector('.thread-back').click()`)
 	await bob.until(`document.querySelector('.Thread').hidden`, 'phone thread closes')
