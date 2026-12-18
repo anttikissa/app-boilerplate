@@ -18,21 +18,18 @@ function relativeTime(iso: string, nowMs: number) {
 	return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(iso))
 }
 export default function ThreadStrip(props: { id: string }) {
-	let button!: HTMLButtonElement, count!: HTMLSpanElement
+	let avatars!: HTMLSpanElement
 	const thread = () => state.messages[props.id]?.thread
 	const unread = () => state.threadReads[props.id]?.unreadCount ?? thread()?.unreadCount ?? 0
 	const people = () => thread()?.participants ?? []
 	const [slots, setSlots] = createSignal(5)
-	const shown = () => (people().length > slots() ? Math.max(1, slots() - 1) : people().length)
+	const shown = () => (people().length > slots() ? Math.max(0, slots() - 2) : people().length)
 	const rest = () => people().length - shown()
 	onSettled(() => {
-		const observer = new ResizeObserver(() => {
-			if (button.hidden) return
-			const reserve = (count.offsetWidth || 66) + (matchMedia('(max-width: 48em)').matches ? 40 : 140)
-			setSlots(Math.max(1, Math.floor(((button.clientWidth ? button.clientWidth - reserve : 140) + 4) / 26)))
+		const observer = new ResizeObserver(([entry]) => {
+			setSlots(Math.floor((entry.contentRect.width + 4) / 26))
 		})
-		observer.observe(button)
-		observer.observe(count)
+		observer.observe(avatars)
 		return () => observer.disconnect()
 	})
 	function open() {
@@ -41,13 +38,12 @@ export default function ThreadStrip(props: { id: string }) {
 	}
 	return (
 		<button
-			ref={button}
 			type="button"
 			class={['ThreadStrip', { 'is-open': threadOf(state.path) === props.id, 'has-unread': unread() > 0 }]}
 			hidden={!thread()?.count}
 			onClick={open}
 		>
-			<span class="avatars">
+			<span ref={avatars} class="avatars" style={`--people: ${people().length}`}>
 				<For each={people().slice(0, shown())}>{(u) => <Avatar user={u} title={nameOf(u)} />}</For>
 				{rest() > 0 && (
 					<span class="more" title={rest() + ' more'}>
@@ -55,9 +51,7 @@ export default function ThreadStrip(props: { id: string }) {
 					</span>
 				)}
 			</span>
-			<span ref={count} class="count">
-				{copy.replies(thread()?.count ?? 0)}
-			</span>
+			<span class="count">{copy.replies(thread()?.count ?? 0)}</span>
 			<span class="unread" hidden={!unread()}>
 				{copy.unreadNew(unread())}
 			</span>

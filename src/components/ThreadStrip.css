@@ -38,7 +38,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		flex-shrink: 0;
+		flex-basis: calc(var(--people) * (var(--strip-avatar) + 4px) - 4px);
+		min-width: 0;
 	}
 	> .avatars > .Avatar,
 	> img {

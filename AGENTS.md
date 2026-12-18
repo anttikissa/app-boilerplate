@@ -224,6 +224,11 @@ from view depth; keep the motion itself in CSS. Skip the slide when the
 own swipe Back already animated. Code that acts on the new view awaits
 the navigation, because the view changes one frame later.
 
+In a thread summary, let the browser allocate space for all labels and
+controls before counting the avatars that fit. Check a busy thread with
+unread replies at phone width. Neither the row nor the channel may scroll
+sideways.
+
 Serve every user photo in the size its display needs: `photo` (192 px)
 for avatars beside names, `photoLarge` (1024 px) only in full profiles
 for the profile page and zoom. Every photo source (uploads, mirrors,

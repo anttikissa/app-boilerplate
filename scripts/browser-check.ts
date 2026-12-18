@@ -328,6 +328,25 @@ try {
 			seededIds.push(id)
 			insertMsg.run(id, longChannel, aliceUser.id, `Message ${i}`, `seed${i}`, baseTime + i * 1000)
 		}
+		db.run("UPDATE messages SET user_id = (SELECT id FROM users WHERE username = 'bob') WHERE id = ?", [seededIds[995]])
+		for (let i = 0; i < 19; i++) {
+			const user = tid('u')
+			const name = `reader${i}`
+			db.run('INSERT INTO users (id, username, username_key, password_hash, created_at) VALUES (?, ?, ?, ?, ?)', [
+				user,
+				name,
+				name,
+				'',
+				baseTime,
+			])
+			db.run(
+				'INSERT INTO messages (id, channel_id, user_id, text, nonce, created_at, thread_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+				[tid('m'), longChannel, user, 'Reply', 'reply', baseTime + 1000001 + i, seededIds[995]],
+			)
+		}
+		db.run(`INSERT INTO thread_reads (thread_id, user_id) SELECT ?, id FROM users WHERE username = 'bob'`, [
+			seededIds[995],
+		])
 	})()
 	const m10 = seededIds[9]
 	const m11 = seededIds[10]
@@ -361,14 +380,20 @@ try {
 	await bob.until(`location.pathname === '/'`, 'channel list')
 	const channelLink = `document.querySelector('.Sidebar a[href="/c/${longChannel}"]')`
 	await bob.evaluate(`${channelLink}.click()`)
-	await bob.until(`${newest} && ${channelLink}.querySelector('.unread-badge')`, 'reopened channel stays unread')
+	await bob.until(
+		`${newest} && ${channelLink}.querySelector('.unread-badge:not(.thread-unread-badge)')`,
+		'reopened channel stays unread',
+	)
 	assert.ok(
 		await bob.evaluate(`${newest}.previousElementSibling.classList.contains('unread-dock')`),
 		'the line stays above the last message',
 	)
 	assert.equal(await bob.evaluate(bottomPixel), bottom, 'reopening keeps the last message in view')
 	await bob.evaluate(`document.querySelector('.timeline').dispatchEvent(new WheelEvent('wheel', {deltaY: 40}))`)
-	await bob.until(`!${channelLink}.querySelector('.unread-badge')`, 'scrolling at the bottom reads the channel')
+	await bob.until(
+		`${channelLink}.querySelector('.thread-unread-badge') !== null`,
+		'scrolling at the bottom reads the channel',
+	)
 	await bob.evaluate(`{
 		const t = document.querySelector('.timeline')
 		t.dispatchEvent(Object.assign(new Event('touchstart'), { touches: [{ clientY: 300 }] }))
@@ -461,6 +486,13 @@ try {
 		deviceScaleFactor: 1,
 	})
 	await sleep(200)
+	const stripSize = await bob.evaluate(`(() => {
+		const strip = document.querySelector('.timeline .ThreadStrip.has-unread');
+		const list = strip.closest('.timeline');
+		return [strip.clientWidth, strip.scrollWidth, list.clientWidth, list.scrollWidth];
+	})()`)
+	assert.equal(stripSize[1], stripSize[0], 'all thread controls fit: ' + stripSize)
+	assert.equal(stripSize[3], stripSize[2], 'channel stays within phone width')
 	const phoneTop = await bob.evaluate(`document.getElementById('m-${m400}').getBoundingClientRect().top`)
 	await bob.evaluate(`document.getElementById('m-${m400}').querySelector('.HoverBar button.reply').click()`)
 	await bob.until(`!document.querySelector('.Thread').hidden`, 'phone thread opens')
