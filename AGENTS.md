@@ -37,6 +37,11 @@ already there", "it came first", "another change added it"). Unless
 the user chose it (in `DECISIONS.md`, in an approved spec, or in
 chat), say what is wrong and propose a fix.
 
+Record every call to an external API in a database table from the
+first call: time, endpoint, status and the full response. The server
+log rotates away within days, so it cannot answer how much traffic the
+app sent when a provider blocks it.
+
 Start each source file with a comment that says why the module exists.
 
 Ids come from `tid()`, secrets (sessions, tokens) from `secretId()`.
@@ -90,6 +95,15 @@ Open every SQLite database with `PRAGMA busy_timeout=5000;` BEFORE
 WAL+NORMAL, the default mode waits for the disk on every write
 (35 ms per UPDATE measured on a network volume) and blocks the thread
 meanwhile.
+
+Never let production start on an empty database. Outside development,
+the server exits with an error when its database file is missing
+instead of creating one, because an empty database runs like a healthy
+app that has logged everyone out. Tests and checks write only to a
+fresh temporary data directory, never to the checkout's `data/`.
+Deploy stops before the swap when the release holds its own `data/` or
+env file, and moves directories with `mv -T`, because a plain `mv` into
+an existing directory nests the live data one level too deep.
 
 In the web client, trap and wrap `Tab` / `Shift-Tab` across visible
 focusable descendants of the topmost open `dialog:modal` so focus
