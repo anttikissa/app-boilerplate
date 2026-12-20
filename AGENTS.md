@@ -38,9 +38,10 @@ the user chose it (in `DECISIONS.md`, in an approved spec, or in
 chat), say what is wrong and propose a fix.
 
 Never let production create or start on an empty database, and keep
-tests and deploys from touching live data. Record every external API
-call (time, endpoint, status, full response) in the database from the
-first call, because server logs rotate away.
+tests and deploys from touching live data.
+
+Record every external API call (time, endpoint, status, full response)
+in the database from the first call, because server logs rotate away.
 
 Start each source file with a comment that says why the module exists.
 
