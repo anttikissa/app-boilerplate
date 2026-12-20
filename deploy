@@ -41,10 +41,10 @@ export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNT
 name=$1 envname=$2 port=$3 origin=$4
 if [[ $envname == prod ]]; then
   unit="$name"
-  db_args=(--prod)
+  db_args=(--prod --name "$name")
 else
   unit="$name-dev"
-  db_args=()
+  db_args=(--name "$name")
 fi
 slug="$name-$envname"
 app="$HOME/$slug"
@@ -92,6 +92,8 @@ else
   git clone -q --branch main --single-branch "$origin" "$next"
 fi
 
+bun --no-env-file "$next/server/data-path.ts" "${db_args[@]}" --data "$app/data"
+
 (
   cd "$next"
   bun install --frozen-lockfile >/dev/null
@@ -124,15 +126,15 @@ else
 fi
 
 [[ $envname == prod ]] || (cd "$next"; ./build >/dev/null; mv dist-dev web-release/)
-[[ -d "$app/data" ]] || mkdir -p "$app/data"
+[[ $envname == prod ]] || [[ -d "$app/data" ]] || mkdir -p "$app/data"
 
 old="$attic/$slug-$(date -u +%Y%m%dT%H%M%SZ)-$(git -C "$app" rev-parse --short HEAD 2>/dev/null || echo init)"
 [[ ! -e "$old" ]]
 check_candidate
 
 restore_before_start() {
-  [[ (-L "$next/data" || -e "$next/data") && ! (-L "$app/data" || -e "$app/data") ]] && mv -T "$next/data" "$app/data"
-  [[ (-L "$next/$envfile" || -e "$next/$envfile") && ! (-L "$app/$envfile" || -e "$app/$envfile") ]] && mv -T "$next/$envfile" "$app/$envfile"
+  if [[ (-L "$next/data" || -e "$next/data") && ! (-L "$app/data" || -e "$app/data") ]]; then mv -T "$next/data" "$app/data"; fi
+  if [[ (-L "$next/$envfile" || -e "$next/$envfile") && ! (-L "$app/$envfile" || -e "$app/$envfile") ]]; then mv -T "$next/$envfile" "$app/$envfile"; fi
   if [[ $breaking == false ]]; then systemctl --user start "$unit.service" || true; fi
 }
 
@@ -174,6 +176,14 @@ fi
 # Retire only folders named by this script for this app/env; never prune data or backups.
 shopt -s nullglob
 old_releases=("$attic/$slug"-????????T??????Z-*)
-for ((i=0;i<${#old_releases[@]}-5;i++)); do rm -rf -- "${old_releases[i]}"; done
+for ((i=0;i<${#old_releases[@]}-5;i++)); do
+  for f in data "$envfile"; do
+    if [[ -L "${old_releases[i]}/$f" || -e "${old_releases[i]}/$f" ]]; then
+      echo "Archived release ${old_releases[i]} still contains $f; refusing to delete it." >&2
+      exit 1
+    fi
+  done
+  rm -rf -- "${old_releases[i]}"
+done
 printf 'deployed %s %s\n' "$unit" "$expected"
 EOF

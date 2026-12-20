@@ -616,6 +616,15 @@ component; later uses reuse it.
 
 ## Database
 
+- Production data lives only in a regular `~/<instance>-prod/data`
+  directory or an absolute symlink directly to a real
+  `~/disk/<instance>` directory (never a chained symlink, relative
+  symlink, scratch directory or another instance's storage).
+  Development uses a regular local directory and rejects symlinks or
+  `--data` paths inside `~/disk` or any `~/*-prod` directory. One
+  helper (`server/data-path.ts`) enforces this in `server/config.ts`
+  before SQLite opens and in `./deploy` before reading the database or
+  stopping the service.
 - Production opens only an existing database with applied migrations.
   For a new installation, run `bun --no-env-file server/db.ts --data <new-directory>`
   in a development checkout and install the resulting `app.sqlite` in
@@ -638,11 +647,12 @@ component; later uses reuse it.
   subfolder): `~/<name>-prod/` IS the running production checkout itself
   (`WorkingDirectory=%h/<name>-prod`), and an optional dev instance
   lives directly at `~/<name>-dev/` (`WorkingDirectory=%h/<name>-dev`).
-  Inside `~/<name>-<env>/`, `./data` (a regular directory or a symlink
-  to an external volume; `server/config.ts` defaults `data` to `./data`
-  for both dev and prod) holds the SQLite database, pre-migration
-  backups, and uploaded files, and `.env.<env>` (mode 600) lives
-  directly beside it. Production logs live in `/var/log/<name>`, and the
+  Inside `~/<name>-<env>/`, `./data` holds the SQLite database,
+  pre-migration backups, and uploaded files (in production, either a
+  regular directory or an absolute symlink directly to a real
+  `~/disk/<name>` directory; in development, a regular directory;
+  `server/config.ts` defaults `data` to `./data` for both dev and
+  prod), and `.env.<env>` (mode 600) lives directly beside it. Production logs live in `/var/log/<name>`, and the
   systemd user unit lives at `~/.config/systemd/user/<name>.service`
   (with `MemoryMax=1G`, `Restart=always`, `RestartSec=1`, `PATH` for
   `~/.bun/bin`, and user lingering enabled via

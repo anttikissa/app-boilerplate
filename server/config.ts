@@ -1,6 +1,7 @@
 // Settings for the selected environment (dev, or prod with --prod) and its secrets from .env.dev or
 // .env.prod. Secrets never enter process.env.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { validateDataPath } from './data-path'
 import { site } from './site'
 import { tmpdir } from 'node:os'
 import { parseEnv } from 'node:util'
@@ -48,8 +49,9 @@ export function secret(key: Parameters<typeof optionalSecret>[0]) {
 
 // The app's name, for its log folder; another instance of the same code on one host sets its own.
 const name = flag('name', (JSON.parse(readFileSync(path('package.json'), 'utf8')) as { name: string }).name)
-// Both dev and prod keep data at ./data (a folder or symlink); deploy moves it across releases.
+// Both dev and prod keep data at ./data; prod allows a regular directory or a direct symlink to ~/disk/<name>.
 const data = test ? mkdtempSync(`${tmpdir()}/app-test-`) : flag('data', 'data')
+if (!test) validateDataPath({ prod, name, data })
 export function removeTestData() {
 	if (test) rmSync(data, { recursive: true, force: true })
 }

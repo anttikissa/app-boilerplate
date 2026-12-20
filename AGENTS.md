@@ -37,9 +37,16 @@ already there", "it came first", "another change added it"). Unless
 the user chose it (in `DECISIONS.md`, in an approved spec, or in
 chat), say what is wrong and propose a fix.
 
-Never let production create or start on an empty database. Tests use
-fresh temporary data directories. Deploy checks run on copies. Stop
-before the swap if the candidate has its own data directory or env file.
+Never let production create or start on an empty database. Production
+data must live in a regular `~/<instance>-prod/data` directory or an
+absolute symlink directly to a real `~/disk/<instance>` directory,
+never in scratch storage or another instance's folder. Development
+uses its own regular directory and never symlinks or points `--data`
+into `~/disk` or any `~/*-prod` directory. `server/data-path.ts`
+enforces this rule at server startup, migrations and deploy. Tests use
+fresh temporary data directories. Deploy checks run on copies and stop
+before the swap or cleanup if a candidate or archive holds `data` or
+an env file.
 
 Use `apiCall` in `server/apiUsage.ts` from the first external API call.
 Record each attempt separately, including failures and retries, so we
