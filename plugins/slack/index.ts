@@ -2,6 +2,7 @@
 // over Slack's real-time WebSocket. It signs in as that person with their web session (SLACK_TOKEN, an
 // xoxc- token, and the d and dbd cookies SLACK_COOKIE and SLACK_DBD), as their own browser does.
 import { existsSync, readFileSync } from 'node:fs'
+import { apiCall } from '../../server/apiUsage'
 import { imageInfo, maxEmojiBytes, maxFileBytes, photoSizes } from '../../server/files'
 import { config } from '../../server/config'
 import { fail } from '../../server/http'
@@ -199,12 +200,16 @@ export function resolveSlackEmoji(rawName: string, catalog: ReadonlyMap<string, 
 	return null
 }
 
+function slackFetch(operation: string, url: string, init?: RequestInit) {
+	return apiCall('Slack', operation, () => fetch(url, init))
+}
+
 // Downloads a Slack emoji image without credentials, guarding redirects and capping bytes while reading.
 async function downloadEmoji(startUrl: string): Promise<Uint8Array | null> {
 	let url = startUrl
 	for (let redirects = 0; redirects <= 3; redirects++) {
 		if (!isAllowedSlackEmojiUrl(url)) return null
-		const res = await fetch(url, {
+		const res = await slackFetch('emoji.download', url, {
 			redirect: 'manual',
 			headers: { 'user-agent': userAgent },
 			signal: AbortSignal.timeout(15_000),
@@ -278,7 +283,9 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 	function refreshSession(reason: string): Promise<boolean> {
 		if (refreshing) return refreshing
 		refreshing = (async () => {
-			const httpRes = await refreshTokenFromCookie(session)
+			const httpRes = await refreshTokenFromCookie(session, {
+				fetch: (url, init) => slackFetch('session.refresh', url, init),
+			})
 			if (httpRes.status === 'ok') {
 				applySession(httpRes.session)
 				const changed = [httpRes.tokenChanged && 'token', httpRes.cookieChanged && 'd', httpRes.dbdChanged && 'dbd']
@@ -316,7 +323,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 	async function call<T>(method: string, params: Record<string, string | number> = {}): Promise<T> {
 		let refreshed = false
 		for (;;) {
-			const res = await fetch(`https://slack.com/api/${method}`, {
+			const res = await slackFetch(method, `https://slack.com/api/${method}`, {
 				method: 'POST',
 				headers: { cookie: cookieHeader(), 'user-agent': userAgent },
 				body: new URLSearchParams({
@@ -402,7 +409,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		const displayName = botName ?? (u.profile.display_name || u.profile.real_name || u.name)
 		const p = u.profile
 		const url = known?.meta === hash ? null : p.image_1024 || p.image_512 || p.image_72
-		const data = url ? new Uint8Array(await (await fetch(url)).arrayBuffer()) : null
+		const data = url ? new Uint8Array(await (await slackFetch('avatar.download', url)).arrayBuffer()) : null
 		mirror.user({
 			id,
 			// A bot posts under many names, so it keeps its first one; a failed lookup (name = the id) renames no one.
@@ -442,7 +449,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 	async function downloadFile(f: SlackFile) {
 		if (!f.url_private || new URL(f.url_private).hostname !== 'files.slack.com' || (f.size ?? 0) > maxFileBytes)
 			return null
-		const res = await fetch(f.url_private, {
+		const res = await slackFetch('files.download', f.url_private, {
 			headers: { cookie: cookieHeader(), authorization: `Bearer ${session.token}`, 'user-agent': userAgent },
 			signal: AbortSignal.timeout(60_000),
 		})
@@ -472,7 +479,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 	async function downloadPreviewImage(url: string) {
 		if (!/^https?:\/\//.test(url)) return null
 		const proxied = `https://slack-imgs.com/?c=1&o1=ro&url=${encodeURIComponent(url)}`
-		const res = await fetch(proxied, {
+		const res = await slackFetch('preview.download', proxied, {
 			redirect: 'error',
 			headers: { 'user-agent': userAgent },
 			signal: AbortSignal.timeout(15_000),
@@ -1047,7 +1054,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 							filename: f.name,
 							length: f.data.length,
 						})
-						const up = await fetch(u.upload_url, { method: 'POST', body: f.data })
+						const up = await slackFetch('files.upload', u.upload_url, { method: 'POST', body: f.data })
 						if (!up.ok) throw new Error(`upload failed with ${up.status}`)
 						ids.push({ id: u.file_id, title: f.name })
 					}

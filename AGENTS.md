@@ -41,12 +41,13 @@ Never let production create or start on an empty database. Tests use
 fresh temporary data directories. Deploy checks run on copies. Stop
 before the swap if the candidate has its own data directory or env file.
 
-From the first external API call, save one database record per attempt,
-including failures and retries. Record the time, provider, endpoint,
-status or network error, full response body, and any rate-limit and
-Retry-After headers. For paid calls, record the billable units, unit
-price and currency when known. This lets us count calls, explain costs
-and diagnose blocks after server logs rotate away.
+Use `apiCall` in `server/apiUsage.ts` from the first external API call.
+Record each attempt separately, including failures and retries, so we
+can count calls and diagnose blocks after server logs rotate away.
+For paid calls, record the billable units, unit price and currency when
+known. Use fixed operation names. Keep URLs, credentials, private messages
+and request and response bodies out of usage records. Store valuable
+responses separately as application data.
 
 Start each source file with a comment that says why the module exists.
 

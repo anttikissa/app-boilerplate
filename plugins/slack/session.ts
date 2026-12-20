@@ -112,7 +112,7 @@ export function extractApiToken(html: string): string | undefined {
 // Mints a fresh xoxc- token (and captures rotated cookies) using Slack's web redirect endpoint.
 export async function refreshTokenFromCookie(
 	current: SlackSession,
-	opts: { fetch?: typeof fetch; maxRedirects?: number } = {},
+	opts: { fetch?: (url: string, init: RequestInit) => Promise<Response>; maxRedirects?: number } = {},
 ): Promise<RefreshResult> {
 	const doFetch = opts.fetch ?? fetch
 	const maxRedirects = opts.maxRedirects ?? 5

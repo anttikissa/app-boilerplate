@@ -69,6 +69,7 @@ sed -n '/^## Shared rules/,$p' STYLE.md | sed '/manifest), 1024/c\
 mv src/components/{Tooltip.tsx,Tooltip.css} starter/src/components/
 mkdir starter/ios/SharedNote/Core
 mv ios/Chat/Core/{APIClient,ASON,Crockford,KeychainStore}.swift starter/ios/SharedNote/Core/
+mv db/migrations/0022_api_usage.sql starter/db/migrations/0003_api_usage.sql
 rm -r db/migrations design ios/Chat{,.xcodeproj,Tests,UITests} plugins/slack public seed/crumb src/{components,routes,fonts}
 rm -r server/api/{channels,me,messages,usernames,users}
 rm server/api/{activity,changelog,channels,emoji,files,search}.ts

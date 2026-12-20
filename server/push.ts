@@ -1,6 +1,7 @@
 // Deliver Web Push and APNs notifications to device sessions.
 import { type ClientHttp2Session, connect } from 'node:http2'
 import { badge } from './activity'
+import { apiCall } from './apiUsage'
 import { config, optionalSecret, secret } from './config'
 import { db } from './db'
 import { log } from './log'
@@ -197,17 +198,19 @@ async function webPush(sub: Subscription, payload: string) {
 	const signature = new Uint8Array(
 		await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, bytes(unsigned)),
 	)
-	return fetch(sub.endpoint, {
-		method: 'POST',
-		redirect: 'manual',
-		headers: {
-			authorization: `vapid t=${unsigned}.${b64(signature)}, k=${publicKey}`,
-			'content-encoding': 'aes128gcm',
-			ttl: '86400',
-			urgency: 'high',
-		},
-		body: concat(header, as, data),
-	})
+	return apiCall(new URL(sub.endpoint).hostname, 'webPush', () =>
+		fetch(sub.endpoint, {
+			method: 'POST',
+			redirect: 'manual',
+			headers: {
+				authorization: `vapid t=${unsigned}.${b64(signature)}, k=${publicKey}`,
+				'content-encoding': 'aes128gcm',
+				ttl: '86400',
+				urgency: 'high',
+			},
+			body: concat(header, as, data),
+		}),
+	)
 }
 
 // --- APNs (token auth: an ES256 JWT from the team's .p8 key, HTTP/2) ---
@@ -250,21 +253,32 @@ function apnsHost(sandbox: boolean) {
 
 async function apns(token: string, sandbox: boolean, payload: string, collapse: string) {
 	const auth = await apnsAuth()
-	return new Promise<{ status: number }>((resolve, reject) => {
-		const req = apnsHost(sandbox).request({
-			':method': 'POST',
-			':path': `/3/device/${token}`,
-			authorization: `bearer ${auth}`,
-			'apns-topic': config.apns.topic,
-			'apns-push-type': 'alert',
-			'apns-priority': '10',
-			'apns-collapse-id': collapse,
-		})
-		let status = 0
-		req.on('response', (h) => (status = Number(h[':status'])))
-		req.on('data', () => {})
-		req.on('end', () => resolve({ status }))
-		req.on('error', reject)
-		req.end(payload)
-	})
+	return apiCall(
+		'APNs',
+		sandbox ? 'sandbox' : 'send',
+		() =>
+			new Promise<{ status: number; headers: Headers }>((resolve, reject) => {
+				const req = apnsHost(sandbox).request({
+					':method': 'POST',
+					':path': `/3/device/${token}`,
+					authorization: `bearer ${auth}`,
+					'apns-topic': config.apns.topic,
+					'apns-push-type': 'alert',
+					'apns-priority': '10',
+					'apns-collapse-id': collapse,
+				})
+				let status = 0
+				const headers = new Headers()
+				req.on('response', (h) => {
+					status = Number(h[':status'])
+					for (const [name, value] of Object.entries(h)) {
+						if (!name.startsWith(':') && value !== undefined) headers.set(name, String(value))
+					}
+				})
+				req.on('data', () => {})
+				req.on('end', () => resolve({ status, headers }))
+				req.on('error', reject)
+				req.end(payload)
+			}),
+	)
 }
