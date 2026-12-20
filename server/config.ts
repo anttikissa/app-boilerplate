@@ -1,6 +1,6 @@
 // Settings for the selected environment (dev, or prod with --prod) and its secrets from .env.dev or
 // .env.prod. Secrets never enter process.env.
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { site } from './site'
 import { tmpdir } from 'node:os'
 import { parseEnv } from 'node:util'
@@ -49,7 +49,11 @@ export function secret(key: Parameters<typeof optionalSecret>[0]) {
 // The app's name, for its log folder; another instance of the same code on one host sets its own.
 const name = flag('name', (JSON.parse(readFileSync(path('package.json'), 'utf8')) as { name: string }).name)
 // Both dev and prod keep data at ./data (a folder or symlink); deploy moves it across releases.
-const data = flag('data', 'data')
+const data = test ? mkdtempSync(`${tmpdir()}/app-test-`) : flag('data', 'data')
+export function removeTestData() {
+	if (test) rmSync(data, { recursive: true, force: true })
+}
+if (test) process.on('exit', removeTestData)
 const buildDir = test && Bun.argv.includes('--test-build') ? 'dist-test' : prod ? 'dist-prod' : 'dist-dev'
 const releaseDir = path(`web-release/${buildDir}`)
 
@@ -65,7 +69,7 @@ export const config = {
 	data,
 	db: test ? flag('smoke-copy', ':memory:') : `${data}/app.sqlite`,
 	// Attached files, named by their secret ids.
-	files: test ? `${tmpdir()}/${name}-test-files` : `${data}/files`,
+	files: `${data}/files`,
 	logs: test ? '' : prod ? `/var/log/${name}` : `${data}/logs`,
 	// The origin people and agents use; push messages, canonical links, and sitemaps name it.
 	origin: flag('origin', prod ? 'https://app.example.com' : 'http://localhost:4040'),

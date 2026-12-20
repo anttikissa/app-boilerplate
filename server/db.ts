@@ -7,10 +7,14 @@ import { tid } from '../shared/tid'
 import { config } from './config'
 import { log } from './log'
 
-if (!config.test) mkdirSync(config.data, { recursive: true, mode: 0o700 })
-export const db = new Database(config.db, { create: true, strict: true })
+const production = config.prod && !config.test
+if (!config.prod && !config.test) mkdirSync(config.data, { recursive: true, mode: 0o700 })
+export const db = new Database(config.db, { readwrite: true, create: !production, strict: true })
+db.exec('PRAGMA busy_timeout = 5000;')
+if (production && !db.query('SELECT 1 FROM migrations LIMIT 1').get()) {
+	throw new Error(`No migrations applied to ${config.db}`)
+}
 db.exec(`
-PRAGMA busy_timeout = 5000;
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 PRAGMA foreign_keys = ON;

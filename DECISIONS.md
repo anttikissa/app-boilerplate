@@ -616,6 +616,14 @@ component; later uses reuse it.
 
 ## Database
 
+- Production opens only an existing database with applied migrations.
+  For a new installation, run `bun --no-env-file server/db.ts --data <new-directory>`
+  in a development checkout and install the resulting `app.sqlite` in
+  the service's data directory before the first deploy. If an existing
+  installation loses its database, restore it from backup.
+- Tests use fresh temporary data directories. Deploy rejects a candidate
+  with its own data or secrets before stopping the service. Otherwise a
+  directory move could hide the live database inside another directory.
 - Numbered migrations. A `-- breaking` migration stops the server
   before it runs; other migrations run while the old server serves.
   Expand-contract migrations are declared explicitly.
