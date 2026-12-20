@@ -37,11 +37,16 @@ already there", "it came first", "another change added it"). Unless
 the user chose it (in `DECISIONS.md`, in an approved spec, or in
 chat), say what is wrong and propose a fix.
 
-Never let production create or start on an empty database, and keep
-tests and deploys from touching live data.
+Never let production create or start on an empty database. Tests use
+fresh temporary data directories. Deploy checks run on copies. Stop
+before the swap if the candidate has its own data directory or env file.
 
-Record every external API call (time, endpoint, status, full response)
-in the database from the first call, because server logs rotate away.
+From the first external API call, save one database record per attempt,
+including failures and retries. Record the time, provider, endpoint,
+status or network error, full response body, and any rate-limit and
+Retry-After headers. For paid calls, record the billable units, unit
+price and currency when known. This lets us count calls, explain costs
+and diagnose blocks after server logs rotate away.
 
 Start each source file with a comment that says why the module exists.
 
