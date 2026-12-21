@@ -155,23 +155,6 @@
 	.channel-link.has-unread > .ch-prefix {
 		opacity: 0.85;
 	}
-	.unread-badge {
-		margin-left: auto;
-		min-width: 19px;
-		height: 18px;
-		padding: 0 6px;
-		border-radius: 999px;
-		background-color: var(--accent-bg);
-		color: #ffffff;
-		font-size: 0.6875rem;
-		font-weight: var(--fw-semibold);
-		line-height: 1;
-		font-variant-numeric: tabular-nums;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		flex-shrink: 0;
-	}
 	.unread-badge.thread-unread-badge {
 		background-color: var(--accent-tint);
 		color: var(--accent);

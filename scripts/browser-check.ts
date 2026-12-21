@@ -257,6 +257,10 @@ try {
 		`document.querySelector('.Activity .item.unread')?.textContent.includes('Thread broadcast')`,
 		'activity previews the latest reply',
 	)
+	await alice.until(
+		`document.querySelector('.Activity .item.unread .unread-badge')?.textContent === '2'`,
+		'activity shows the unread replies in the thread',
+	)
 	await alice.evaluate(`document.querySelector('.Activity .filters button:last-child').click()`)
 	await alice.until(
 		`location.search === '?unread=1' && document.querySelectorAll('.Activity .item').length === 1`,
@@ -495,7 +499,10 @@ try {
 	assert.equal(stripSize[3], stripSize[2], 'channel stays within phone width')
 	const phoneTop = await bob.evaluate(`document.getElementById('m-${m400}').getBoundingClientRect().top`)
 	await bob.evaluate(`document.getElementById('m-${m400}').querySelector('.HoverBar button.reply').click()`)
-	await bob.until(`!document.querySelector('.Thread').hidden`, 'phone thread opens')
+	await bob.until(
+		`!document.querySelector('.Thread').hidden && !document.documentElement.matches(':active-view-transition')`,
+		'phone thread finishes opening',
+	)
 	await bob.command('Emulation.setTouchEmulationEnabled', { enabled: true })
 	const y = await bob.evaluate(`(() => {
 		const spacer = document.createElement('div');
@@ -503,13 +510,10 @@ try {
 		spacer.style.height = '350px';
 		document.body.append(spacer);
 		window.scrollTo(0, 350);
+		document.querySelector('.Thread .Composer').addEventListener('touchstart', () => window.replyTouched = true, {once:true, passive:true});
 		return document.querySelector('.Thread .Composer').getBoundingClientRect().bottom - 8;
 	})()`)
 	assert.equal(y, 486, 'the native pan moves the whole shell up')
-	await bob.until(
-		`document.elementFromPoint(150, ${y})?.closest('.Thread .Composer')`,
-		'the reply box receives touches after the slide',
-	)
 	const drag = async (top: number, direction: number) => {
 		await bob.command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 150, y: top }] })
 		for (const dy of [40, 100, 160])
@@ -523,6 +527,7 @@ try {
 		)
 	}
 	await drag(y, 1)
+	assert.ok(await bob.evaluate('window.replyTouched'), 'drag starts on the reply box')
 	assert.equal(await bob.evaluate('scrollY'), 350, 'dragging the reply box cannot undo the keyboard pan')
 	await bob.evaluate(`document.querySelector('.thread-timeline-inner').style.minHeight = '2000px'`)
 	await drag(280, -1)

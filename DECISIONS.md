@@ -92,7 +92,8 @@ obvious.
   once each, excluding the reader's own posts. The server sends the
   current count with Web Push and live sync. Mirrors notify only for
   new live messages, never for history, edits, or replayed events.
-- Web Activity lists the messages behind the badge, newest first. All
+- Web Activity shows unread items first, newest first within each group.
+  Each unread thread shows how many messages it adds to the badge. All
   also shows other people's reactions to your messages. They do not
   affect Unreads, the badge or notifications. Imported reactions without
   a known time appear with the original message and show no time. A

@@ -139,7 +139,14 @@ export default function Activity() {
 									<>
 										<span class="name">{item.names.join(', ') || nameOf(item.author)}</span>
 										{item.createdAt && <time datetime={item.createdAt}>{when(item.createdAt)}</time>}
-										{item.firstUnread && <span class="dot" role="img" aria-label={copy.unreads} />}
+										{item.firstUnread &&
+											(item.names.length ? (
+												<span class="unread-badge" role="img" aria-label={copy.unreadMessages(item.unreadCount)}>
+													{item.unreadCount}
+												</span>
+											) : (
+												<span class="dot" role="img" aria-label={copy.unreads} />
+											))}
 									</>
 								}
 								text={

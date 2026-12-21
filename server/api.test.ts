@@ -514,8 +514,11 @@ test('only new live mentions and followed replies alert, and read positions clea
 		const feed = async (q = '') => (await call('GET', '/api/activity' + q, alice.token)).body.items
 		expect((await feed('?unread')).map((i: Json) => i.id)).toEqual([id, mention])
 		expect((await feed('?filter=mentions')).map((i: Json) => i.id)).toEqual([mention, root])
+		source.message({ ...reply, id: 'later', createdAt: now + 5 })
+		expect((await feed()).map((i: Json) => i.unreadCount)).toEqual([2, 1])
 		await call('PUT', `/api/messages/${root}/read`, alice.token, {})
 		expect(await count()).toBe(1)
+		expect((await feed())[0].id).toBe(mention)
 		expect(await feed('?filter=threads&unread')).toEqual([])
 		await call('PUT', `/api/channels/${channel}/read`, alice.token, {})
 		expect(await count()).toBe(0)

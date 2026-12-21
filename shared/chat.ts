@@ -218,6 +218,7 @@ export type ActivityItem = {
 	channelId: string
 	threadId: string | null
 	firstUnread: string | null
+	unreadCount: number
 	author: User
 	names: string[]
 	preview: string

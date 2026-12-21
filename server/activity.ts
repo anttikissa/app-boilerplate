@@ -30,7 +30,7 @@ export function activity(user: string, filter: string | null, unread: boolean) {
 	const reactions =
 		!unread && !filter
 			? `UNION ALL
-		SELECT m.id, NULL, r.user_id, r.emoji, r.created_at FROM messages m
+		SELECT m.id, NULL, 0, r.user_id, r.emoji, r.created_at FROM messages m
 		JOIN reactions r ON r.message_id=m.id JOIN members mem ON mem.channel_id=m.channel_id AND mem.user_id=?1
 		WHERE m.user_id=?1 AND m.deleted_at IS NULL AND r.user_id != ?1`
 			: ''
@@ -40,6 +40,7 @@ export function activity(user: string, filter: string | null, unread: boolean) {
 				id: string
 				threadId: string | null
 				firstUnread: string | null
+				unreadCount: number
 				channelId: string
 				createdAt: number | null
 				reaction: string | null
@@ -52,18 +53,19 @@ export function activity(user: string, filter: string | null, unread: boolean) {
 			},
 			[string]
 		>(`WITH grouped AS (
-		SELECT max(e.id) AS latest, min(CASE WHEN e.id > e.last_read_id THEN e.id END) AS firstUnread
+		SELECT max(e.id) AS latest, min(CASE WHEN e.id > e.last_read_id THEN e.id END) AS firstUnread,
+			count(*) FILTER (WHERE e.id > e.last_read_id) AS unreadCount
 		FROM (${events(unread)}) e ${where} GROUP BY ${mentions ? 'e.id' : 'coalesce(e.thread_id, e.id)'}
 	), items AS (
-		SELECT m.id, g.firstUnread, m.user_id AS actor, NULL AS reaction, m.created_at AS at
+		SELECT m.id, g.firstUnread, g.unreadCount, m.user_id AS actor, NULL AS reaction, m.created_at AS at
 		FROM grouped g JOIN messages m ON m.id=g.latest
 		${reactions}
 	)
-	SELECT m.id, m.channel_id AS channelId, m.thread_id AS threadId, i.firstUnread, i.reaction,
+	SELECT m.id, m.channel_id AS channelId, m.thread_id AS threadId, i.firstUnread, i.unreadCount, i.reaction,
 		CASE WHEN i.reaction IS NULL OR i.at != m.created_at + 1 THEN i.at END AS createdAt,
 		substr(m.text,1,300) AS text, m.files, u.id AS userId, u.username, u.display_name AS displayName, u.photo
 	FROM items i JOIN messages m ON m.id=i.id JOIN users u ON u.id=i.actor
-	ORDER BY i.at DESC, m.id DESC, i.actor, i.reaction`)
+	ORDER BY i.firstUnread IS NULL, i.at DESC, m.id DESC, i.actor, i.reaction`)
 		.all(user)
 	const participants = db.query<{ name: string }, [string, string]>(`SELECT coalesce(u.display_name,u.username) AS name
 		FROM messages m JOIN users u ON u.id=m.user_id WHERE m.thread_id=? AND m.user_id != ? AND m.deleted_at IS NULL
@@ -73,6 +75,7 @@ export function activity(user: string, filter: string | null, unread: boolean) {
 		channelId: r.channelId,
 		threadId: r.threadId,
 		firstUnread: r.firstUnread,
+		unreadCount: r.unreadCount,
 		author: { id: r.userId, username: r.username, displayName: r.displayName, photo: r.photo },
 		reaction: r.reaction,
 		names: r.threadId && !mentions && !r.reaction ? participants.all(r.threadId, user).map((p) => p.name) : [],

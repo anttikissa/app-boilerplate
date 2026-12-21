@@ -477,13 +477,17 @@ Sync channel and watched thread positions separately. Check partial
 reads, Mark as unread and reconnects in both directions. Never send an
 imported read back to its source.
 
+When a badge counts individual messages but a list groups them, show
+how many unread messages each group contributes. Check that the counts
+add up even when newer reactions appear.
+
 Prevent browser double-tap zoom across the app and previews, including
 nested scrollers. Check text, controls and empty space with touch input.
 Preserve scrolling, pinch zoom and custom gesture surfaces.
 
-In browser checks, wait until the intended control is under the touch
-point after a view transition. A visible DOM node can still be covered
-by the animation.
+In browser checks, wait for the view transition to finish before
+simulating a keyboard pan. Verify where the touch actually landed.
+A hit test before dispatch cannot confirm that.
 
 ## Tests
 
