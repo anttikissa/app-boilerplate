@@ -496,7 +496,6 @@ try {
 	const phoneTop = await bob.evaluate(`document.getElementById('m-${m400}').getBoundingClientRect().top`)
 	await bob.evaluate(`document.getElementById('m-${m400}').querySelector('.HoverBar button.reply').click()`)
 	await bob.until(`!document.querySelector('.Thread').hidden`, 'phone thread opens')
-	await sleep(200)
 	await bob.command('Emulation.setTouchEmulationEnabled', { enabled: true })
 	const y = await bob.evaluate(`(() => {
 		const spacer = document.createElement('div');
@@ -507,6 +506,10 @@ try {
 		return document.querySelector('.Thread .Composer').getBoundingClientRect().bottom - 8;
 	})()`)
 	assert.equal(y, 486, 'the native pan moves the whole shell up')
+	await bob.until(
+		`document.elementFromPoint(150, ${y})?.closest('.Thread .Composer')`,
+		'the reply box receives touches after the slide',
+	)
 	const drag = async (top: number, direction: number) => {
 		await bob.command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 150, y: top }] })
 		for (const dy of [40, 100, 160])

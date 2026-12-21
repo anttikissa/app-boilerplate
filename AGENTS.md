@@ -481,6 +481,10 @@ Prevent browser double-tap zoom across the app and previews, including
 nested scrollers. Check text, controls and empty space with touch input.
 Preserve scrolling, pinch zoom and custom gesture surfaces.
 
+In browser checks, wait until the intended control is under the touch
+point after a view transition. A visible DOM node can still be covered
+by the animation.
+
 ## Tests
 
 Skip code tests for documentation-only changes. For code changes, run
