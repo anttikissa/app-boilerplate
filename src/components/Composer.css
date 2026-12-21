@@ -29,6 +29,15 @@
 		min-height: 40px;
 		padding: 0 var(--space-4);
 	}
+	> .send-hint {
+		display: none;
+		@media not (pointer: coarse) {
+			display: block;
+			text-align: right;
+			color: var(--muted);
+			font-size: var(--send-hint-size);
+		}
+	}
 	@media (max-width: 40em) {
 		& {
 			padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));

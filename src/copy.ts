@@ -74,6 +74,7 @@ export const copy = {
 	firstMessage: 'This is the start of the channel.',
 	messagePlaceholder: 'Message',
 	send: 'Send',
+	sendHint: 'Enter to send · Shift+Enter for a new line',
 	sending: 'Sending',
 	stillWaiting: 'Still waiting',
 	sendAgain: 'Send again',

@@ -14,10 +14,12 @@ export function Composer(props: { channelId: string; threadId?: string }) {
 	const threadId = props.threadId ?? null
 	const isThread = !!threadId
 	const placeholder = isThread ? copy.replyInThreadPlaceholder : copy.messagePlaceholder
+	const inputId = isThread ? `thread-composer-${threadId}` : `composer-${channelId}`
 	const input = (
 		<textarea
-			id={isThread ? `thread-composer-${threadId}` : `composer-${channelId}`}
+			id={inputId}
 			rows={1}
+			aria-describedby={`${inputId}-hint`}
 			placeholder={placeholder}
 			aria-label={placeholder}
 		/>
@@ -104,6 +106,9 @@ export function Composer(props: { channelId: string; threadId?: string }) {
 				{tray.picker}
 				{input}
 				{button}
+			</div>
+			<div class="send-hint" id={`${inputId}-hint`}>
+				{copy.sendHint}
 			</div>
 			{alsoSendRow}
 			{error}

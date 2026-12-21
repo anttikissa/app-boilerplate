@@ -481,6 +481,9 @@ When a badge counts individual messages but a list groups them, show
 how many unread messages each group contributes. Check that the counts
 add up even when newer reactions appear.
 
+Check keyboard hints with no pointing device as well as with a mouse.
+A keyboard-only browser can report `pointer: none`.
+
 Prevent browser double-tap zoom across the app and previews, including
 nested scrollers. Check text, controls and empty space with touch input.
 Preserve scrolling, pinch zoom and custom gesture surfaces.
