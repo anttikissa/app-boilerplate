@@ -6,7 +6,7 @@ import { parse, stringify } from '../shared/ason'
 import type { Attachment, Preview } from '../shared/chat'
 import { customEmojiNamePattern, usernameKey, usernameProblem } from '../shared/rules'
 import { tidAt } from '../shared/tid'
-import { message, readListeners, relays, renameUser, saveMentions, watchReply } from './chat'
+import { message, readListeners, relays, renameUser, saveMentions, threadReadListeners, watchReply } from './chat'
 import { log } from './log'
 import { notify } from './notify'
 import { config } from './config'
@@ -166,6 +166,15 @@ export function mirror(source: string) {
 			})
 		},
 
+		onThreadRead(f: (thread: string, user: string, reply: string, read: boolean) => void) {
+			threadReadListeners.push((threadId, userId, replyId, read) => {
+				const thread = outside(threadId)
+				const user = outside(userId)
+				const reply = outside(replyId)
+				if (thread && user && reply) f(thread, user, reply, read)
+			})
+		},
+
 		// The outside id of the mirrored person with this username, or null.
 		outsideUser: (username: string) => {
 			const id = db
@@ -238,6 +247,35 @@ export function mirror(source: string) {
 				)
 				.run(readId, channelId, userId, forwardOnly ? 1 : 0).changes
 			if (changed) record('member', channelId, channelId, userId)
+		},
+
+		setThreadRead(thread: string, user: string, at: number, forwardOnly = false) {
+			const root = row(thread)?.local_id
+			if (!root) return
+			const viewer = need(user)
+			const current = db
+				.query<{ channel: string; last: string }, [string, string]>(
+					`SELECT m.channel_id AS channel, t.last_read_id AS last FROM thread_reads t
+				JOIN messages m ON m.id=t.thread_id WHERE t.thread_id=? AND t.user_id=?`,
+				)
+				.get(root, viewer)
+			if (!current) return
+			const next = db
+				.query<{ id: string }, [string, number]>(
+					"SELECT coalesce(max(id), '') AS id FROM messages WHERE thread_id=? AND created_at<=?",
+				)
+				.get(root, at)!.id
+			if (next === current.last || (forwardOnly && next < current.last)) return
+			db.transaction(() => {
+				db.query('UPDATE thread_reads SET last_read_id=?, marked_unread=? WHERE thread_id=? AND user_id=?').run(
+					next,
+					next < current.last ? 1 : 0,
+					root,
+					viewer,
+				)
+				record('thread_read', root, current.channel, viewer)
+				record('member', current.channel, current.channel, viewer)
+			})()
 		},
 
 		// The attachment already saved for an outside file id, or null.

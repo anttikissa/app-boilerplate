@@ -630,6 +630,30 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 		if (info?.channel.last_read) mirror.setRead(channel, me, ms(info.channel.last_read), forwardOnly)
 	}
 
+	function applyThreadRead(channel: string, root: string, last: string, forwardOnly: boolean) {
+		if (channel && root && last && Number.isFinite(ms(last)))
+			mirror.setThreadRead(`${channel}/${root}`, me, ms(last), forwardOnly)
+	}
+
+	async function syncThreadReads() {
+		let cursor = ''
+		for (;;) {
+			const page = await call<{
+				threads: { root_msg: { channel: string; ts: string; last_read: string } }[]
+				has_more: boolean
+				max_ts: string
+			}>('subscriptions.thread.getView', {
+				limit: 100,
+				fetch_threads_state: 'true',
+				priority_mode: 'all',
+				...(cursor && { current_ts: cursor }),
+			})
+			for (const { root_msg: root } of page.threads) applyThreadRead(root.channel, root.ts, root.last_read, true)
+			if (!page.has_more || !page.max_ts || page.max_ts === cursor || +page.max_ts < +windowStart()) break
+			cursor = page.max_ts
+		}
+	}
+
 	async function follow(c: SlackChannel, liveJoin = false) {
 		const joinNow = liveJoin || !!mirror.find(c.id)
 		mirror.channel({ id: c.id, name: c.name, createdAt: c.created * 1000 })
@@ -882,6 +906,7 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 				log(`backfilled #${c.name}: ${await backfill(c.id)} messages (${i + 1}/${older.length})`)
 			}),
 		)
+		run('thread reads', syncThreadReads)
 	}
 
 	// One job at a time, so live events, catch-up and relayed writes never interleave.
@@ -927,6 +952,9 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			following(e.channel)
 		) {
 			mirror.setRead(e.channel, me, ms(e.ts))
+		} else if (e.type === 'thread_marked' && e.subscription) {
+			const { channel, thread_ts, last_read } = e.subscription
+			applyThreadRead(channel, thread_ts, last_read, false)
 		} else if (e.type === 'user_change' && mirror.find(e.user.id)) {
 			people.set(e.user.id, e.user)
 			await user(e.user.id)
@@ -984,6 +1012,12 @@ export const start: Plugin['start'] = ({ mirror, secret, optionalSecret, data, e
 			call('conversations.mark', { channel, ts }).catch((e) =>
 				log(`marking ${channel} read failed: ${e instanceof Error ? e.message : e}`),
 			)
+	})
+	mirror.onThreadRead((thread, who, reply, read) => {
+		if (who !== me) return
+		const [channel, thread_ts] = split(thread)
+		const ts = split(reply)[1]
+		run('marking thread', () => call('subscriptions.thread.mark', { channel, thread_ts, ts, read: read ? 1 : 0 }))
 	})
 	// Antti's own writes in a mirrored channel go to Slack as him; the mirror shows them once Slack has them.
 	// Each write runs in the event queue, so an older result never overwrites a newer Slack event.

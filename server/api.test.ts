@@ -545,7 +545,23 @@ test('mirrored history restores missing watches without moving existing reads', 
 	const feed = async (q = '') => (await call('GET', '/api/activity?unread' + q, alice.token)).body.items
 	expect(await feed()).toMatchObject([{ id: latest, threadId: root, firstUnread: first }])
 	expect(await feed('&filter=mentions')).toMatchObject([{ id: latest, firstUnread: latest }])
+	const marks: unknown[] = []
+	source.onThreadRead((...args) => marks.push(args))
+	source.setThreadRead('root', 'a', now - 3000, true)
+	expect(await feed()).toMatchObject([{ firstUnread: latest }])
+	source.setThreadRead('root', 'a', now - 4000, true)
+	expect(await feed()).toMatchObject([{ firstUnread: latest }])
+	source.setThreadRead('root', 'a', now - 2000)
+	expect(await feed()).toEqual([])
+	source.setThreadRead('root', 'a', now - 4000)
+	expect(await feed()).toMatchObject([{ firstUnread: first }])
+	expect(marks).toEqual([])
+	await call('PUT', '/api/messages/' + root + '/read', alice.token, { unreadFrom: latest })
 	await call('PUT', '/api/messages/' + root + '/read', alice.token, {})
+	expect(marks).toEqual([
+		['root', 'a', 'two', false],
+		['root', 'a', 'two', true],
+	])
 	source.member('room', 'a', true)
 	source.react('mine', 'b', '👍', true)
 	const all = async () => (await call('GET', '/api/activity', alice.token)).body.items

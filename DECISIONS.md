@@ -766,9 +766,12 @@ component; later uses reuse it.
 - Read positions sync both ways at channel level: reading a channel here
   calls `conversations.mark`, and Slack's `*_marked` events move the
   position here. Each sync's `last_read` only moves it forward, because
-  Slack can lag behind reads made here. Thread reads are not synced yet.
+  Slack can lag behind reads made here. Watched threads sync separately:
+  `subscriptions.thread.getView` advances reads on reconnect, live
+  `thread_marked` events can also move them back, and local reads and
+  Mark as unread use `subscriptions.thread.mark` with the reply timestamp.
 - Never call a mirror "at parity" without listing the outside features
-  it does not mirror yet (now: thread read sync, outbound custom emoji,
+  it does not mirror yet (now: outbound custom emoji,
   changing the files of a sent message, and on iOS link preview cards
   and hiding rename and leave on mirrors).
 - Restore confirmed memberships in known channels and apply live join

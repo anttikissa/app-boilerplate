@@ -927,6 +927,7 @@ export function markChannelRead(
 
 // Called after a person moves their read position in a channel, so a mirror can tell the outside service.
 export const readListeners: ((channelId: string, userId: string, lastReadId: string) => void)[] = []
+export const threadReadListeners: ((thread: string, user: string, reply: string, read: boolean) => void)[] = []
 
 // Updates a member's thread read position: advances a watched thread, or marks unread starting at unreadFrom (watching it).
 export function markThreadRead(
@@ -963,6 +964,7 @@ export function markThreadRead(
 				record('thread_read', rootId, target.channelId, viewer)
 				record('member', target.channelId, target.channelId, viewer)
 			})()
+			for (const f of threadReadListeners) f(rootId, viewer, reply.id, false)
 		}
 	} else if (cur) {
 		let nextId = latestThreadReplyId(rootId)
@@ -984,6 +986,7 @@ export function markThreadRead(
 				record('thread_read', rootId, target.channelId, viewer)
 				record('member', target.channelId, target.channelId, viewer)
 			})()
+			for (const f of threadReadListeners) f(rootId, viewer, finalId, true)
 		}
 	}
 	return { channel: channel(target.channelId, viewer), read: threadReadState(rootId, viewer) }

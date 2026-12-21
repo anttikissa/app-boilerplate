@@ -473,6 +473,9 @@ In mirror plugins, a catch-up sync (at startup or on reconnect) only
 moves per-person state such as read positions forward; only live
 outside events may move it back, because the outside service can lag
 behind changes made here.
+Sync channel and watched thread positions separately. Check partial
+reads, Mark as unread and reconnects in both directions. Never send an
+imported read back to its source.
 
 Prevent browser double-tap zoom across the app and previews, including
 nested scrollers. Check text, controls and empty space with touch input.
