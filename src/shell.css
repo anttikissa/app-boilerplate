@@ -46,3 +46,23 @@ html:has(.app) body {
 		padding-top: 1px;
 	}
 }
+/* iOS 26+ blurs the top edge of Home Screen apps when content scrolls under the status bar. This
+   unpainted strip in the page color makes WebKit read a solid edge there and skip the blur. */
+.status-strip {
+	display: none;
+}
+@supports (-webkit-touch-callout: none) {
+	@media (display-mode: standalone), (display-mode: fullscreen) {
+		.status-strip {
+			display: block;
+			position: fixed;
+			inset: 0 0 auto;
+			height: 11px;
+			z-index: 10;
+			background-color: var(--bg);
+			-webkit-background-clip: text;
+			background-clip: text;
+			pointer-events: none;
+		}
+	}
+}

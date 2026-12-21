@@ -14,6 +14,7 @@ try {
 	for (const p of [a, b]) {
 		await p.go('/')
 		await p.until("document.querySelector('button.primary')", 'Get started')
+		await p.until("document.querySelector('body > .status-strip')", 'iOS status strip')
 		await p.evaluate("document.querySelector('button.primary').click()")
 		await p.until(field + '?.disabled===false', 'live editor')
 	}

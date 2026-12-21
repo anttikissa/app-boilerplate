@@ -270,6 +270,16 @@ a field while omitting it preserves the current value, use a custom
 `Schema<string | undefined>` that preserves `''` instead of
 `v.string().optional()`.
 
+iOS 26 and newer blur the top edge of Home Screen web apps. Two
+things cause it: the `black-translucent` status bar style, and content
+that scrolls under the status bar. Never set
+`apple-mobile-web-app-status-bar-style`. Keep the empty `.status-strip`
+first in `<body>` in `src/Document.tsx` and its rule in `src/shell.css`:
+an 11 px fixed strip in `--bg` with `background-clip: text`, so WebKit
+reads a solid page color there and skips its blur. Keep both when you
+rewrite or port the page shell. When someone reports a top blur or
+gradient, check these two causes first.
+
 For full-height web app or chat shells, keep the shell in normal
 document flow at `height: 100%` inside `html:has(.app)` with
 `height: min(100lvh, calc(100% + env(safe-area-inset-top)))` (fixing

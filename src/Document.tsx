@@ -18,6 +18,7 @@ export default function Document(props: ParentProps) {
 				<meta name="theme-color" content={import.meta.env.DEV ? '#f3821d' : '#ffffff'} />
 			</head>
 			<body>
+				<div class="status-strip" aria-hidden="true" />
 				<main id="loading" innerHTML="<!--body-->" />
 				{props.children}
 			</body>

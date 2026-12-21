@@ -17,7 +17,10 @@ export default function Document(props: ParentProps) {
 				<link rel="icon" href={import.meta.env.DEV ? '/icon-dev-32.png' : '/icon-32.png'} />
 				<link rel="apple-touch-icon" href="/icon-180.png" />
 			</head>
-			<body>{props.children}</body>
+			<body>
+				<div class="status-strip" aria-hidden="true" />
+				{props.children}
+			</body>
 		</html>
 	)
 }

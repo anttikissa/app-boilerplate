@@ -21,9 +21,6 @@ document.getElementById('loading')?.remove()
 export default function App() {
 	if (gallery) return gallery()
 	return (
-		<>
-			{matchMedia('(display-mode: standalone)').matches && <div class="status-strip" />}
-			{mode === 'auth' ? <Auth /> : <Workspace />}
-		</>
+		<>{mode === 'auth' ? <Auth /> : <Workspace />}</>
 	)
 }

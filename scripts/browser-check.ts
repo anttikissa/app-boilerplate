@@ -34,6 +34,7 @@ const page = (name: string) => newPage(name, origin)
 async function signup(p: Page, username: string) {
 	await p.go('/')
 	await p.until(`document.querySelector('.sidebar-foot.guest-foot button.primary')`, 'the guest signup button')
+	await p.until(`document.querySelector('body > .status-strip')`, 'the iOS status strip')
 	await p.evaluate(`document.querySelector('.sidebar-foot.guest-foot button.primary').click()`)
 	await p.until(`document.querySelector('dialog.auth-dialog[open] form')`, 'the signup dialog')
 	await p.evaluate(`(() => {

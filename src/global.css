@@ -796,16 +796,6 @@ dialog.dialog-changelog[open],
 dialog.dialog-pins[open] {
 	width: min(32rem, calc(100vw - 32px));
 }
-.status-strip {
-	position: fixed;
-	inset: 0 0 auto;
-	height: 11px;
-	z-index: 10;
-	background-color: var(--bg);
-	-webkit-background-clip: text;
-	background-clip: text;
-	pointer-events: none;
-}
 @media (max-width: 40em) {
 	.back {
 		display: inline-flex;
