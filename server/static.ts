@@ -173,7 +173,12 @@ export async function serveStatic(req: Request, path: string) {
 	if (!path.includes('..') && !path.endsWith('/') && (await file.exists())) {
 		const type: Record<string, string> =
 			path.endsWith('.md') || path.endsWith('.txt') ? { 'content-type': 'text/markdown; charset=utf-8' } : {}
-		const cache = path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
+		const cache =
+			path === '/index.html'
+				? 'no-store'
+				: path.startsWith('/assets/')
+					? 'public, max-age=31536000, immutable'
+					: 'no-cache'
 		return new Response(file, { headers: { 'cache-control': cache, ...type } })
 	}
 	return notFound(req, path)

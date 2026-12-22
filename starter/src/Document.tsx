@@ -1,5 +1,15 @@
-// The mobile viewport and public agent guide are available before JavaScript loads.
+// The mobile viewport, inline boot guard, and public agent guide are available before JavaScript loads.
 import type { ParentProps } from 'solid-js'
+import { bootGuardScript } from './lib/boot'
+
+declare const BUILD_VERSION: string
+
+const bootGuard = bootGuardScript({
+	version: typeof BUILD_VERSION === 'string' ? BUILD_VERSION : 'dev',
+	title: 'App failed to load',
+	text: 'The app could not finish starting.',
+	reloadLabel: 'Reload',
+})
 
 export default function Document(props: ParentProps) {
 	return (
@@ -16,6 +26,7 @@ export default function Document(props: ParentProps) {
 				{import.meta.env.DEV && <meta name="theme-color" content="#f3821d" />}
 				<link rel="icon" href={import.meta.env.DEV ? '/icon-dev-32.png' : '/icon-32.png'} />
 				<link rel="apple-touch-icon" href="/icon-180.png" />
+				<script innerHTML={bootGuard} />
 			</head>
 			<body>
 				<div class="status-strip" aria-hidden="true" />

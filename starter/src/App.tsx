@@ -1,5 +1,5 @@
 // Visiting the app only checks for a session. Account creation requires a button press.
-import { createSignal, Show } from 'solid-js'
+import { createEffect, createSignal, Show } from 'solid-js'
 import './shell.css'
 import './global.css'
 import './App.css'
@@ -9,10 +9,17 @@ import { login } from './lib/device'
 import ConfirmDialog, { attempt } from './components/ConfirmDialog'
 import Devices from './components/Devices'
 import SignIn from './components/SignIn'
+import { markAppBooted, reportClientError } from './lib/boot'
 import { topJump, onHeaderTopTap, trackKeyboard } from './lib/dom'
 import Controls from './routes/Controls'
 import Note from './routes/Note'
-const session = await api('GET', '/api/me').catch(() => undefined)
+const session = await Promise.race([
+	api('GET', '/api/me'),
+	new Promise<undefined>((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
+]).catch((err) => {
+	reportClientError('me_failed', err instanceof Error ? err.message : String(err))
+	return undefined
+})
 const user = session?.user?.id
 if (user) addEventListener('loggedout', () => location.reload(), { once: true })
 if (!import.meta.env.DEV) navigator.serviceWorker?.register('/sw.js')
@@ -39,6 +46,7 @@ function toggleOffline() {
 	if (blocked) for (const s of streams) (s.close(), s.dispatchEvent(new Event('error')), streams.delete(s))
 }
 export default function App() {
+	createEffect(() => {}, markAppBooted)
 	const initial =
 		(localStorage.getItem('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) ===
 		'dark'

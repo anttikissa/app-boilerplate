@@ -41,6 +41,14 @@ Offer a reload when the live server reports a different web build. Keep
 unsaved text on the device until the server confirms the edit. Never reload
 a working editor automatically.
 
+Serve the app's page shell with `cache-control: no-store` so a restored
+tab or Home Screen app never starts an old shell whose hashed `/assets/`
+files a deploy removed. Embed the inline boot guard (`src/lib/boot.ts`)
+in `Document.tsx` so failed asset loads, startup crashes, and hung boots
+report to `POST /api/client-log`, reload once on a missing asset, and
+show a visible recovery screen instead of a blank page. Log static shell
+loads and all 4xx/5xx static responses in `server/app.ts`.
+
 END
 sed -n '
  /^## Clients/,/^  refactors or fixes/p
@@ -75,7 +83,7 @@ rm -r server/api/{channels,me,messages,usernames,users}
 rm server/api/{activity,changelog,channels,emoji,files,search}.ts
 rm server/{api.test,chat,cli,files,import,import.test,mirror,notify,plugins,public,public.test,search,status}.ts
 rm shared/{chat,chat.test,preferences,rules}.ts shared/fixtures/conversation.json
-rm src/{copy,emoji,state}.ts src/fonts.css src/lib/{attach,chatStyle,icons,profile,search,time,timelineReader,unread}.ts
+rm src/{copy,emoji,state}.ts src/fonts.css src/lib/{attach,channelSort,channelSort.test,chatStyle,icons,profile,search,time,timelineReader,unread}.ts
 rm scripts/emoji-data.ts ops/hello{,-dev}.service cli NEW-PROJECT.md TODO.md edit-project.md tsx-migration-plan.md
 rmdir shared/fixtures plugins seed
 # Only the package name in the lockfile changes. Keep every pinned version.

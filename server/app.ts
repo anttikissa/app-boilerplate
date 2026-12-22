@@ -38,7 +38,31 @@ let requests = 0
 // 500 ms ends with "slow".
 export async function fetch(req: Request, server?: Server<unknown>): Promise<Response> {
 	const url = new URL(req.url)
-	if (!url.pathname.startsWith('/api/')) return serveStatic(req, url.pathname)
+	if (!url.pathname.startsWith('/api/')) {
+		const res = await serveStatic(req, url.pathname)
+		if (res.status >= 400 || url.pathname === '/' || url.pathname === '/index.html') {
+			const ip = ipOf(req, server)
+			const ref = res.status >= 400 ? req.headers.get('referer') : null
+			const ua =
+				res.status >= 400 && url.pathname.startsWith('/assets/')
+					? (req.headers.get('user-agent') ?? '').replace(/[\r\n\t]+/g, ' ').slice(0, 80)
+					: ''
+			log(
+				[
+					'static',
+					loopback.test(ip) ? 'local' : ip,
+					req.method,
+					url.pathname,
+					res.status,
+					ref && `ref=${ref}`,
+					ua && `[${ua}]`,
+				]
+					.filter(Boolean)
+					.join(' '),
+			)
+		}
+		return res
+	}
 	const t0 = performance.now()
 	const n = (requests++).toString(36)
 	const ip = ipOf(req, server)

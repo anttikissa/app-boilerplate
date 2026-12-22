@@ -1,8 +1,10 @@
 // Start the live store before showing the workspace or its sign-in screen.
 import './global.css'
+import { createEffect } from 'solid-js'
 import Workspace from './routes/Workspace'
 import Auth from './routes/Auth'
 import { copy } from './copy'
+import { markAppBooted } from './lib/boot'
 import { start } from './state'
 
 const BUILD_DEV = import.meta.env.DEV
@@ -19,8 +21,7 @@ const gallery = BUILD_DEV && location.pathname === '/components' ? (await import
 const mode = gallery ? null : await start()
 document.getElementById('loading')?.remove()
 export default function App() {
+	createEffect(() => {}, markAppBooted)
 	if (gallery) return gallery()
-	return (
-		<>{mode === 'auth' ? <Auth /> : <Workspace />}</>
-	)
+	return <>{mode === 'auth' ? <Auth /> : <Workspace />}</>
 }

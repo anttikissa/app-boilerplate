@@ -543,10 +543,18 @@ component; later uses reuse it.
   and `GET /api/changelog` (falling back to `git HEAD` only when no
   build exists), so reloading after an update is guaranteed to clear the
   update pill.
-- The app's page shell is sent with `cache-control: no-store`. With
-  `no-cache`, Chrome still restored a two-day-old shell from disk after a
-  crash; that shell asked for `/assets/` files the next deploy had
+- The app's page shell is sent with `cache-control: no-store` (in both
+  the main app and `starter/`). With `no-cache`, Chrome and iOS Home
+  Screen web apps still restored a stale shell from disk after a crash
+  or suspend; that shell asked for `/assets/` files a deploy had
   removed, and the app stayed blank. A deploy keeps no old assets.
+- Embed a small inline boot guard (`src/lib/boot.ts`) in `Document.tsx`
+  that catches asset load failures, startup crashes, and hung boots,
+  reports them to a rate-limited `POST /api/client-log` endpoint (no
+  private content), reloads once on a missing asset, and shows a visible
+  recovery screen instead of a blank page. Log static shell loads and
+  all 4xx/5xx static responses in `server/app.ts` so missing-bundle
+  failures are visible in server logs.
 
 ## HTTP API
 

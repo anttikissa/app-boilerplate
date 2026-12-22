@@ -24,9 +24,16 @@ async function call<T>(path: string, method = 'GET', token = '', body?: unknown)
 
 try {
 	const home = await request('/')
+	assert.equal(home.headers.get('cache-control'), 'no-store')
 	assert.match(home.headers.get('link') ?? '', /<\/llms\.txt>;\s*rel="service-doc"/)
 	assert.match(home.headers.get('vary') ?? '', /\bAccept\b/i)
-	assert.match(await home.text(), /href=["']\/llms\.txt["']/)
+	const html = await home.text()
+	assert.match(html, /href=["']\/llms\.txt["']/)
+	assert.match(html, /__bootOk/)
+	assert.equal(
+		(await request('/api/client-log', 'POST', '', { kind: 'smoke_check', detail: 'ok', path: '/' })).status,
+		204,
+	)
 	for (const path of ['/llms.txt', '/api.md', '/robots.txt']) assert.equal((await request(path)).status, 200)
 	assert.equal((await request('/api/note')).status, 401)
 	const { token } = await call<{ token: string }>('/api/users', 'POST', '', { label: 'Owner' })

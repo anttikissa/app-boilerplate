@@ -10,8 +10,10 @@ export async function serveStatic(req: Request, path: string) {
 	if (path === '/') path = markdown ? '/llms.txt' : '/index.html'
 	if (path === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n')
 	const asset = file(path)
-	if (!path.includes('..') && (await asset.exists())) {
-		if (path === '/index.html' || path === '/sw.js') headers.set('cache-control', 'no-cache')
+	if (!path.includes('..') && !path.endsWith('/') && (await asset.exists())) {
+		if (path === '/index.html') headers.set('cache-control', 'no-store')
+		else if (path.startsWith('/assets/')) headers.set('cache-control', 'public, max-age=31536000, immutable')
+		else if (path === '/sw.js' || path === '/manifest.webmanifest') headers.set('cache-control', 'no-cache')
 		return new Response(asset, { headers })
 	}
 	if (markdown) headers.set('content-type', 'text/markdown; charset=utf-8')

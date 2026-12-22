@@ -194,6 +194,19 @@ when no build exists). Never compute client and server versions
 independently at process startup, or reloading after an update can leave
 the update pill permanently stuck.
 
+Always serve the app's HTML page shell (`/index.html` and app routes)
+with `cache-control: no-store` (never `no-cache`) and hashed `/assets/*`
+files with `cache-control: public, max-age=31536000, immutable`, in both
+`server/static.ts` and `starter/server/static.ts`, because a stored
+shell after a deploy requests deleted JS bundles and leaves the app
+blank. Log static shell loads and all 4xx/5xx static responses in
+`server/app.ts`. Keep the inline boot guard (`src/lib/boot.ts`) in
+`src/Document.tsx` and `starter/src/Document.tsx` so failed asset loads,
+startup crashes, and hung boots report to `POST /api/client-log`,
+auto-reload once on a missing asset, and show a visible recovery screen
+instead of a blank page. Never leave an initial auth or startup check
+without a timeout and visible retry state.
+
 In web CSS, never transition the `background` shorthand between a
 `linear-gradient` and a solid color, because `background-image` drops to
 `none` immediately while `background-color` interpolates from
