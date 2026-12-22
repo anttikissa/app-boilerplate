@@ -504,6 +504,23 @@ A hit test before dispatch cannot confirm that.
 
 ## Tests
 
+Before asking someone to reproduce a bug in their browser, read and
+adapt the one-tap example: [page](examples/browser-test/index.html),
+[browser test](examples/browser-test/check.ts) and
+[report receiver](examples/browser-test/receive.ts). Use the actual app
+code and sample data. One **Run test** tap must reproduce the action,
+check what stays visible, show a large PASS or FAIL and send the result
+with a test-page image on failure. Require another tap only if the
+interaction needs it. If only the user can judge, let Yes and No send
+the answer. Keep private data out of the page and report.
+
+Run `bun examples/browser-test/receive.ts <Hal file directory>` in the
+background on the sharing host. Open the generated page through Hal's
+signed-in file link. Verify delivery with `#verify` and `#verify-fail`
+and check that the image shows the same content at the same scroll
+position. Send the plain link first, then the button
+name. Read the incoming report and continue without waiting for a reply.
+
 Skip code tests for documentation-only changes. For code changes, run
 `./test` (typecheck and unit tests). For shared routes, payloads or
 client flows, run `./test --all` instead. It includes the fast checks
