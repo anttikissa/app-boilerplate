@@ -1604,3 +1604,94 @@ describe('custom emoji', () => {
 		}
 	})
 })
+
+describe('replies-only channels', () => {
+	test('lets only the owner post top-level messages, rename, pin, and toggle settings while others reply in threads silently', async () => {
+		const alice = await account()
+		const bob = await account()
+
+		const created = await call('POST', '/api/channels', alice.token, { name: 'announcements', repliesOnly: true })
+		expect(created.status).toBe(201)
+		expect(created.body.repliesOnly).toBe(true)
+		expect(created.body.owner).toBe(true)
+		const ch = created.body
+
+		const root = await call('POST', `/api/channels/${ch.id}/messages`, alice.token, {
+			text: 'Welcome everyone',
+			nonce: 'ro-root',
+		})
+		expect(root.status).toBe(201)
+
+		// Bob joins and leaves without adding join/leave system messages, then rejoins.
+		const joined = await call('PUT', `/api/channels/${ch.id}/members/me`, bob.token)
+		expect(joined.status).toBe(200)
+		expect(joined.body.repliesOnly).toBe(true)
+		expect(joined.body.owner).toBe(false)
+		expect((await call('DELETE', `/api/channels/${ch.id}/members/me`, bob.token)).status).toBe(200)
+		expect((await call('PUT', `/api/channels/${ch.id}/members/me`, bob.token)).status).toBe(200)
+
+		const history = (await call('GET', `/api/channels/${ch.id}/messages`, bob.token)).body.messages as Message[]
+		expect(history.map((m) => m.kind)).toEqual(['created', null])
+
+		// Non-owner cannot post top-level messages, broadcast replies, rename, pin, or turn off repliesOnly.
+		const blockedPost = await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+			text: 'Top level from bob',
+			nonce: 'ro-top',
+		})
+		expect(blockedPost.status).toBe(403)
+		expect(blockedPost.body.error).toBe('replies_only')
+
+		const blockedBroadcast = await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+			text: 'Broadcast from bob',
+			threadId: root.body.id,
+			alsoSend: true,
+			nonce: 'ro-bcast',
+		})
+		expect(blockedBroadcast.status).toBe(403)
+		expect(blockedBroadcast.body.error).toBe('replies_only')
+
+		expect((await call('PATCH', `/api/channels/${ch.id}`, bob.token, { name: 'hijacked' })).status).toBe(403)
+		expect((await call('PATCH', `/api/channels/${ch.id}`, bob.token, { repliesOnly: false })).status).toBe(403)
+		expect((await call('PUT', `/api/messages/${root.body.id}/pin`, bob.token)).status).toBe(403)
+
+		// Validation rejects empty PATCH or empty name.
+		expect((await call('PATCH', `/api/channels/${ch.id}`, alice.token, {})).status).toBe(422)
+		expect((await call('PATCH', `/api/channels/${ch.id}`, alice.token, { name: '' })).status).toBe(422)
+
+		// Non-owner can reply in threads, edit/delete their own reply, and react.
+		const reply = await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+			text: 'Hello in thread',
+			threadId: root.body.id,
+			nonce: 'ro-reply',
+		})
+		expect(reply.status).toBe(201)
+		expect((await call('PATCH', `/api/messages/${reply.body.id}`, bob.token, { text: 'Edited reply' })).status).toBe(
+			200,
+		)
+		expect((await call('PUT', `/api/messages/${root.body.id}/reactions/%F0%9F%91%8D`, bob.token)).status).toBe(200)
+		expect((await call('DELETE', `/api/messages/${reply.body.id}`, bob.token)).status).toBe(200)
+
+		// Owner can pin and rename silently without adding system clutter, and toggle repliesOnly off.
+		expect((await call('PUT', `/api/messages/${root.body.id}/pin`, alice.token)).status).toBe(200)
+		const renamed = await call('PATCH', `/api/channels/${ch.id}`, alice.token, { name: 'updates' })
+		expect(renamed.status).toBe(200)
+		expect(renamed.body.name).toBe('updates')
+		const stillClean = (await call('GET', `/api/channels/${ch.id}/messages`, bob.token)).body.messages as Message[]
+		expect(stillClean.map((m) => m.kind)).toEqual(['created', null])
+
+		const opened = await call('PATCH', `/api/channels/${ch.id}`, alice.token, { repliesOnly: false })
+		expect(opened.status).toBe(200)
+		expect(opened.body.repliesOnly).toBe(false)
+
+		// Once reopened, Bob can post top-level messages, but still cannot toggle repliesOnly back on.
+		expect(
+			(
+				await call('POST', `/api/channels/${ch.id}/messages`, bob.token, {
+					text: 'Now open',
+					nonce: 'ro-open',
+				})
+			).status,
+		).toBe(201)
+		expect((await call('PATCH', `/api/channels/${ch.id}`, bob.token, { repliesOnly: true })).status).toBe(403)
+	})
+})

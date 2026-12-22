@@ -6,12 +6,12 @@ import { createEffect, createSignal, For, Show } from 'solid-js'
 import { copy } from '../copy'
 import Dialog from './Dialog'
 import { toast } from './Toast'
-import { getPins, openThreadRoute, showMessage, state, unpinMessage } from '../state'
+import { canManageChannel, getPins, openThreadRoute, showMessage, state, unpinMessage } from '../state'
 import { time } from '../lib/time'
 
 export default function Pins(props: { channelId: string; onClose: () => void }) {
 	const [items, setItems] = createSignal<Message[]>()
-	const canUnpin = () => !!(state.me && state.channels[props.channelId]?.joined)
+	const canUnpin = () => !!(state.me && state.channels[props.channelId]?.joined && canManageChannel(props.channelId))
 	// Only the latest request may show its answer.
 	let request = 0
 	const load = (n = ++request) =>

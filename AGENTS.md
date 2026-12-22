@@ -515,6 +515,11 @@ After a startup redirect, load the destination from the updated URL.
 Check the visible content as well as the address, because Solid can
 still return the previous path immediately after a store write.
 
+Close every web `EventSource` on `pagehide` and reopen it on `pageshow`
+when `e.persisted` is true. Without `pagehide` cleanup, browser bfcache
+keeps old SSE streams open across navigations and exhausts the
+6-connection HTTP/1.1 per-origin limit, freezing later requests.
+
 In browser checks, wait for the view transition to finish before
 simulating a keyboard pan. Verify where the touch actually landed.
 A hit test before dispatch cannot confirm that.

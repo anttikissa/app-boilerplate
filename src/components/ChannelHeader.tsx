@@ -6,7 +6,7 @@ import { createSignal, Show, untrack } from 'solid-js'
 import Dialog from './Dialog'
 import { toast } from './Toast'
 import { field, form } from './Form'
-import { addMember, leave, renameChannel, state } from '../state'
+import { addMember, canManageChannel, leave, state, updateChannel } from '../state'
 import BackIcon from './BackIcon'
 import SearchButton from './SearchButton'
 import Pins from './Pins'
@@ -43,32 +43,52 @@ function AddMember(props: { id: string; onClose: () => void }) {
 	)
 }
 
-function RenameChannel(props: { id: string; onClose: () => void }) {
+function EditChannel(props: { id: string; onClose: () => void }) {
+	const initial = untrack(() => state.channels[props.id])
+	const isOwner = !!initial?.owner
 	const name = field(
 		copy.channelName,
-		{ name: 'name', value: untrack(() => state.channels[props.id]?.name ?? ''), autofocus: true },
+		{ name: 'name', value: initial?.name ?? '', autofocus: true },
 		channelNameProblem,
 	)
+	const isRepliesOnly = isOwner
+		? ((<input type="checkbox" checked={!!initial?.repliesOnly} />) as HTMLInputElement)
+		: null
+	const f = form(
+		[name],
+		(
+			<button type="submit" class="primary">
+				{copy.save}
+			</button>
+		) as HTMLButtonElement,
+		async () => {
+			await updateChannel(props.id, {
+				name: name.value(),
+				...(isRepliesOnly ? { repliesOnly: isRepliesOnly.checked } : {}),
+			})
+			props.onClose()
+		},
+		(
+			<button type="button" onClick={props.onClose}>
+				{copy.cancel}
+			</button>
+		) as HTMLButtonElement,
+	)
+	if (isRepliesOnly) {
+		f.insertBefore(
+			(
+				<label class="checkbox">
+					{isRepliesOnly}
+					<span>{copy.repliesOnlyChannel}</span>
+				</label>
+			) as HTMLLabelElement,
+			f.querySelector('.form-error'),
+		)
+	}
 	return (
 		<Dialog onClose={props.onClose}>
-			<h2>{copy.renameChannelTitle}</h2>
-			{form(
-				[name],
-				(
-					<button type="submit" class="primary">
-						{copy.save}
-					</button>
-				) as HTMLButtonElement,
-				async () => {
-					await renameChannel(props.id, name.value())
-					props.onClose()
-				},
-				(
-					<button type="button" onClick={props.onClose}>
-						{copy.cancel}
-					</button>
-				) as HTMLButtonElement,
-			)}
+			<h2>{isOwner ? copy.editChannelTitle : copy.renameChannelTitle}</h2>
+			{f}
 		</Dialog>
 	)
 }
@@ -99,13 +119,13 @@ export function ChannelHeader(props: { id: string }) {
 			<div class="header-actions" hidden={!!state.me && !channel()?.joined}>
 				{state.me ? (
 					<>
-						<button type="button" class="quiet" hidden={!!channel()?.mirror} onClick={() => setOpen('rename')}>
-							{copy.renameChannel}
+						<button type="button" class="quiet" hidden={!canManageChannel(props.id)} onClick={() => setOpen('rename')}>
+							{channel()?.owner ? copy.editChannel : copy.renameChannel}
 						</button>
 						<button
 							type="button"
 							class="quiet"
-							hidden={!channel()?.private || !!channel()?.mirror}
+							hidden={!channel()?.private || !canManageChannel(props.id)}
 							onClick={() => setOpen('add')}
 						>
 							{copy.addPeople}
@@ -128,7 +148,7 @@ export function ChannelHeader(props: { id: string }) {
 				<Pins channelId={props.id} onClose={shut} />
 			</Show>
 			<Show when={open() === 'rename'}>
-				<RenameChannel id={props.id} onClose={shut} />
+				<EditChannel id={props.id} onClose={shut} />
 			</Show>
 			<Show when={open() === 'add'}>
 				<AddMember id={props.id} onClose={shut} />

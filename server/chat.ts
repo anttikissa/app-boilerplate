@@ -27,6 +27,8 @@ type ChannelRow = {
 	name: string
 	private: number
 	read_only: number
+	owner_id: string | null
+	replies_only: number
 	created_at: number
 	member_count: number
 	pin_count: number
@@ -37,7 +39,7 @@ type ChannelRow = {
 	thread_unread_count: number
 }
 
-const channelSql = `SELECT c.id, c.name, c.private, c.read_only, c.created_at,
+const channelSql = `SELECT c.id, c.name, c.private, c.read_only, c.owner_id, c.replies_only, c.created_at,
 	(SELECT count(*) FROM members WHERE channel_id = c.id) AS member_count,
 	(SELECT count(*) FROM messages WHERE channel_id = c.id AND pinned_at IS NOT NULL AND deleted_at IS NULL) AS pin_count,
 	EXISTS (SELECT 1 FROM members WHERE channel_id = c.id AND user_id = ?1) AS joined,
@@ -90,6 +92,8 @@ const toChannel = (c: ChannelRow, viewer: string): Channel => ({
 	private: !!c.private,
 	mirror: !!c.read_only,
 	readOnly: !!c.read_only && !relayFor(c.id, viewer),
+	repliesOnly: !!c.replies_only,
+	owner: !!viewer && c.owner_id === viewer,
 	lastReadId: c.joined ? (c.last_read_id ?? '') : null,
 	unreadCount: c.joined ? c.unread_count : 0,
 	threadUnreadCount: c.joined ? c.thread_unread_count : 0,
@@ -141,17 +145,14 @@ export function channels(viewer: string, q = '') {
 		.map((c) => toChannel(c, viewer))
 }
 
-export function createChannel(viewer: string, name: string, isPrivate = false) {
+export function createChannel(viewer: string, name: string, isPrivate = false, repliesOnly = false) {
 	if (db.query('SELECT 1 FROM channels WHERE name = ?').get(name))
 		fail(409, 'taken', 'A channel has this name. Join it, or pick another name.', { field: 'name' })
 	const id = tid('c')
 	db.transaction(() => {
-		db.query('INSERT INTO channels (id, name, private, created_at) VALUES (?, ?, ?, ?)').run(
-			id,
-			name,
-			isPrivate ? 1 : 0,
-			Date.now(),
-		)
+		db.query(
+			'INSERT INTO channels (id, name, private, owner_id, replies_only, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+		).run(id, name, isPrivate ? 1 : 0, viewer, repliesOnly ? 1 : 0, Date.now())
 		db.query('INSERT INTO members (channel_id, user_id, joined_at) VALUES (?, ?, ?)').run(id, viewer, Date.now())
 		record('channel', id, id)
 		record('member', id, id, viewer)
@@ -161,7 +162,7 @@ export function createChannel(viewer: string, name: string, isPrivate = false) {
 }
 
 export function join(id: string, viewer: string) {
-	writable(channel(id, viewer))
+	const c = writable(channel(id, viewer))
 	db.transaction(() => {
 		const latest = latestChannelMessageId(id)
 		const added = db
@@ -170,13 +171,13 @@ export function join(id: string, viewer: string) {
 		if (!added.changes) return
 		record('channel', id, id)
 		record('member', id, id, viewer)
-		system(id, viewer, 'joined')
+		if (!c.repliesOnly) system(id, viewer, 'joined')
 	})()
 	return channel(id, viewer)
 }
 
 export function leave(id: string, viewer: string) {
-	writable(channel(id, viewer))
+	const c = writable(channel(id, viewer))
 	db.transaction(() => {
 		if (!db.query('DELETE FROM members WHERE channel_id = ? AND user_id = ?').run(id, viewer).changes) return
 		db.query(
@@ -184,14 +185,15 @@ export function leave(id: string, viewer: string) {
 		).run(viewer, id)
 		record('channel', id, id)
 		record('member', id, id, viewer)
-		system(id, viewer, 'left')
+		if (!c.repliesOnly) system(id, viewer, 'left')
 	})()
 	return channelAfterLeaving(id, viewer)
 }
 
 // A member adds another user; in a private channel, this is the only way in.
 export function addMember(id: string, viewer: string, username: string) {
-	writable(requireMember(id, viewer))
+	const c = writable(requireMember(id, viewer))
+	if (c.repliesOnly && !c.owner) fail(403, 'forbidden', 'Only the channel owner can add people to this channel.')
 	const user = db
 		.query<{ id: string; username: string; display_name: string | null }, [string]>(
 			'SELECT id, username, display_name FROM users WHERE username_key = ?',
@@ -206,22 +208,49 @@ export function addMember(id: string, viewer: string, username: string) {
 		if (!added.changes) return
 		record('channel', id, id)
 		record('member', id, id, user.id)
-		system(id, viewer, 'added', user.display_name ?? user.username)
+		if (!c.repliesOnly) system(id, viewer, 'added', user.display_name ?? user.username)
+	})()
+	return channel(id, viewer)
+}
+
+export function updateChannel(id: string, viewer: string, patch: { name?: string; repliesOnly?: boolean }) {
+	const current = writable(requireMember(id, viewer))
+	const nextName = patch.name ?? current.name
+	const nextRepliesOnly = patch.repliesOnly ?? !!current.repliesOnly
+	const nameChanged = nextName !== current.name
+	const modeChanged = nextRepliesOnly !== !!current.repliesOnly
+	if (modeChanged && !current.owner) fail(403, 'forbidden', 'Only the channel owner can change channel settings.')
+	if (nameChanged && current.repliesOnly && !current.owner)
+		fail(403, 'forbidden', 'Only the channel owner can rename this channel.')
+	if (!nameChanged && !modeChanged) return current
+	if (nameChanged && db.query('SELECT 1 FROM channels WHERE name = ? AND id != ?').get(nextName, id))
+		fail(409, 'taken', 'A channel has this name. Pick another name.', { field: 'name' })
+	db.transaction(() => {
+		db.query('UPDATE channels SET name = ?, replies_only = ? WHERE id = ?').run(nextName, nextRepliesOnly ? 1 : 0, id)
+		record('channel', id, id)
+		if (nameChanged && !nextRepliesOnly) system(id, viewer, 'renamed', nextName)
 	})()
 	return channel(id, viewer)
 }
 
 export function renameChannel(id: string, viewer: string, name: string) {
-	const current = writable(requireMember(id, viewer))
-	if (current.name === name) return current
-	if (db.query('SELECT 1 FROM channels WHERE name = ? AND id != ?').get(name, id))
-		fail(409, 'taken', 'A channel has this name. Pick another name.', { field: 'name' })
+	return updateChannel(id, viewer, { name })
+}
+
+// Updates a channel's owner or replies-only setting from the admin CLI and notifies live clients.
+export function configureChannel(id: string, patch: { ownerId?: string | null; repliesOnly?: boolean }) {
+	const row = db
+		.query<{ owner_id: string | null; replies_only: number }, [string]>(
+			'SELECT owner_id, replies_only FROM channels WHERE id = ?',
+		)
+		.get(id)
+	if (!row) fail(404, 'not_found', 'Channel not found.')
+	const nextOwner = patch.ownerId === undefined ? row.owner_id : patch.ownerId
+	const nextRepliesOnly = patch.repliesOnly === undefined ? row.replies_only : patch.repliesOnly ? 1 : 0
 	db.transaction(() => {
-		db.query('UPDATE channels SET name = ? WHERE id = ?').run(name, id)
+		db.query('UPDATE channels SET owner_id = ?, replies_only = ? WHERE id = ?').run(nextOwner, nextRepliesOnly, id)
 		record('channel', id, id)
-		system(id, viewer, 'renamed', name)
 	})()
-	return channel(id, viewer)
 }
 
 export function requireMember(channelId: string, viewer: string) {
@@ -617,7 +646,13 @@ export async function post(
 		.query<{ id: string }, [string, string]>('SELECT id FROM messages WHERE user_id = ? AND nonce = ?')
 		.get(viewer, nonce)
 	if (existing) return { message: message(existing.id, viewer), created: false }
-	const relay = relayOf(requireMember(channelId, viewer), viewer)
+	const c = requireMember(channelId, viewer)
+	const relay = relayOf(c, viewer)
+	if (c.repliesOnly && !c.owner) {
+		if (!threadId)
+			fail(403, 'replies_only', 'Only the channel owner can post new messages here. Reply in a thread instead.')
+		if (alsoSend) fail(403, 'replies_only', 'Replies in this channel stay in threads.')
+	}
 	let rootId: string | null = null
 	if (threadId) {
 		const original = db
@@ -753,7 +788,8 @@ export async function deleteMessage(messageId: string, viewer: string) {
 
 export function pinMessage(messageId: string, viewer: string, on: boolean) {
 	const m = message(messageId, viewer)
-	writable(requireMember(m.channelId, viewer))
+	const c = writable(requireMember(m.channelId, viewer))
+	if (c.repliesOnly && !c.owner) fail(403, 'forbidden', 'Only the channel owner can pin messages in this channel.')
 	if (on) {
 		if (m.kind) fail(409, 'system_message', 'System messages cannot be pinned.')
 		if (m.deletedAt) fail(409, 'deleted', 'Deleted messages cannot be pinned.')
@@ -769,7 +805,7 @@ export function pinMessage(messageId: string, viewer: string, on: boolean) {
 		if (!changed.changes) return
 		record('message', messageId, m.channelId)
 		record('channel', m.channelId, m.channelId)
-		system(m.channelId, viewer, on ? 'pinned' : 'unpinned')
+		if (!c.repliesOnly) system(m.channelId, viewer, on ? 'pinned' : 'unpinned')
 	})()
 	return message(messageId, viewer)
 }

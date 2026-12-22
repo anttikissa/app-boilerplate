@@ -260,6 +260,10 @@ export type Channel = {
 	mirror?: boolean
 	// The viewer cannot write here: a mirror whose plugin does not send their messages to the outside service.
 	readOnly: boolean
+	// Only the owner can post top-level messages, rename, pin, or change settings; others reply in threads.
+	repliesOnly?: boolean
+	// Whether the viewer owns this channel.
+	owner?: boolean
 	// Per-viewer read position (null / 0 / false for guests and unjoined channels).
 	lastReadId: string | null
 	unreadCount: number

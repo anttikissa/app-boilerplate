@@ -102,6 +102,16 @@ export function profileOf(at: Location) {
 }
 // A mirrored channel: members only read it.
 export const readOnly = (channelId: string) => !!state.channels[channelId]?.readOnly
+// Whether the viewer can post new top-level messages (or broadcast thread replies) in this channel.
+export const canPostChannel = (channelId: string) => {
+	const c = state.channels[channelId]
+	return !!c && !c.readOnly && (!c.repliesOnly || !!c.owner)
+}
+// Whether the viewer can rename, add people, or pin messages in this channel.
+export const canManageChannel = (channelId: string) => {
+	const c = state.channels[channelId]
+	return !!c && !c.mirror && (!c.repliesOnly || !!c.owner)
+}
 export const channelOf = (path: string) => /^\/c\/([0-9a-z]+)(?:\/t\/[0-9a-z]+)?$/.exec(path)?.[1] ?? null
 export const threadOf = (path: string) => /^\/c\/[0-9a-z]+\/t\/([0-9a-z]+)$/.exec(path)?.[1] ?? null
 
@@ -336,9 +346,12 @@ export function catchUp() {
 	return catchingUp
 }
 
+let activeEvents: EventSource | null = null
+
 function listen(since: number) {
+	activeEvents?.close()
 	lastSeq = Math.max(lastSeq, since)
-	const events = new EventSource(`/api/events?since=${lastSeq}`)
+	const events = (activeEvents = new EventSource(`/api/events?since=${lastSeq}`))
 	events.addEventListener('badge', (e) => updateBadge(Number(e.data)))
 	events.addEventListener('hello', (e) => {
 		const hello = JSON.parse(e.data) as { version: string; seq: number; badge: number }
@@ -355,13 +368,22 @@ function listen(since: number) {
 		if (change.seq > lastSeq) lastSeq = change.seq
 	}
 	events.onerror = async () => {
+		if (events !== activeEvents) return
 		setState((s) => void (s.connected = false))
 		// EventSource reconnects by itself after a network error; it gives up only on an HTTP error.
 		if (events.readyState !== EventSource.CLOSED) return
 		await api('GET', '/api/me').catch(() => {})
-		setTimeout(() => listen(lastSeq), 2000)
+		if (events === activeEvents) setTimeout(() => events === activeEvents && listen(lastSeq), 2000)
 	}
 }
+
+window.addEventListener('pagehide', () => {
+	activeEvents?.close()
+	activeEvents = null
+})
+window.addEventListener('pageshow', (e) => {
+	if (e.persisted && state.me && !activeEvents) listen(lastSeq)
+})
 
 document.addEventListener('visibilitychange', () => {
 	if (document.visibilityState === 'visible' && state.me) catchUp()
@@ -645,8 +667,8 @@ export async function loadNewer(id: string) {
 	}
 }
 
-export async function createChannel(name: string, isPrivate: boolean) {
-	const c = await api<Channel>('POST', '/api/channels', { name, private: isPrivate })
+export async function createChannel(name: string, isPrivate: boolean, repliesOnly = false) {
+	const c = await api<Channel>('POST', '/api/channels', { name, private: isPrivate, repliesOnly })
 	setState((s) => {
 		upsertChannel(s, c)
 		s.timelines[c.id] = { ids: [], before: null, after: null }
@@ -654,9 +676,13 @@ export async function createChannel(name: string, isPrivate: boolean) {
 	navigate(`/c/${c.id}`)
 }
 
-export async function renameChannel(id: string, name: string) {
-	const c = await api<Channel>('PATCH', `/api/channels/${id}`, { name })
+export async function updateChannel(id: string, patch: { name?: string; repliesOnly?: boolean }) {
+	const c = await api<Channel>('PATCH', `/api/channels/${id}`, patch)
 	setState((s) => upsertChannel(s, c))
+}
+
+export async function renameChannel(id: string, name: string) {
+	await updateChannel(id, { name })
 }
 
 export async function addMember(id: string, username: string) {

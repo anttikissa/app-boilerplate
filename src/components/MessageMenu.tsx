@@ -10,6 +10,7 @@ import { confirmDialog } from './ConfirmDialog'
 import { toast } from './Toast'
 import { pickEmoji } from './EmojiPicker'
 import {
+	canManageChannel,
 	deleteMessage,
 	openInChannel,
 	openThreadRoute,
@@ -78,7 +79,7 @@ function MessageMenu(props: Open) {
 				!m.deletedAt &&
 				member() && { icon: unreadIcon, label: copy.markAsUnread, act: () => markUnreadFor(m, inThread) },
 			writable() &&
-				!state.channels[m.channelId]?.mirror &&
+				canManageChannel(m.channelId) &&
 				!m.kind &&
 				member() && {
 					icon: pinIcon,

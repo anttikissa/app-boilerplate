@@ -2,7 +2,7 @@
 import { createInterface } from 'node:readline/promises'
 import { config } from './config'
 
-const commands = ['seed', 'import', 'password', 'sqlite', 'logs', 'help', 'exit']
+const commands = ['seed', 'import', 'password', 'channel', 'sqlite', 'logs', 'help', 'exit']
 const args = Bun.argv
 	.slice(2)
 	.filter((arg, i, all) => !['--prod', '--test-config', '--data'].includes(arg) && all[i - 1] !== '--data')
@@ -96,6 +96,33 @@ async function run(command: string, args: string[] = []) {
 		if (!password) throw new Error('No password given.')
 		await setPassword(user.id, password)
 		return console.log(`Set the password for ${user.username}.`)
+	}
+	if (command === 'channel') {
+		const name = args[0]
+		if (!name) throw new Error('Usage: channel <name> [--owner <username>] [--replies-only|--open]')
+		const { db } = await import('./db')
+		const { userByName } = await import('./auth')
+		const { configureChannel } = await import('./chat')
+		const ch = db
+			.query<{ id: string; name: string }, [string]>('SELECT id, name FROM channels WHERE name = ?')
+			.get(name)
+		if (!ch) throw new Error(`No channel #${name}`)
+		const patch: { ownerId?: string | null; repliesOnly?: boolean } = {}
+		for (let i = 1; i < args.length; i++) {
+			if (args[i] === '--owner') {
+				const username = args[++i]
+				if (!username) throw new Error('Pass a username after --owner.')
+				const user = userByName(username)
+				if (!user) throw new Error(`No user ${username}`)
+				patch.ownerId = user.id
+			} else if (args[i] === '--replies-only') patch.repliesOnly = true
+			else if (args[i] === '--open') patch.repliesOnly = false
+			else throw new Error(`Unknown option: ${args[i]}`)
+		}
+		if (patch.ownerId === undefined && patch.repliesOnly === undefined)
+			throw new Error('Pass --owner <username>, --replies-only, or --open.')
+		configureChannel(ch.id, patch)
+		return console.log(`Updated #${ch.name}.`)
 	}
 	if (command !== 'seed') throw new Error(`Unknown command: ${command}`)
 	if (config.prod) throw new Error('Seed only a disposable development database.')

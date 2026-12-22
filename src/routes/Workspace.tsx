@@ -29,6 +29,7 @@ import {
 	navigateToMessage,
 	setState,
 	state,
+	canPostChannel,
 	readOnly,
 	threadOf,
 } from '../state'
@@ -125,10 +126,10 @@ export default function Workspace() {
 	createEffect(
 		() => {
 			const id = channelId()
-			return [id, !!(id && state.channels[id]?.joined), threadOf(state.path)] as const
+			return [id, !!(id && state.channels[id]?.joined && canPostChannel(id)), threadOf(state.path)] as const
 		},
-		([id, joined, tid]) => {
-			if (!id || !joined || tid || matchMedia('(pointer: coarse)').matches) return
+		([id, canPost, tid]) => {
+			if (!id || !canPost || tid || matchMedia('(pointer: coarse)').matches) return
 			queueMicrotask(() => {
 				if (document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea')) return
 				content.querySelector<HTMLTextAreaElement>(`#composer-${id}`)?.focus({ preventScroll: true })
@@ -143,13 +144,14 @@ export default function Workspace() {
 			if (state.editing) return content.querySelector<HTMLTextAreaElement>('.edit-input')
 			const tid = threadOf(state.path)
 			if (tid) return content.querySelector<HTMLTextAreaElement>(`#thread-composer-${tid}`)
-			return content.querySelector<HTMLTextAreaElement>(`#composer-${id}`)
+			return canPostChannel(id) ? content.querySelector<HTMLTextAreaElement>(`#composer-${id}`) : null
 		},
 		() => {
 			const id = channelId()
 			if (!id || !state.channels[id]?.joined || readOnly(id) || state.editing) return false
 			const tid = threadOf(state.path)
 			const inThreadComposer = !!document.activeElement?.closest('.Thread')
+			if (!tid && !canPostChannel(id)) return false
 			const ids =
 				tid && (inThreadComposer || !document.activeElement?.closest('.channel'))
 					? (state.threads[tid]?.ids ?? [])

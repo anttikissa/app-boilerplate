@@ -139,6 +139,15 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 		if (clashing) return show()
 		enqueue(diff(text, field.value, field.selectionStart))
 	}
+	const onPageHide = () => {
+		stream?.close()
+		stream = undefined
+	}
+	const onPageShow = (e: PageTransitionEvent) => {
+		if (e.persisted && !closed) void connect()
+	}
+	window.addEventListener('pagehide', onPageHide)
+	window.addEventListener('pageshow', onPageShow)
 	return {
 		status: () => (failed() && pending.length ? 'Your changes are on this device only.' : status()),
 		conflict,
@@ -155,6 +164,8 @@ export function editor(user: string, field: HTMLTextAreaElement) {
 		},
 		stop() {
 			closed = true
+			window.removeEventListener('pagehide', onPageHide)
+			window.removeEventListener('pageshow', onPageShow)
 			stream?.close()
 			clearTimeout(retry)
 		},

@@ -7,7 +7,7 @@ import { copy } from '../copy'
 
 import { mentionSuggest } from './Mentions'
 import { emojiSuggest } from './EmojiSuggest'
-import { send, state, readOnly } from '../state'
+import { canPostChannel, send, state } from '../state'
 import { composerEmojiButton, bindFilePaste, attachmentTray } from './AttachmentTray'
 export function Composer(props: { channelId: string; threadId?: string }) {
 	const channelId = props.channelId
@@ -30,7 +30,7 @@ export function Composer(props: { channelId: string; threadId?: string }) {
 	const alsoSendRow =
 		isThread && alsoSendInput && alsoSendText
 			? ((
-					<label class="checkbox also-send-row">
+					<label class="checkbox also-send-row" hidden={!canPostChannel(channelId)}>
 						{alsoSendInput}
 						{alsoSendText}
 					</label>
@@ -59,7 +59,7 @@ export function Composer(props: { channelId: string; threadId?: string }) {
 		const problem = messageProblem(text)
 		if (problem && !(files.length && !text)) return (error.textContent = problem)
 		try {
-			send(channelId, text, files, threadId, !!alsoSendInput?.checked)
+			send(channelId, text, files, threadId, !!alsoSendInput?.checked && canPostChannel(channelId))
 		} catch (e) {
 			return (error.textContent = (e as Error).message)
 		}
@@ -95,7 +95,7 @@ export function Composer(props: { channelId: string; threadId?: string }) {
 	const composer = (
 		<div
 			class={['Composer composer', { 'thread-composer': isThread }]}
-			hidden={!isThread && (!state.channels[channelId]?.joined || readOnly(channelId))}
+			hidden={!isThread && (!state.channels[channelId]?.joined || !canPostChannel(channelId))}
 		>
 			{mentions}
 			{emojiAc}

@@ -967,6 +967,85 @@ try {
 	assert.ok(changelogUi.summary.includes('Up to date'), 'changelog summary reports Up to date')
 	await alice.evaluate(`document.querySelector('dialog.dialog-changelog[open]')?.close()`)
 
+	// Replies-only channel: owner posts, non-owner joins silently, replies via the one-tap strip without broadcast,
+	// and sees the channel composer appear live when the owner unlocks the channel.
+	await alice.go('/')
+	await alice.until(`document.querySelector('.Sidebar .new-channel-btn') !== null`, 'new channel button')
+	await alice.evaluate(`document.querySelector('.Sidebar .new-channel-btn').click()`)
+	await alice.until(`document.querySelector('dialog[open] input[name=name]') !== null`, 'new channel dialog')
+	await alice.evaluate(`(() => {
+		const d = document.querySelector('dialog[open]');
+		const name = d.querySelector('input[name=name]');
+		name.value = 'news';
+		name.dispatchEvent(new Event('input', { bubbles: true }));
+		const checks = d.querySelectorAll('input[type=checkbox]');
+		checks[1].click();
+		d.querySelector('form').requestSubmit();
+	})()`)
+	await alice.until(`document.querySelector('.ChannelHeader h1')?.textContent === '#news'`, 'alice opens #news')
+	const newsPath = await alice.evaluate(`location.pathname`)
+	await alice.evaluate(`(() => {
+		const ta = document.querySelector('.channel .composer textarea');
+		ta.value = 'Announcement one';
+		ta.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.channel .composer button.primary').click();
+	})()`)
+	await shows(alice, ['alice: Announcement one'], 'owner announcement posted')
+
+	await bob.go(newsPath)
+	await bob.until(
+		`(() => { const el = document.querySelector('.channel .join'); return !!el && !el.hidden; })()`,
+		'bob sees preview join bar',
+	)
+	await bob.evaluate(`document.querySelector('.channel .join button.primary').click()`)
+	await bob.until(
+		`(() => { const el = document.querySelector('.channel .replies-only-bar'); return !!el && !el.hidden; })()`,
+		'bob sees replies-only bar',
+	)
+	const bobNews = await bob.evaluate(`(() => ({
+		composerHidden: document.querySelector('.channel .composer').hidden,
+		editHidden: document.querySelector('.ChannelHeader .header-actions button').hidden,
+		systemCount: document.querySelectorAll('.timeline .message.system').length,
+		emptyStrip: document.querySelector('.timeline .ThreadStrip.is-empty .count')?.textContent?.trim(),
+		emptyUnreadHidden: document.querySelector('.timeline .ThreadStrip.is-empty .unread')?.hidden,
+	}))()`)
+	assert.equal(bobNews.composerHidden, true, 'non-owner channel composer hidden in replies-only channel')
+	assert.equal(bobNews.editHidden, true, 'non-owner edit/rename hidden in replies-only channel')
+	assert.equal(bobNews.systemCount, 1, 'joining a replies-only channel adds no join system message')
+	assert.equal(bobNews.emptyStrip, 'Reply in thread', 'one-tap Reply in thread strip shown on empty root message')
+	assert.equal(bobNews.emptyUnreadHidden, true, 'empty thread strip hides unread badge')
+
+	await bob.evaluate(`document.querySelector('.timeline .ThreadStrip.is-empty').click()`)
+	await bob.until(`document.querySelector('.Thread .thread-composer textarea') !== null`, 'bob opens thread via strip')
+	assert.equal(
+		await bob.evaluate(`document.querySelector('.Thread .also-send-row').hidden`),
+		true,
+		'also-send checkbox hidden for non-owner in replies-only thread',
+	)
+	await bob.evaluate(`(() => {
+		const ta = document.querySelector('.Thread .thread-composer textarea');
+		ta.value = 'Great update!';
+		ta.dispatchEvent(new Event('input', { bubbles: true }));
+		document.querySelector('.Thread .thread-composer button.primary').click();
+	})()`)
+	await bob.until(
+		`${message('Announcement one')}?.querySelector('.ThreadStrip:not([hidden]):not(.is-empty) .count')?.textContent === '1 reply'`,
+		'empty strip transitions to 1 reply after thread reply',
+	)
+
+	// Owner turns off replies-only in Edit channel dialog; Bob's channel composer appears live.
+	await alice.evaluate(`document.querySelector('.ChannelHeader .header-actions button').click()`)
+	await alice.until(`document.querySelector('dialog[open] input[type=checkbox]') !== null`, 'edit channel dialog')
+	await alice.evaluate(`(() => {
+		const d = document.querySelector('dialog[open]');
+		d.querySelector('input[type=checkbox]').click();
+		d.querySelector('form').requestSubmit();
+	})()`)
+	await bob.until(
+		`document.querySelector('.channel .replies-only-bar').hidden && !document.querySelector('.channel .composer').hidden`,
+		'bob composer unlocks live when owner disables replies-only',
+	)
+
 	assert.deepEqual(errors, [], 'browser errors')
 	console.log('Browser check passed.')
 } finally {

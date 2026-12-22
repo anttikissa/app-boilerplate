@@ -7,6 +7,7 @@ import { createChannel } from '../state'
 export default function NewChannel(props: { onClose: () => void }) {
 	const name = field(copy.channelName, { name: 'name', autocapitalize: 'none', autofocus: true }, channelNameProblem)
 	const isPrivate = (<input type="checkbox" />) as HTMLInputElement
+	const isRepliesOnly = (<input type="checkbox" />) as HTMLInputElement
 	const f = form(
 		[name],
 		(
@@ -15,7 +16,7 @@ export default function NewChannel(props: { onClose: () => void }) {
 			</button>
 		) as HTMLButtonElement,
 		async () => {
-			await createChannel(name.value(), isPrivate.checked)
+			await createChannel(name.value(), isPrivate.checked, isRepliesOnly.checked)
 			props.onClose()
 		},
 		(
@@ -24,6 +25,7 @@ export default function NewChannel(props: { onClose: () => void }) {
 			</button>
 		) as HTMLButtonElement,
 	)
+	const error = f.querySelector('.form-error')
 	f.insertBefore(
 		(
 			<label class="checkbox">
@@ -31,7 +33,16 @@ export default function NewChannel(props: { onClose: () => void }) {
 				<span>{copy.privateChannel}</span>
 			</label>
 		) as HTMLLabelElement,
-		f.querySelector('.form-error'),
+		error,
+	)
+	f.insertBefore(
+		(
+			<label class="checkbox">
+				{isRepliesOnly}
+				<span>{copy.repliesOnlyChannel}</span>
+			</label>
+		) as HTMLLabelElement,
+		error,
 	)
 	return (
 		<Dialog onClose={props.onClose}>

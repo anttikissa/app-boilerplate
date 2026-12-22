@@ -34,6 +34,41 @@
 	&:active:not(:disabled) {
 		transform: none;
 	}
+	&.is-empty {
+		--detail-inset: 0px;
+		width: fit-content;
+		padding: var(--space-1) var(--space-3);
+		background-color: var(--surface);
+		border-color: var(--divider);
+		gap: 6px;
+		@media (hover: hover) {
+			&:hover:not(:disabled) {
+				background-color: var(--surface-hover);
+				border-color: var(--line);
+			}
+		}
+		&:active:not(:disabled) {
+			background-color: var(--surface-active);
+		}
+		&.is-open {
+			background-color: var(--accent-tint);
+			border-color: color-mix(in srgb, var(--accent) 40%, var(--divider));
+		}
+		> .reply-icon {
+			color: var(--accent);
+			flex-shrink: 0;
+		}
+		> .chev {
+			margin-left: 0;
+			color: var(--accent);
+			opacity: 0.75;
+		}
+	}
+	@media (hover: hover) {
+		&:focus-visible {
+			border-color: var(--accent);
+		}
+	}
 	> .avatars {
 		display: inline-flex;
 		align-items: center;

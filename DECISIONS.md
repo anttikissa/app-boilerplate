@@ -49,6 +49,14 @@ obvious.
 - Guests who open `/` start at the beginning of `#this-is-hello` on
   phones and desktops so they can read the introduction from the first
   paragraph. Direct links and saved reading positions take precedence.
+- Channels record their creator as `owner_id` and support a generic
+  `replies_only` mode (announcement channels). Only the owner can toggle
+  `replies_only`, and while it is on only the owner can post new
+  top-level messages, broadcast thread replies to the channel, rename
+  the channel, add people, or pin messages; everyone else can join and
+  leave silently, react, and reply in threads. Empty-thread root
+  messages in a replies-only channel show a one-tap "Reply in thread"
+  strip so visitors on phones and desktops can start a thread directly.
 - The boilerplate does not force a public or private indexing policy.
   `config.crawlable` in `server/config.ts` selects between a public
   crawlable app (`/robots.txt` allowing crawlers, `/sitemap.xml`
