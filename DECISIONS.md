@@ -46,6 +46,9 @@ obvious.
   create private channels visible only to invited members. Keep the chat
   separate from reusable parts such as accounts, file uploads, avatars,
   and sync.
+- Guests who open `/` start at the beginning of `#this-is-hello` on
+  phones and desktops so they can read the introduction from the first
+  paragraph. Direct links and saved reading positions take precedence.
 - The boilerplate does not force a public or private indexing policy.
   `config.crawlable` in `server/config.ts` selects between a public
   crawlable app (`/robots.txt` allowing crawlers, `/sitemap.xml`

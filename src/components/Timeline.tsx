@@ -14,6 +14,7 @@ import {
 	markChannelRead,
 	pendingIds,
 	state,
+	welcomeChannel,
 } from '../state'
 import JumpLatest from './JumpLatest'
 import { atReadEnd, readInteractions, readPause, timelineReader } from '../lib/timelineReader'
@@ -286,6 +287,10 @@ export function Timeline(props: { id: string }) {
 			}
 		}
 		const ch = state.channels[id]
+		if (!state.me && !place && ch?.name === welcomeChannel) {
+			scroller.scrollTop = 0
+			return done()
+		}
 		if (ch?.joined && (ch.unreadCount > 0 || ch.markedUnread) && state.channelDividers[id] != null) {
 			const line = items.querySelector(':scope > .unread-line')
 			if (line) {

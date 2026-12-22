@@ -140,6 +140,26 @@ try {
 
 	// A signed-out guest can read the public channel and clicking a reaction opens the Create account modal.
 	const guest = await page('guest')
+	const welcome = await alice.evaluate(`(async () => {
+		const post = (url, body) => fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)}).then(r => r.json())
+		const c = await post('/api/channels', {name: 'this-is-hello'})
+		await post('/api/channels/' + c.id + '/messages', {text: 'Hello!\\n\\n'.repeat(60), nonce: '${tid('n')}'})
+		return c.id
+	})()`)
+	for (const width of [1280, 390]) {
+		await guest.command('Emulation.setDeviceMetricsOverride', {
+			width,
+			height: 800,
+			mobile: width === 390,
+			deviceScaleFactor: 1,
+		})
+		await guest.go('/')
+		await guest.until(
+			`location.pathname === '/c/${welcome}' && document.querySelector('.timeline .message:not(.system) .text')?.getBoundingClientRect().top < 300 && document.querySelector('.timeline').scrollHeight > 800 && document.querySelector('.timeline').scrollTop === 0`,
+			'the first paragraph of the guest introduction',
+		)
+	}
+	await guest.command('Emulation.clearDeviceMetricsOverride', {})
 	await guest.go(`/c/${channel}`)
 	await shows(guest, ['alice: Live', 'alice: Missed [👍 1]'], 'guest reading public channel')
 	await guest.command('Emulation.setDeviceMetricsOverride', {

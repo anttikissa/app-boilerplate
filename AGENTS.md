@@ -511,6 +511,10 @@ Prevent browser double-tap zoom across the app and previews, including
 nested scrollers. Check text, controls and empty space with touch input.
 Preserve scrolling, pinch zoom and custom gesture surfaces.
 
+After a startup redirect, load the destination from the updated URL.
+Check the visible content as well as the address, because Solid can
+still return the previous path immediately after a store write.
+
 In browser checks, wait for the view transition to finish before
 simulating a keyboard pan. Verify where the touch actually landed.
 A hit test before dispatch cannot confirm that.

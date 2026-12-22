@@ -21,6 +21,7 @@ import { api, ApiError } from './api'
 import { toast } from './components/Toast'
 
 declare const BUILD_VERSION: string
+export const welcomeChannel = 'this-is-hello'
 
 export type Clock = Preferences['clock']
 // before: the cursor for older messages, after: for newer ones; null when the ids reach the first or the newest
@@ -248,8 +249,9 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 			for (const e of emoji) s.customEmoji[e.name] = e.file
 			if (emoji.length) s.customEmojiVersion++
 		})
-		if (state.path === '/' && channels.length && !matchMedia('(max-width: 40em)').matches) {
-			const first = `/c/${channels[0].id}`
+		const welcome = channels.find((c) => c.name === welcomeChannel)
+		if (state.path === '/' && channels.length && (welcome || !matchMedia('(max-width: 40em)').matches)) {
+			const first = `/c/${(welcome ?? channels[0]).id}`
 			const url = state.profile ? `${first}?profile=${encodeURIComponent(state.profile)}` : first
 			history.replaceState(null, '', url)
 			setState((s) => void (s.path = first))
@@ -287,8 +289,8 @@ export async function start(): Promise<'signedIn' | 'guest' | 'auth'> {
 // Opens the channel and thread in the starting URL. A linked message (?m=) loads its own page first, never
 // the newest one, which would mark unseen messages read.
 async function openPath() {
-	const id = channelOf(state.path)
-	const tid = threadOf(state.path)
+	const id = channelOf(location.pathname)
+	const tid = threadOf(location.pathname)
 	const linked = new URLSearchParams(location.search).get('m')
 	if (!id) return
 	if (!linked || tid || !state.channels[id]) await openChannel(id)
