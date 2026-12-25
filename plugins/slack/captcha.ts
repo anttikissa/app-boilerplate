@@ -6,6 +6,7 @@ const page = (key: string) => `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Slack CAPTCHA</title>
 <style>
+:where(*) { touch-action: manipulation; }
 body { margin: 0; font: 15px system-ui; background: #111; color: #eee; }
 p { margin: 8px 12px; }
 img { display: block; max-width: 100%; cursor: crosshair; touch-action: pinch-zoom; user-select: none; }

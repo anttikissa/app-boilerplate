@@ -137,6 +137,13 @@ placeholder and tell the user.
   centers within 0.5 px on their shape, or on the middle of the
   capitals of the text beside them (above the line's middle). Measure
   in the pixels; fix any off-center mark on sight.
+- Double-tap zoom: never let double-tapping a button (enabled or
+  disabled) or any other surface trigger Safari's zoom gesture. Keep
+  `:where(*) { touch-action: manipulation; }` in the base stylesheet
+  and in every standalone HTML page or preview (never only on `html`
+  or `body`, because `touch-action` is not inherited), never reset it
+  to `auto`, and preserve scrolling, pinch zoom, and custom gesture
+  surfaces.
 
 ### Animation rules
 

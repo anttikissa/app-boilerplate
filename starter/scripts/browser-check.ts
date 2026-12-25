@@ -66,6 +66,10 @@ try {
 	await a.until("document.body.innerText.includes('Get started')", 'signed out')
 	await a.evaluate("location.hash='controls'")
 	await a.until("document.querySelector('.Controls select')", 'gallery')
+	const autoTouch = await a.evaluate(
+		`[...document.querySelectorAll('button, a, input, select, textarea, dialog, main')].filter((el) => getComputedStyle(el).touchAction === 'auto').map((el) => el.tagName + '.' + el.className)`,
+	)
+	assert.deepEqual(autoTouch, [], 'no control allows browser double-tap zoom')
 	await a.evaluate("document.querySelector('.Password button').click()")
 	await a.until("document.querySelector('.Password input').type==='text'", 'password reveal')
 	await a.evaluate("document.querySelector('.Menu').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}))")

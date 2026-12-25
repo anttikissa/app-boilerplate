@@ -22,7 +22,7 @@ sed -n '/^## General coding guidance/,$p' AGENTS.md | sed '
   /^Serve every user photo/,/^$/d
   /^In the web client, format every/,/^$/d
   /^When jumping to a message/,/^In web and iOS client actions/{ /^In web and iOS client actions/!d; }
-  /^Parse inline links/,/^Prevent browser double-tap/{ /^Prevent browser double-tap/!d; }
+  /^Parse inline links/,/^After a startup redirect/{ /^After a startup redirect/!d; }
   /^When checking a posted message/,/^$/d
   s/After every commit, run/With a configured upstream, run/
 ' >> starter/AGENTS.md

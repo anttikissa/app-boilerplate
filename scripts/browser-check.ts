@@ -558,6 +558,10 @@ try {
 	await bob.command('Emulation.setTouchEmulationEnabled', { enabled: false })
 	await bob.evaluate(`document.querySelector('.thread-back').click()`)
 	await bob.until(`document.querySelector('.Thread').hidden`, 'phone thread closes')
+	const autoTouch = await bob.evaluate(
+		`[...document.querySelectorAll('button, a, input, textarea, dialog, .timeline, .thread-timeline')].filter((el) => getComputedStyle(el).touchAction === 'auto').map((el) => el.tagName + '.' + el.className)`,
+	)
+	assert.deepEqual(autoTouch, [], 'no control or scroller allows browser double-tap zoom')
 	await sleep(200)
 	const backTop = await bob.evaluate(`document.getElementById('m-${m400}').getBoundingClientRect().top`)
 	assert.ok(

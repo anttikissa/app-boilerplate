@@ -37,6 +37,21 @@ already there", "it came first", "another change added it"). Unless
 the user chose it (in `DECISIONS.md`, in an approved spec, or in
 chat), say what is wrong and propose a fix.
 
+Two non-negotiable UI invariants apply to every web app, dialog,
+standalone HTML page, simulator, and preview:
+1. Scroll position is sacred: once the user has scrolled somewhere,
+   nothing (loads, media, new content, refreshes, resizes) may move it.
+2. Never allow Safari double-tap zoom: double-tapping a button (enabled
+   or disabled) or any other surface must never trigger Safari's zoom
+   gesture. Set `:where(*) { touch-action: manipulation; }` in the base
+   stylesheet (`src/shell.css`) and in every standalone HTML page or
+   preview — never only on `html` or `body`, because `touch-action` is
+   not inherited across buttons, dialogs, and nested scrollers. Never
+   set `touch-action: auto`. Preserve scrolling, pinch zoom, and custom
+   gesture surfaces (`none`, `pan-x pinch-zoom`, `pan-y`), and verify
+   rapid double taps on controls, text, and empty space with touch
+   input.
+
 Never let production create or start on an empty database. Production
 data must live in a regular `~/<instance>-prod/data` directory or an
 absolute symlink directly to a real `~/disk/<instance>` directory,
@@ -601,10 +616,6 @@ add up even when newer reactions appear.
 
 Check keyboard hints with no pointing device as well as with a mouse.
 A keyboard-only browser can report `pointer: none`.
-
-Prevent browser double-tap zoom across the app and previews, including
-nested scrollers. Check text, controls and empty space with touch input.
-Preserve scrolling, pinch zoom and custom gesture surfaces.
 
 After a startup redirect, load the destination from the updated URL.
 Check the visible content as well as the address, because Solid can
