@@ -28,11 +28,15 @@ type SessionRow = {
 export const iso = (ms: number) => new Date(ms).toISOString()
 const hash = (token: string) => new Bun.CryptoHasher('sha256').update(token).digest('hex')
 
-export const cookieName = 'session'
+export const cookieName = 's'
+const legacyCookieName = 'session'
+const cookieFlags = (maxAge: number) =>
+	`Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${config.prod && !config.test ? '; Secure' : ''}`
 export function sessionCookie(token: string) {
-	return `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000${config.prod ? '; Secure' : ''}`
+	return `${cookieName}=${token}; ${cookieFlags(34560000)}`
 }
-export const clearCookie = `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${config.prod ? '; Secure' : ''}`
+export const clearCookie = `${cookieName}=; ${cookieFlags(0)}`
+export const clearLegacyCookie = `${legacyCookieName}=; ${cookieFlags(0)}`
 
 export function createSession(
 	userId: string,
@@ -54,9 +58,11 @@ export function createSession(
 // Who sent the request: a bearer token, else the session cookie. Null without either; 401 for a bad one.
 export function authenticate(req: Request): Auth | null {
 	const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1]
+	const rawCookie = req.headers.get('cookie') ?? ''
 	const cookie = bearer
 		? undefined
-		: new RegExp(`(?:^|;\\s*)${cookieName}=([^;]+)`).exec(req.headers.get('cookie') ?? '')?.[1]
+		: (new RegExp(`(?:^|;\\s*)${cookieName}=([^;]+)`).exec(rawCookie)?.[1] ??
+			new RegExp(`(?:^|;\\s*)${legacyCookieName}=([^;]+)`).exec(rawCookie)?.[1])
 	const token = bearer ?? cookie
 	if (!token) return null
 	const row = db

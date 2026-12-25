@@ -58,6 +58,7 @@ sed -n '
  /^## Forms/,/^## Updates/{ /^## Updates/!p; }
  /^## HTTP API/,/^  duplicate./p
  /^- Return accurate/,/^  returning .*200.*)/p
+ /^## Security/,/^## Live updates/{ /^## Live updates/!p; }
  /^## Live updates/,/^  itself and sends/p
  /^## Database/,/^## Plugins and mirrors/{ /^## Plugins and mirrors/!p; }
  /^## Logs/,/^  open it directly/p
@@ -81,7 +82,7 @@ mv db/migrations/0022_api_usage.sql starter/db/migrations/0003_api_usage.sql
 rm -r db/migrations design ios/Chat{,.xcodeproj,Tests,UITests} plugins/slack public seed/crumb src/{components,routes,fonts}
 rm -r server/api/{channels,me,messages,usernames,users}
 rm server/api/{activity,changelog,channels,emoji,files,search}.ts
-rm server/{api.test,chat,cli,files,import,import.test,mirror,notify,plugins,public,public.test,search,status}.ts
+rm server/{api.test,chat,cli,files,import,import.test,mirror,notify,plugins,public,public.test,search,security.test,status}.ts
 rm shared/{chat,chat.test,preferences,rules}.ts shared/fixtures/conversation.json
 rm src/{copy,emoji,state}.ts src/fonts.css src/lib/{attach,channelSort,channelSort.test,chatStyle,icons,profile,search,time,timelineReader,unread}.ts
 rm scripts/emoji-data.ts ops/hello{,-dev}.service cli NEW-PROJECT.md TODO.md edit-project.md tsx-migration-plan.md

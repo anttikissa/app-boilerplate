@@ -1,14 +1,38 @@
 // Serves the web client build, robots.txt, sitemap.xml, public HTML/Markdown fallbacks, agent guides, and 404s.
+import { resolve } from 'node:path'
 import { authenticate } from './auth'
 import { canSee, mayOpen } from './chat'
 import { config } from './config'
 import { serveFile } from './files'
 import { infoPage, privatePage, publicPage, publicUrls } from './public'
 
-const root = config.dist
+const root = resolve(config.dist)
 const page = Bun.file(`${root}/index.html`)
 const guide = Bun.file(`${root}/llms.txt`)
 const serviceDoc = { link: '</llms.txt>; rel="service-doc"' }
+const prodHsts: Record<string, string> =
+	config.prod && !config.test ? { 'strict-transport-security': 'max-age=31536000' } : {}
+const baseHeaders: Record<string, string> = {
+	'x-content-type-options': 'nosniff',
+	...prodHsts,
+}
+const inlineScriptHashes = (html: string) =>
+	[...html.matchAll(/<script(?![^>]*\b(?:src|type)=)[^>]*>([\s\S]*?)<\/script>/gi)].map(
+		(m) => `'sha256-${new Bun.CryptoHasher('sha256').update(m[1]!).digest('base64')}'`,
+	)
+
+const htmlCsp = (html = '') => {
+	const hashes = inlineScriptHashes(html)
+	const scriptSrc = hashes.length ? ` script-src 'self' ${hashes.join(' ')};` : ''
+	return `default-src 'self';${scriptSrc} style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
+}
+
+const htmlSecurityHeaders = (html = ''): Record<string, string> => ({
+	...baseHeaders,
+	'referrer-policy': 'same-origin',
+	'x-frame-options': 'DENY',
+	'content-security-policy': htmlCsp(html),
+})
 const fallbackTemplate =
 	'<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>Hello</title></head><body><main id="loading"><!--body--></main></body></html>'
 
@@ -36,6 +60,7 @@ async function renderHtml(
 		headers: {
 			'content-type': 'text/html; charset=utf-8',
 			'cache-control': 'no-store',
+			...htmlSecurityHeaders(tpl),
 			...serviceDoc,
 			...extraHeaders,
 		},
@@ -54,6 +79,7 @@ function renderStandaloneHtml(
 		headers: {
 			'content-type': 'text/html; charset=utf-8',
 			'cache-control': 'no-cache',
+			...htmlSecurityHeaders(),
 			...serviceDoc,
 			...extraHeaders,
 		},
@@ -65,12 +91,12 @@ function notFound(req: Request, path: string) {
 		const body = `# Not Found\n\nThe path \`${path}\` does not exist on this server.\n\n- [Agent guide](/llms.txt)\n- [API reference](/api.md)\n- [Home](/)\n`
 		return new Response(body, {
 			status: 404,
-			headers: { 'content-type': 'text/markdown; charset=utf-8', vary: 'Accept', ...serviceDoc },
+			headers: { 'content-type': 'text/markdown; charset=utf-8', vary: 'Accept', ...baseHeaders, ...serviceDoc },
 		})
 	}
 	return new Response('Not found\n', {
 		status: 404,
-		headers: { 'content-type': 'text/plain; charset=utf-8', vary: 'Accept', ...serviceDoc },
+		headers: { 'content-type': 'text/plain; charset=utf-8', vary: 'Accept', ...baseHeaders, ...serviceDoc },
 	})
 }
 
@@ -81,7 +107,7 @@ function robotsTxt() {
 		? `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${config.origin}/sitemap.xml\n`
 		: 'User-agent: *\nDisallow: /\nAllow: /llms.txt\nAllow: /api.md\n'
 	return new Response(body, {
-		headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache' },
+		headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-cache', ...baseHeaders },
 	})
 }
 
@@ -94,7 +120,7 @@ function sitemapXml() {
 		.join('')
 	const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>\n`
 	return new Response(xml, {
-		headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'no-cache' },
+		headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'no-cache', ...baseHeaders },
 	})
 }
 
@@ -118,6 +144,7 @@ export async function serveStatic(req: Request, path: string) {
 					'content-type': 'text/markdown; charset=utf-8',
 					'cache-control': 'no-cache',
 					vary: 'Accept',
+					...baseHeaders,
 					...serviceDoc,
 				},
 			})
@@ -139,6 +166,7 @@ export async function serveStatic(req: Request, path: string) {
 					'content-type': 'text/markdown; charset=utf-8',
 					'cache-control': 'no-cache',
 					vary: 'Accept',
+					...baseHeaders,
 					...serviceDoc,
 				},
 			})
@@ -163,14 +191,16 @@ export async function serveStatic(req: Request, path: string) {
 				headers: {
 					'content-type': 'text/markdown; charset=utf-8',
 					'cache-control': 'no-cache',
+					...baseHeaders,
 					...serviceDoc,
 					...extra,
 				},
 			})
 		return renderStandaloneHtml(info, extra)
 	}
-	const file = Bun.file(root + path)
-	if (!path.includes('..') && !path.endsWith('/') && (await file.exists())) {
+	const full = resolve(root, `.${path}`)
+	const file = Bun.file(full)
+	if (full.startsWith(`${root}/`) && !path.endsWith('/') && (await file.exists())) {
 		const type: Record<string, string> =
 			path.endsWith('.md') || path.endsWith('.txt') ? { 'content-type': 'text/markdown; charset=utf-8' } : {}
 		const cache =
@@ -179,7 +209,8 @@ export async function serveStatic(req: Request, path: string) {
 				: path.startsWith('/assets/')
 					? 'public, max-age=31536000, immutable'
 					: 'no-cache'
-		return new Response(file, { headers: { 'cache-control': cache, ...type } })
+		const sec = path === '/index.html' ? htmlSecurityHeaders(await file.text()) : baseHeaders
+		return new Response(file, { headers: { 'cache-control': cache, ...sec, ...type } })
 	}
 	return notFound(req, path)
 }

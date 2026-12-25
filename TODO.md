@@ -18,3 +18,4 @@ Keep only unfinished, partial, or deferred work here. Completed work is document
 - [ ] **Message edits and deletes in sync:** Extend the change log and client stores for edits and deletes when an app adds mutable records.
 - [ ] **Region phone codes:** Add phone country-code defaults when an app needs phone numbers (the 12/24-hour clock device default is implemented).
 - [ ] **Hidden mobile dev/prod switch:** Add a dev/prod server switch for Release builds once a hosted dev environment exists.
+- [ ] **`__Host-s` session cookie prefix:** Optional future hardening to prevent cookie injection from untrusted sibling subdomains under the same parent domain (deferred while `s` is kept simple).

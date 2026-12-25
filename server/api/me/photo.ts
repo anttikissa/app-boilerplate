@@ -2,6 +2,7 @@
 // The server saves the photo in two sizes, and either change adds a user change, so every client updates it.
 import { readFileSync } from 'node:fs'
 import { isImage } from '../../../shared/chat'
+import { mayOpen } from '../../chat'
 import { config } from '../../config'
 import { attachment, photoSizes, savePhoto } from '../../files'
 import { db } from '../../db'
@@ -21,7 +22,7 @@ function setPhoto(userId: string, photo: { photo: string; photoLarge: string } |
 
 export const PUT = route('user', body({ file: pub(given('file')) }), async (c) => {
 	const invalid = () => fail(422, 'invalid', 'Choose a PNG, GIF, JPEG or WebP image.', { field: 'file' })
-	if (!isImage(attachment(c.body.file, ''))) invalid()
+	if (!mayOpen(c.body.file, c.auth.user.id) || !isImage(attachment(c.body.file, ''))) invalid()
 	const sizes = await photoSizes(readFileSync(`${config.files}/${c.body.file}`)).catch(invalid)
 	setPhoto(c.auth.user.id, savePhoto(sizes, c.auth.user.id))
 	return ok({ user: user(c.auth.user.id) })

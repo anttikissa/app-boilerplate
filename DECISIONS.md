@@ -605,13 +605,48 @@ component; later uses reuse it.
   iOS `AsyncImage` work directly; files sent in a private channel open
   only for signed-in members (others get `404` even with the link);
   unsent uploads open only for their uploader. A file belongs to the
-  first channel it is sent in. PNG, GIF, JPEG, WebP, PDF, MP4, MOV,
-  and WebM serve inline, with byte ranges so videos can seek; every
-  other type downloads with `Content-Disposition: attachment`,
-  `Content-Security-Policy: sandbox`, and
-  `X-Content-Type-Options: nosniff` so uploaded HTML or SVG never runs
-  on the site. Responses are cached with `Cache-Control: private,
-  max-age=31536000, immutable`.
+  first channel it is sent in, and attaching a file to a message or
+  profile photo checks `mayOpen` so former members or other users cannot
+  re-expose private or unsent uploads. PNG, GIF, JPEG, WebP, MP4, MOV,
+  and WebM serve inline, with byte ranges so videos can seek; PDFs and
+  every other type download with `Content-Disposition: attachment`.
+  Every `/files/` response sends
+  `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox`
+  and `X-Content-Type-Options: nosniff` so uploaded files never run on
+  the site. Unattached uploads older than 30 days are pruned on an
+  hourly schedule while message attachments, profile photos, and custom
+  emoji stay intact. Responses are cached with
+  `Cache-Control: private, max-age=31536000, immutable`.
+
+## Security
+
+- Session cookies are named `s` (with fallback reading of legacy
+  `session` cookies and clearing both on logout), using `HttpOnly`,
+  `SameSite=Lax`, `Path=/`, and `Secure` in production. Production
+  responses and `ops/Caddyfile` send
+  `Strict-Transport-Security: max-age=31536000` so non-`.dev` domains
+  enforce HTTPS, alongside `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`, and
+  `Content-Security-Policy`.
+- Cookie writes require a same-host `Origin` header, non-Bearer writes
+  reject `Sec-Fetch-Site: cross-site` and foreign or malformed `Origin`
+  headers (including `Origin: null`), non-empty JSON/ASON bodies require
+  `application/json` or `application/ason`, and request bodies are
+  stream-capped before buffering.
+- Client IPs behind Caddy come only from the last `X-Forwarded-For`
+  entry when the peer is loopback; `X-Real-IP` is stripped in
+  `ops/Caddyfile` and never trusted. Short-code redemptions (pairing,
+  device, and OAuth codes) carry both per-IP and global rate limits, and
+  open SSE streams are capped per IP with fault-tolerant teardown.
+- Apps that add email verification keep pending addresses non-unique
+  until confirmed by one-time code, answer identically when another
+  account already verified the address (notifying the real owner by
+  email), and send sign-in codes only to verified addresses
+  asynchronously. Apps that fetch external user-supplied URLs (such as
+  OAuth client metadata or remote MCP endpoints) pin DNS against
+  private/mapped IPs, disable automatic redirects, cap response bodies,
+  sanitize remote metadata, and always delete local connection rows
+  before best-effort remote revocation.
 
 ## Live updates
 

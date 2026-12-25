@@ -26,7 +26,11 @@ export const GET = route('guest', (c) => ok(chat.message(c.params.id, c.auth?.us
 export const PATCH = route('user', EditMessage, async (c) => {
 	const { text, files } = c.body
 	if (text === undefined && files === undefined) fail(422, 'invalid', 'Send text or files to edit.')
-	const attached = files?.map((f) => attachment(f.file, f.name))
+	const attached = files?.map((f) => {
+		if (!chat.mayOpen(f.file, c.auth.user.id))
+			fail(422, 'invalid', 'Upload each file first with POST /api/files.', { field: 'files' })
+		return attachment(f.file, f.name)
+	})
 	return ok(await chat.editMessage(c.params.id, c.auth.user.id, text, attached))
 })
 

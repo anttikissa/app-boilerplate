@@ -2,11 +2,12 @@
 import { readCode } from '../../shared/tid'
 import { sessions, revokeOthers } from '../auth'
 import { body, fail, secret } from '../http'
-import { authLimit, Cookie, Label, given, logIn, ok, route } from '../route'
+import { authLimit, Cookie, Label, given, limited, logIn, ok, route } from '../route'
 import { db } from '../db'
 import { closeSessions } from '../sync'
 export const POST = route('public', body({ code: secret(given('code')), label: Label, cookie: Cookie }), (c) => {
 	authLimit(c.ip)
+	limited('device-code:global', 60, 60_000, 'Too many sign-in code attempts.')
 	return db.transaction(() => {
 		const row = db
 			.query<{ issuer: string }, [string, number]>(

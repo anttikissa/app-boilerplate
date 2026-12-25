@@ -110,6 +110,101 @@ WAL+NORMAL, the default mode waits for the disk on every write
 (35 ms per UPDATE measured on a network volume) and blocks the thread
 meanwhile.
 
+### Security rules
+
+Read client IPs behind Caddy from the last `X-Forwarded-For` entry only
+when the socket peer is loopback, and never trust `X-Real-IP` because
+Caddy forwards a client's `X-Real-IP` header untouched. Strip `X-Real-IP`
+in `ops/Caddyfile` (`header_up -X-Real-IP`), and pass the real client IP
+explicitly whenever an internal handler (such as an MCP router) invokes
+the app router so rate limits never collapse onto loopback.
+
+Name the browser session cookie `s` (accepting legacy `session` as a
+fallback when migrating an existing app and clearing both on logout)
+with `HttpOnly; SameSite=Lax; Path=/` and `Secure` in production. Send
+`Strict-Transport-Security: max-age=31536000` in production from both
+the server and `ops/Caddyfile` (`.dev` domains enforce HTTPS at the TLD
+level, while `.fi`, `.com`, and other domains depend on HSTS). Set
+`X-Content-Type-Options: nosniff` on API, static, SSE, and file
+responses, and set `Referrer-Policy: same-origin`,
+`X-Frame-Options: DENY`, and `Content-Security-Policy` (with
+`frame-ancestors 'none'`) on HTML responses. Use `?` prefixes in
+`ops/Caddyfile` `header` blocks so Caddy supplies security headers on
+502/503 proxy error pages without duplicating headers the app already
+sent.
+
+Enforce CSRF checks on every mutating route without Bearer
+authentication, including `public`-routed and anonymous-owner writes.
+Reject `Sec-Fetch-Site: cross-site`, parse `Origin` with `URL.parse()`
+so malformed values such as `Origin: null` return `403` instead of
+`500`, require a same-host `Origin` on every cookie write, and reject
+foreign `Origin` headers on non-Bearer writes. Require
+`Content-Type: application/json` or `application/ason` on non-empty
+JSON/ASON bodies (returning `415` for `text/plain` or missing types),
+and stream-cap every request body with `readBytes()` before buffering so
+oversized JSON, image, or file uploads fail with `413` before exhausting
+memory.
+
+Key authenticated write rate limits by user rather than IP so people
+behind shared Wi-Fi or NAT never collide. Enforce both per-IP and global
+rate limits on short-code redemptions (pairing codes, device codes, and
+OAuth codes) so distributed guesses across many IPs cannot beat the code
+entropy, and tighten limits on password changes and sensitive account
+routes. For expensive AI or upstream work, bound concurrency per user
+(and serialize low-credit accounts to one in-flight call) alongside a
+global upstream cap instead of a tiny global slot pool that lets one
+user starve everyone else.
+
+When an app supports email addresses, never bind an unverified address
+uniquely to an account and never let an unverified address sign in.
+Store pending addresses non-uniquely until confirmed by a one-time code;
+multiple accounts may hold the same pending address without blocking one
+another. When another account has already verified an address, return
+the exact same HTTP response and notify the real owner by email instead,
+which prevents squatting, pre-hijacking, and verified-email enumeration.
+Send sign-in codes only to verified addresses, asynchronously so
+response timing never reveals whether an account exists.
+
+Before fetching any user-supplied or external metadata URL (such as
+OAuth client metadata, remote MCP servers, or webhooks), require
+`https:`, resolve DNS and block private, loopback, CGNAT, link-local,
+ULA, multicast, and `::ffff:` IPv4-mapped IPv6 addresses, connect
+directly to the checked IP (DNS pinning), set `redirect: 'manual'`,
+stream-cap the response body, and rate-limit outbound lookups. For
+remote MCP or OAuth connections, bind service calls to the entered
+origin and OAuth calls (including revocation) to the verified issuer's
+origin; always delete the local connection row in SQLite before
+attempting remote revocation and treat remote revocation as best-effort
+so a broken or hostile service can never block a user from removing it.
+Sanitize and cap remote metadata (client names, `serverInfo.name`) to
+one short control-character-free line before storing or showing it,
+persist in-flight OAuth approvals in SQLite rather than memory, and
+prune unused dynamic OAuth client registrations on a schedule. For local
+MCP servers, cap request body size, JSON-RPC batch length, and per-user
+request rate.
+
+Verify file view access (`mayOpen`) whenever a user attaches an uploaded
+file to a record or profile photo so other users and former members of a
+private channel cannot steal or re-expose private or unsent files. Serve
+every `/files/` response with
+`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox`
+and `X-Content-Type-Options: nosniff`, and force PDFs and all
+non-image/non-video types to download with
+`Content-Disposition: attachment` instead of opening inline on the app
+origin. Rate-limit uploads per user and prune unattached uploads older
+than 30 days on a schedule while leaving attached files, profile photos,
+and custom emoji intact. On public upsert endpoints (such as waitlists),
+never let an unauthenticated repeat submission overwrite the original
+submitter's primary fields, and rate-limit per target key across IPs.
+
+Cap open SSE streams per IP (`maxStreamsPerIp`), wrap every
+`controller.enqueue` and `controller.close` in `try/catch` with
+idempotent teardown so one broken connection never stalls broadcasts or
+keepalive timers, and isolate per-tab server state by user ID. On iOS,
+keep App Transport Security enforced (at most `NSAllowsLocalNetworking`
+for local development, never `NSAllowsArbitraryLoads`) and store session
+tokens in Keychain with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`.
+
 In the web client, trap and wrap `Tab` / `Shift-Tab` across visible
 focusable descendants of the topmost open `dialog:modal` so focus
 never escapes to `document.body` or lands on the `<dialog>` container

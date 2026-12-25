@@ -16,6 +16,12 @@ const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 // entry Caddy wrote; a direct request uses its own address, so a forged header cannot pick the IP.
 const loopback = /^(127\.|::1$|::ffff:127\.)/
 
+const sameOrigin = (origin: string | null, host: string) => {
+	if (!origin) return false
+	const parsed = URL.parse(origin)
+	return !!parsed && parsed.host === host
+}
+
 function ipOf(req: Request, server?: Server<unknown>) {
 	const peer = server?.requestIP(req)?.address ?? '127.0.0.1'
 	if (!loopback.test(peer)) return peer
@@ -92,6 +98,16 @@ export async function fetch(req: Request, server?: Server<unknown>): Promise<Res
 		const r = file[req.method]
 		if (!methods.includes(req.method) || !r)
 			fail(405, 'method_not_allowed', `Use ${methods.filter((m) => file[m]).join(' or ')} on this path.`)
+		const write = req.method !== 'GET'
+		const hasBearer = /^Bearer\s+\S+/i.test(req.headers.get('authorization') ?? '')
+		const origin = req.headers.get('origin')
+		// Reject cross-site browser writes on every endpoint unless authenticated by Bearer token.
+		if (write && !hasBearer) {
+			if (req.headers.get('sec-fetch-site') === 'cross-site')
+				fail(403, 'forbidden', 'This request came from another site.')
+			if (origin !== null && !sameOrigin(origin, url.host))
+				fail(403, 'forbidden', 'This request came from another site.')
+		}
 		auth = r.access === 'public' ? null : authenticate(req)
 		if (r.access !== 'public') {
 			if (!auth && !(r.access === 'guest' && config.crawlable && req.method === 'GET'))
@@ -103,12 +119,10 @@ export async function fetch(req: Request, server?: Server<unknown>): Promise<Res
 						'agent_forbidden',
 						'Agent tokens cannot manage the account. Ask the account owner to do this in Settings.',
 					)
-				const write = req.method !== 'GET'
 				if (write && auth.session.readOnly && !url.pathname.startsWith('/api/sessions/current'))
 					fail(403, 'read_only', 'This token is read-only.')
-				// A cookie write must come from this site's own pages.
-				const origin = req.headers.get('origin')
-				if (write && auth.session.cookie && origin && new URL(origin).host !== url.host)
+				// A cookie write must carry this site's Origin header.
+				if (write && auth.session.cookie && !sameOrigin(origin, url.host))
 					fail(403, 'forbidden', 'This request came from another site.')
 				if (write)
 					r.limit

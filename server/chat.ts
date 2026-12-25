@@ -451,9 +451,9 @@ export function message(id: string, viewer: string) {
 }
 
 // Ties each file to the first channel it is sent in, which decides who may open it.
-function sendFiles(files: Attachment[], channelId: string) {
-	const tie = db.query('UPDATE uploads SET channel_id = ? WHERE file = ? AND channel_id IS NULL')
-	for (const f of files) tie.run(channelId, f.file)
+function sendFiles(files: Attachment[], channelId: string, userId: string) {
+	const tie = db.query('UPDATE uploads SET channel_id = ? WHERE file = ? AND channel_id IS NULL AND user_id = ?')
+	for (const f of files) tie.run(channelId, f.file, userId)
 }
 
 // Who may open an uploaded file: private servers require a signed-in viewer; on public servers anyone may open
@@ -707,7 +707,7 @@ export async function post(
 			Date.now(),
 		)
 		saveMentions(id, text)
-		sendFiles(files, channelId)
+		sendFiles(files, channelId, viewer)
 		if (!rootId || alsoSend) {
 			db.query('UPDATE members SET last_read_id = ?, marked_unread = 0 WHERE channel_id = ? AND user_id = ?').run(
 				id,
@@ -754,7 +754,7 @@ export async function editMessage(messageId: string, viewer: string, text?: stri
 			messageId,
 		)
 		saveMentions(messageId, nextText)
-		sendFiles(nextFiles, m.channelId)
+		sendFiles(nextFiles, m.channelId, viewer)
 		record('message', messageId, m.channelId)
 	})()
 	return message(messageId, viewer)

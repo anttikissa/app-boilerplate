@@ -1,5 +1,6 @@
 // The HTTP API's wire format: JSON by default, ASON for our own clients; one error body shape.
 import { parse, stringify } from '../shared/ason'
+import { config } from './config'
 import { Schema, v, ValidationError } from './validate'
 
 export class HttpError extends Error {
@@ -24,24 +25,60 @@ export function encode(req: Request, value: unknown) {
 	return wantsAson(req) ? stringify(value, 'short') : JSON.stringify(value)
 }
 
-export function respond(req: Request, status: number, body: unknown, headers: Record<string, string> = {}) {
-	if (status === 204) return new Response(null, { status, headers })
+export function respond(req: Request, status: number, body: unknown, headers: HeadersInit = {}) {
+	const out = new Headers(headers)
+	out.set('x-content-type-options', 'nosniff')
+	if (config.prod && !config.test) out.set('strict-transport-security', 'max-age=31536000')
+	if (status === 204) return new Response(null, { status, headers: out })
 	const type = wantsAson(req) ? 'application/ason' : 'application/json'
-	return new Response(encode(req, body), { status, headers: { 'content-type': `${type}; charset=utf-8`, ...headers } })
+	out.set('content-type', `${type}; charset=utf-8`)
+	return new Response(encode(req, body), { status, headers: out })
 }
 
 export function errorResponse(req: Request, e: HttpError) {
 	return respond(req, e.status, { error: e.code, message: e.message, ...e.extra }, e.headers)
 }
 
+export const maxBodyBytes = 1_500_000
+
+// Reads a request body up to maxBytes, rejecting oversized payloads before buffering them in memory.
+export async function readBytes(req: Request, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+	const declared = Number(req.headers.get('content-length'))
+	if (Number.isFinite(declared) && declared > maxBytes)
+		fail(413, 'too_large', `Request body exceeds ${maxBytes} bytes.`)
+	if (!req.body) return new Uint8Array(0)
+	const reader = req.body.getReader()
+	const chunks: Uint8Array[] = []
+	let total = 0
+	for (;;) {
+		const { done, value } = await reader.read()
+		if (done) break
+		total += value.byteLength
+		if (total > maxBytes) {
+			await reader.cancel().catch(() => {})
+			fail(413, 'too_large', `Request body exceeds ${maxBytes} bytes.`)
+		}
+		chunks.push(value)
+	}
+	const out = new Uint8Array(new ArrayBuffer(total))
+	let offset = 0
+	for (const c of chunks) {
+		out.set(c, offset)
+		offset += c.byteLength
+	}
+	return out
+}
+
 // The request body as an object. An empty body is {}.
-export async function readBody(req: Request): Promise<Record<string, unknown>> {
-	const text = await req.text()
+export async function readBody(req: Request, maxBytes = maxBodyBytes): Promise<Record<string, unknown>> {
+	const text = new TextDecoder().decode(await readBytes(req, maxBytes))
 	if (!text.trim()) return {}
 	const type = req.headers.get('content-type') ?? ''
+	if (!/^application\/(json|ason)\b/i.test(type))
+		fail(415, 'unsupported_media_type', 'Send Content-Type: application/json or application/ason.')
 	let value: unknown
 	try {
-		value = type.includes('application/ason') ? parse(text) : JSON.parse(text)
+		value = /^application\/ason\b/i.test(type) ? parse(text) : JSON.parse(text)
 	} catch {
 		fail(400, 'bad_body', 'The request body is not valid JSON. Send a JSON object with Content-Type: application/json.')
 	}

@@ -36,7 +36,11 @@ export const POST = route('user', NewMessage, async (c) => {
 	// A message needs text or a file.
 	const problem = messageProblem(text)
 	if (problem && (!files.length || text.trim())) fail(422, 'invalid', problem, { field: 'text' })
-	const attached = files.map((f) => attachment(f.file, f.name))
+	const attached = files.map((f) => {
+		if (!chat.mayOpen(f.file, c.auth.user.id))
+			fail(422, 'invalid', 'Upload each file first with POST /api/files.', { field: 'files' })
+		return attachment(f.file, f.name)
+	})
 	const { message: m, created } = await chat.post(
 		c.params.id,
 		c.auth.user.id,

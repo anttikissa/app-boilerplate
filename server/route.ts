@@ -1,6 +1,6 @@
 // What every API route file shares: route() to declare a method's access, body schema and handler, the
 // body field schemas, and the helpers for answers, rate limits and logins.
-import { type Auth, clearCookie, createSession, sessionCookie } from './auth'
+import { type Auth, clearCookie, clearLegacyCookie, createSession, sessionCookie } from './auth'
 import { type BodySchema, fail, HttpError, pub } from './http'
 import { take } from './limits'
 import { Schema, v } from './validate'
@@ -17,7 +17,7 @@ export type Ctx<B, A = Auth> = {
 	// A response that stays open (the event stream) calls this when it ends, for the log.
 	ended(): void
 }
-export type Result = Response | { status?: number; body?: unknown; headers?: Record<string, string> }
+export type Result = Response | { status?: number; body?: unknown; headers?: HeadersInit }
 type Handler<B, A = Auth> = (c: Ctx<B, A>) => Result | Promise<Result>
 // public: no login; guest: public read when crawlable, else login; user: any login; owner: device login only.
 export type Access = 'public' | 'guest' | 'user' | 'owner'
@@ -27,7 +27,7 @@ export type Route = { access: Access; schema?: BodySchema<any>; handle: Handler<
 // A file under server/api/ answers its URL path; each method it handles is an export, such as
 // `export const GET = route('user', (c) => ...)`.
 export function route(access: 'guest', handle: Handler<{}, Auth | null>): Route
-export function route(access: 'public' | 'user' | 'owner', handle: Handler<{}>): Route
+export function route(access: 'public' | 'user' | 'owner', handle: Handler<{}>, options?: { limit: number }): Route
 export function route<B>(
 	access: 'public' | 'user' | 'owner',
 	schema: BodySchema<B>,
@@ -35,7 +35,8 @@ export function route<B>(
 	options?: { limit: number },
 ): Route
 export function route(access: Access, a: any, b?: any, options?: { limit: number }): Route {
-	return { access, schema: b && a, handle: b ?? a, limit: options?.limit }
+	if (typeof b === 'function') return { access, schema: a, handle: b, limit: options?.limit }
+	return { access, handle: a, limit: (b as { limit: number } | undefined)?.limit }
 }
 
 // A text field checked by its shared rule; a missing one gets the rule's message for an empty value.
@@ -70,8 +71,13 @@ export function logIn(user: { id: string }, label: string, cookie: boolean, stat
 	return { status, body: { user, token } }
 }
 
-export const logoutHeaders = (c: Ctx<unknown>): Record<string, string> =>
-	c.auth.session.cookie ? { 'set-cookie': clearCookie } : {}
+export const logoutHeaders = (c: Ctx<unknown>): HeadersInit =>
+	c.auth.session.cookie
+		? [
+				['set-cookie', clearCookie],
+				['set-cookie', clearLegacyCookie],
+			]
+		: {}
 
 // A change-log cursor from ?since= or Last-Event-ID.
 export function cursor(value: string | null) {

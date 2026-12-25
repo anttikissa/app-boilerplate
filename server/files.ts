@@ -1,6 +1,6 @@
 // Files people attach to messages. Each is saved once as config.files/<secret id>.<ext>, with its uploader in
 // the uploads table; the app decides who may open it (see serveFile).
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { type Attachment, isVideo } from '../shared/chat'
 import { secretId } from '../shared/tid'
 import { config } from './config'
@@ -140,13 +140,32 @@ export function attachment(file: string, name: string): Attachment {
 	return describe(file, name.trim().slice(0, 200) || file, data)
 }
 
-// Inline types; every other file downloads, so an uploaded HTML or SVG file never runs on this site.
+// Removes unattached uploads older than maxAgeMs, leaving message attachments, profile photos and emoji intact.
+export function pruneUploads(maxAgeMs = 30 * 86_400_000, now = Date.now()) {
+	const cutoff = now - maxAgeMs
+	const stale = db
+		.query<{ file: string }, [number]>(
+			`SELECT u.file FROM uploads u
+			 WHERE u.channel_id IS NULL AND u.created_at < ?
+			   AND NOT EXISTS (SELECT 1 FROM users WHERE photo = u.file OR photo_large = u.file)
+			   AND NOT EXISTS (SELECT 1 FROM custom_emoji WHERE file = u.file)`,
+		)
+		.all(cutoff)
+	if (!stale.length) return 0
+	const del = db.query('DELETE FROM uploads WHERE file = ?')
+	for (const { file } of stale) {
+		del.run(file)
+		rmSync(`${config.files}/${file}`, { force: true })
+	}
+	return stale.length
+}
+
+// Inline types; every other file (including PDF, HTML and SVG) downloads so untrusted uploads never run here.
 const inline: Record<string, string> = {
 	png: 'image/png',
 	gif: 'image/gif',
 	jpg: 'image/jpeg',
 	webp: 'image/webp',
-	pdf: 'application/pdf',
 	mp4: 'video/mp4',
 	m4v: 'video/mp4',
 	mov: 'video/quicktime',
@@ -159,15 +178,17 @@ export async function serveFile(req: Request, path: string, mayOpen: (name: stri
 	const name = path.slice('/files/'.length)
 	const file = Bun.file(`${config.files}/${name}`)
 	if (!fileName.test(name) || !(await file.exists()) || !mayOpen(name))
-		return new Response('Not found', { status: 404 })
+		return new Response('Not found', { status: 404, headers: { 'x-content-type-options': 'nosniff' } })
 	const type = inline[name.split('.')[1]!]
 	const headers: Record<string, string> = {
 		'content-type': type ?? 'application/octet-stream',
 		'cache-control': 'private, max-age=31536000, immutable',
 		'accept-ranges': 'bytes',
 		'x-content-type-options': 'nosniff',
+		'content-security-policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+		...(config.prod && !config.test ? { 'strict-transport-security': 'max-age=31536000' } : {}),
 	}
-	if (!type) Object.assign(headers, { 'content-disposition': 'attachment', 'content-security-policy': 'sandbox' })
+	if (!type) headers['content-disposition'] = 'attachment'
 	const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') ?? '')
 	if (!range || (!range[1] && !range[2])) return new Response(file, { headers })
 	const size = file.size
