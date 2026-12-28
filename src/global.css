@@ -524,7 +524,7 @@ h2 {
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
 }
-.dev body::after {
+.dev body::before {
 	content: '';
 	position: fixed;
 	inset: 0 auto 0 0;

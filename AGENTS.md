@@ -429,9 +429,17 @@ outer shell. Bottom-align that wrapper's content
 (`justify-content: flex-end`): `--kb` top padding arrives in one step at
 keyboard open, and on top-aligned content it pushes visible items down
 and back up. Use `trackKeyboard()` from `src/lib/dom.ts` to set `html.kb`
-and `--kb` for top scroll padding and one-shot Emoji-open bottom
-settling, and keep touch inputs at `font-size: max(16px, 1rem)` so iOS
-Safari never auto-zooms on focus. Wire every scrollable web pane with
+and `--kb` for top scroll padding and keyboard pan settling, and keep
+touch inputs at `font-size: max(16px, 1rem)` so iOS Safari never
+auto-zooms on focus. In iOS Safari browser mode (outside standalone or
+fullscreen), give `html.kb:has(.app) body::after` 200 px of block height
+so `visualViewport.height` is not clamped to `doc.scrollHeight - scrollY`
+when shrinking from Emoji back to ABC; reserve `body::after` for this
+headroom (put fixed overlays such as the dev stripe on `body::before`),
+compute pan targets from the `.app` and active `.Composer` bottom in
+document space rather than `doc.scrollHeight`, wait 320 ms after keyboard
+growth before panning so JavaScript never collides with Safari's native
+Emoji pan, and unpan on keyboard shrink with a 320 ms settle check. Wire every scrollable web pane with
 `topJump()` and `onHeaderTopTap()` from `src/lib/dom.ts` and pass
 `onTopTap`/`isTopJumping` to `trackKeyboard()`: on iOS WebKit
 (`@supports (-webkit-touch-callout: none)`), give `html:has(.app) body`

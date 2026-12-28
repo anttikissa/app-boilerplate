@@ -273,6 +273,7 @@ export function trackKeyboard(arg?: (() => boolean | void) | KeyboardOptions) {
 	let parkTimer: ReturnType<typeof setTimeout> | undefined
 	let blur1: ReturnType<typeof setTimeout> | undefined
 	let blur2: ReturnType<typeof setTimeout> | undefined
+	let settleTimer: ReturnType<typeof setTimeout> | undefined
 
 	if (opts.onTopTap && 'scrollRestoration' in history) history.scrollRestoration = 'manual'
 	const canPark = () => !!opts.onTopTap && doc.scrollHeight > doc.clientHeight
@@ -300,18 +301,56 @@ export function trackKeyboard(arg?: (() => boolean | void) | KeyboardOptions) {
 		if (kb !== was) {
 			doc.classList.toggle('kb', kb)
 			if (!kb) {
+				clearTimeout(settleTimer)
 				quietUntil = performance.now() + 600
 				schedulePark(450)
 			}
 		}
+		// Measure the app shell and active composer/field in document space rather than doc.scrollHeight,
+		// because Safari browser mode adds 200 px body::after headroom while html.kb is set.
+		const appBottom = () => {
+			const app = document.querySelector('.app')
+			return app ? Math.round(app.getBoundingClientRect().bottom + scrollY) : doc.offsetHeight
+		}
+		const fieldBox = () => document.activeElement?.closest('.Composer') ?? document.activeElement
+		const targetPan = (vh: number) => {
+			const box = fieldBox()
+			if (!box) return Math.max(0, appBottom() - vh)
+			const bottom = Math.round(box.getBoundingClientRect().bottom + scrollY)
+			return Math.max(0, Math.min(appBottom(), bottom) - vh)
+		}
+		const grew = kb && was && h < lastH - 10
+		const shrunk = kb && was && h > lastH + 10
+		if (kb && !was) opts.onGrow?.()
+		if (grew) {
+			opts.onGrow?.()
+			clearTimeout(settleTimer)
+			settleTimer = setTimeout(() => {
+				if (!isField() || hasModal() || opts.isTopJumping?.()) return
+				const sh = readVvH()
+				const box = fieldBox()
+				if (box && box.getBoundingClientRect().bottom > sh + 1) scrollTo(0, targetPan(sh))
+			}, 320)
+		} else if (shrunk) {
+			clearTimeout(settleTimer)
+			const maxY = Math.max(0, appBottom() - h)
+			if (scrollY > maxY + 1) scrollTo(0, maxY)
+			settleTimer = setTimeout(() => {
+				if (!isField() || hasModal() || opts.isTopJumping?.()) return
+				const sh = readVvH()
+				const mY = Math.max(0, appBottom() - sh)
+				const box = fieldBox()
+				if (scrollY > mY + 2) scrollTo(0, mY)
+				else if (box && box.getBoundingClientRect().bottom > sh + 1) scrollTo(0, targetPan(sh))
+			}, 320)
+		}
 		// iOS sometimes raises the keyboard without panning the page (e.g. a field that kept focus while
-		// the app was in the background), hiding the composer. Pan to the end whenever it is hidden.
-		const el = document.activeElement
-		const low = !!el && el.getBoundingClientRect().bottom > h
-		const hidden = kb && low && scrollY + h < doc.scrollHeight - 2
-		if (kb && (!was || h < lastH - 10 || hidden)) {
-			const pin = opts.onGrow?.()
-			if ((was && pin) || hidden) scrollTo(0, Math.max(0, doc.scrollHeight - h))
+		// the app was in the background), hiding the composer. Pan immediately only when truly unpanned.
+		const box = fieldBox()
+		const buried = !!box && box.getBoundingClientRect().bottom > h
+		if (kb && buried && scrollY < 50 && scrollY + h < appBottom() - 2) {
+			opts.onGrow?.()
+			scrollTo(0, targetPan(h))
 		}
 		lastH = h
 		lastWinY = scrollY
@@ -319,6 +358,7 @@ export function trackKeyboard(arg?: (() => boolean | void) | KeyboardOptions) {
 	const settle = () => {
 		sync()
 		if (!doc.classList.contains('kb')) {
+			clearTimeout(settleTimer)
 			quietUntil = performance.now() + 600
 			schedulePark(450)
 		}
@@ -409,6 +449,7 @@ export function trackKeyboard(arg?: (() => boolean | void) | KeyboardOptions) {
 		clearTimeout(parkTimer)
 		clearTimeout(blur1)
 		clearTimeout(blur2)
+		clearTimeout(settleTimer)
 		if (activeSyncKb === sync) activeSyncKb = null
 		vv?.removeEventListener('resize', settle)
 		window.removeEventListener('resize', sync)
