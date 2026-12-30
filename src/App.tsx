@@ -5,7 +5,10 @@ import Workspace from './routes/Workspace'
 import Auth from './routes/Auth'
 import { copy } from './copy'
 import { markAppBooted } from './lib/boot'
+import { installIosUndoReset } from './lib/dom'
 import { start } from './state'
+
+installIosUndoReset()
 
 const BUILD_DEV = import.meta.env.DEV
 

@@ -51,6 +51,13 @@ standalone HTML page, simulator, and preview:
    gesture surfaces (`none`, `pan-x pinch-zoom`, `pan-y`), and verify
    rapid double taps on controls, text, and empty space with touch
    input.
+3. Never let iOS WebKit pop up "Undo Typing" outside active text editing:
+   clear the page-wide `NSUndoManager` by detaching a hidden `about:blank`
+   `<iframe>` (touching `contentDocument` first) on text-field `focusout`
+   (0 ms and 350 ms), `<dialog>` `close`, `visibilitychange` (blurring any
+   empty focused text field on hide and clearing on both hide and return),
+   and `pageshow` whenever no text field is focused (`installIosUndoReset`
+   in `src/lib/dom.ts`).
 
 Never let production create or start on an empty database. Production
 data must live in a regular `~/<instance>-prod/data` directory or an

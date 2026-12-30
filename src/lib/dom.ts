@@ -468,3 +468,95 @@ export function trackKeyboard(arg?: (() => boolean | void) | KeyboardOptions) {
 	})
 	return { sync }
 }
+
+const nonTextInputTypes = new Set([
+	'button',
+	'checkbox',
+	'color',
+	'file',
+	'hidden',
+	'image',
+	'radio',
+	'range',
+	'reset',
+	'submit',
+])
+
+const isIOS = () =>
+	typeof navigator !== 'undefined' &&
+	(/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+		(navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1))
+
+const isTextField = (el: Element | null | undefined) => {
+	if (!el) return false
+	if (el.tagName === 'TEXTAREA') return true
+	if (el.tagName === 'INPUT') return !nonTextInputTypes.has(((el as HTMLInputElement).type || 'text').toLowerCase())
+	return (el as HTMLElement).isContentEditable === true
+}
+
+let undoTimers: ReturnType<typeof setTimeout>[] = []
+let undoInstalled = false
+
+function clearUndoTimers() {
+	for (const t of undoTimers) clearTimeout(t)
+	undoTimers = []
+}
+
+function detachUndoFrame() {
+	if (typeof document === 'undefined' || !document.body || !isIOS() || isTextField(document.activeElement)) return
+	const frame = document.createElement('iframe')
+	frame.src = 'about:blank'
+	frame.hidden = true
+	frame.setAttribute('aria-hidden', 'true')
+	frame.tabIndex = -1
+	document.body.append(frame)
+	void frame.contentDocument
+	frame.remove()
+}
+
+// Clears iOS WebKit's page-wide NSUndoManager outside active text editing so Shake to Undo never pops up on return.
+export function clearNativeUndo() {
+	clearUndoTimers()
+	detachUndoFrame()
+}
+
+export function installIosUndoReset() {
+	if (undoInstalled || typeof document === 'undefined' || !isIOS()) return
+	undoInstalled = true
+	const schedule = (followUp = false) => {
+		clearUndoTimers()
+		undoTimers.push(setTimeout(detachUndoFrame, 0))
+		if (followUp) undoTimers.push(setTimeout(detachUndoFrame, 350))
+	}
+	document.addEventListener(
+		'focusout',
+		(e) => {
+			if (e.target instanceof Element && isTextField(e.target)) schedule(true)
+		},
+		true,
+	)
+	document.addEventListener(
+		'close',
+		(e) => {
+			if ((e.target as Element | null)?.tagName === 'DIALOG') schedule(false)
+		},
+		true,
+	)
+	document.addEventListener('visibilitychange', () => {
+		if (document.hidden) {
+			const active = document.activeElement
+			if (
+				active instanceof HTMLElement &&
+				isTextField(active) &&
+				'value' in active &&
+				!(active as HTMLInputElement).value
+			)
+				active.blur()
+		}
+		clearNativeUndo()
+	})
+	window.addEventListener('pageshow', clearNativeUndo)
+	window.addEventListener('popstate', () => schedule(false))
+}
+
+installIosUndoReset()
