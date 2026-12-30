@@ -32,13 +32,14 @@ struct ImageViewer: View {
             Color.black.opacity(1 - min(abs(drag) / 500, 1)).ignoresSafeArea()
             TabView(selection: $current) {
                 ForEach(items) { item in
-                    ViewerPage(item: item, onTapBeside: back, onSwipe: swiped).tag(item.id)
+                    ViewerPage(item: item, onTapBeside: back, onSwipe: swiped)
+                        .modifier(Carried(y: drag).ignoredByLayout())
+                        .tag(item.id)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .ignoresSafeArea()
-            .offset(y: drag)
-            bar.opacity(drag == 0 ? 1 : 0)
+            if drag == 0 { bar }
         }
         .opacity(leaving ? 0 : 1)
         .presentationBackground(.clear)
@@ -92,6 +93,18 @@ struct ImageViewer: View {
         withAnimation(.easeOut(duration: 0.15)) { leaving = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: close)
     }
+}
+
+/// Moves a viewer page with the finger, unseen by layout: a page that layout moves gets a new safe area, and so a new
+/// height, on each step of the drag.
+private struct Carried: GeometryEffect {
+    var y: CGFloat
+    var animatableData: CGFloat {
+        get { y }
+        set { y = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: 0, y: y)) }
 }
 
 /// One image, with a spinner until it loads.

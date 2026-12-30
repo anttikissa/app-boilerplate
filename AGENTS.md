@@ -467,6 +467,17 @@ In Swift, assign pre-encoded path segments to
 `.path` percent-encodes `%` a second time and breaks URL-encoded emoji
 or other path parameters.
 
+In SwiftUI, moving a view with a finger must never change its layout.
+On iOS, move content that ignores the safe area, or a paged `TabView`,
+with a `GeometryEffect` through `.ignoredByLayout()`, never with
+`.offset`: an offset gives pages a new safe area and height on each
+drag step and makes the photo shake. Read a drag in a stationary
+coordinate space (the window, `.global`, `clientY`), never in the view
+it moves, and sample positions during the drag in tests. Remove buttons
+that hide during a drag from the view tree (`if`) instead of hiding
+them with `.opacity(0)`, which can leave them visible but dead to taps
+after snapping back.
+
 Clients skip change types they do not know, so the server can add new
 ones.
 
