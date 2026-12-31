@@ -1,5 +1,5 @@
 // Compact page-themed emoji preview card for inline custom emoji and reaction pills. Anchors clear of message
-// text, stays silent while the pointer drags to select text, and supports touch single-tap (inline) and long-press (reactions).
+// text, stays silent while the pointer drags to select text, and supports touch tap/long-press (inline) and long-press (reactions).
 import './EmojiPreview.css'
 import type { Reaction } from '../../shared/chat'
 import { nameOf } from '../../shared/chat'
@@ -151,16 +151,63 @@ function showEmojiPreview(anchor: HTMLElement, key: string, reaction: Reaction |
 	}
 }
 
-// Inline custom emoji in message text: single tap on touch or clean click/hover-pause on desktop opens the preview;
-// dragging to select text never triggers it.
+// Shared touch long-press helper for inline emoji and reaction pills: opens the preview on hold, suppresses the
+// mobile context menu, and swallows the trailing synthetic click so releasing the finger does not toggle it off.
+function bindTouchLongPress(el: HTMLElement, onLongPress: () => void, onTap?: () => void) {
+	let lpTimer: ReturnType<typeof setTimeout> | undefined
+	let lpFired = false
+	let startX = 0
+	let startY = 0
+
+	el.addEventListener('pointerdown', (e) => {
+		if (e.pointerType === 'mouse') return
+		lpFired = false
+		startX = e.clientX
+		startY = e.clientY
+		clearTimeout(lpTimer)
+		lpTimer = setTimeout(() => {
+			lpFired = true
+			onLongPress()
+		}, 420)
+	})
+	el.addEventListener('pointermove', (e) => {
+		if (lpTimer && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+			clearTimeout(lpTimer)
+			lpTimer = undefined
+		}
+	})
+	const stopLp = () => {
+		clearTimeout(lpTimer)
+		lpTimer = undefined
+	}
+	el.addEventListener('pointerup', stopLp)
+	el.addEventListener('pointercancel', stopLp)
+	el.addEventListener('contextmenu', (e) => {
+		if (!matchMedia('(hover: hover)').matches) {
+			e.preventDefault()
+			e.stopPropagation()
+		}
+	})
+	el.addEventListener(
+		'click',
+		(e) => {
+			if (lpFired) {
+				lpFired = false
+				e.preventDefault()
+				e.stopImmediatePropagation()
+			} else {
+				onTap?.()
+			}
+		},
+		true,
+	)
+}
+
+// Inline custom emoji in message text: tap or long-press on touch, or clean click/hover-pause on desktop,
+// opens the preview; dragging to select text never triggers it.
 export function bindInlineEmojiPreview(el: HTMLElement, name: string) {
 	const key = `:${name}:`
-	let downX = 0
-	let downY = 0
-	el.addEventListener('pointerdown', (e) => {
-		downX = e.clientX
-		downY = e.clientY
-	})
+	bindTouchLongPress(el, () => showEmojiPreview(el, key, null, true))
 	el.addEventListener('pointerenter', (e) => {
 		if (e.pointerType !== 'mouse' || e.buttons !== 0 || mouseDown || locked) return
 		clearTimeout(hoverTimer)
@@ -179,7 +226,6 @@ export function bindInlineEmojiPreview(el: HTMLElement, name: string) {
 			suppressInlineClick = false
 			return
 		}
-		if (Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return
 		e.stopPropagation()
 		if (activeAnchor === el && locked) return hideEmojiPreview()
 		showEmojiPreview(el, key, null, true)
@@ -195,11 +241,14 @@ export function bindInlineEmojiPreview(el: HTMLElement, name: string) {
 
 // Reaction pill: desktop hover and touch long-press show who reacted and the enlarged emoji; tap/click always toggles.
 export function bindReactionPreview(el: HTMLElement, read: () => Reaction | undefined) {
-	let lpTimer: ReturnType<typeof setTimeout> | undefined
-	let lpFired = false
-	let startX = 0
-	let startY = 0
-
+	bindTouchLongPress(
+		el,
+		() => {
+			const r = read()
+			if (r) showEmojiPreview(el, r.emoji, r, true)
+		},
+		hideEmojiPreview,
+	)
 	el.addEventListener('pointerenter', (e) => {
 		if (e.pointerType !== 'mouse' || e.buttons !== 0 || mouseDown) return
 		const r = read()
@@ -212,47 +261,6 @@ export function bindReactionPreview(el: HTMLElement, read: () => Reaction | unde
 		clearTimeout(hoverTimer)
 		hoverTimer = setTimeout(() => hideEmojiPreview(), 100)
 	})
-	el.addEventListener('pointerdown', (e) => {
-		if (e.pointerType === 'mouse') return
-		lpFired = false
-		startX = e.clientX
-		startY = e.clientY
-		clearTimeout(lpTimer)
-		lpTimer = setTimeout(() => {
-			lpFired = true
-			const r = read()
-			if (r) showEmojiPreview(el, r.emoji, r, true)
-		}, 420)
-	})
-	el.addEventListener('pointermove', (e) => {
-		if (lpTimer && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
-			clearTimeout(lpTimer)
-			lpTimer = undefined
-		}
-	})
-	const stopLp = () => {
-		clearTimeout(lpTimer)
-		lpTimer = undefined
-	}
-	el.addEventListener('pointerup', stopLp)
-	el.addEventListener('pointercancel', stopLp)
-	el.addEventListener('contextmenu', (e) => {
-		if (!matchMedia('(hover: hover)').matches) e.preventDefault()
-	})
-	// Swallow the synthetic click after a touch long-press so inspecting a reaction does not also toggle it.
-	el.addEventListener(
-		'click',
-		(e) => {
-			if (lpFired) {
-				lpFired = false
-				e.preventDefault()
-				e.stopImmediatePropagation()
-			} else {
-				hideEmojiPreview()
-			}
-		},
-		true,
-	)
 }
 
 // Rendered once in the workspace; the bind functions above choose what it shows and where.

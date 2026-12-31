@@ -394,6 +394,16 @@ row with a long-press menu. Keep editors selectable and offer Copy in
 menus for copyable content. Never clear selection in JavaScript.
 In SwiftUI, use `.textSelection(.enabled)` outside long-press rows.
 
+Never gate a web `click` handler on coordinates recorded by an
+element-local `pointerdown` listener: on iOS Safari, touch-target
+fuzzing can deliver `click` to an interactive element whose
+`pointerdown` landed outside it (leaving stored coordinates stale or
+zero), and keyboard or assistive clicks fire without `pointerdown`.
+Track mouse drag selection on `window` instead. Touch long-press
+handlers on container rows (such as `MessageRow`) must skip
+`[role="button"]` alongside native `button`, `a`, and `textarea` so
+nested custom interactive controls are not hijacked by the row menu.
+
 In `server/validate.ts`, `''` and `null` count as missing (`undefined`
 in `.optional()`), so in `PATCH` endpoints where an empty string clears
 a field while omitting it preserves the current value, use a custom

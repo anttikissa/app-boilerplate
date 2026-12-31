@@ -248,8 +248,8 @@ obvious.
   clear of the message text showing who reacted and the `:shortcode:`.
   Inline custom emoji in message text render at `1.25em` inside normal
   selectable text so drag-selection and copy-paste glide across them; a
-  single tap on touch (or hover pause / click on desktop, never while
-  dragging to select text) opens the same compact preview with any
+  tap or long-press on touch (or hover pause / click on desktop, never
+  while dragging to select text) opens the same compact preview with any
   aliases sharing the image file.
 - Keep message history uncluttered: on desktop web, hovering or focusing
   a non-deleted message reveals a compact floating action bar at its top

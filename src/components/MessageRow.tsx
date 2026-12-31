@@ -134,7 +134,7 @@ export function MessageRow(opts: { id: string; inThread?: boolean; listIds?: () 
 	}
 
 	el.addEventListener('pointerdown', (e) => {
-		if (e.pointerType !== 'touch' || (e.target as Element)?.closest('button, a, textarea')) return
+		if (e.pointerType !== 'touch' || (e.target as Element)?.closest('button, [role="button"], a, textarea')) return
 		if (!currentActionable()) return
 		pressStart = { x: e.clientX, y: e.clientY }
 		pressTimer = setTimeout(() => {

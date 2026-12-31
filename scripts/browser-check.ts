@@ -6,6 +6,7 @@ import { page as newPage, closeBrowser, errors, sleep, type Page } from './chrom
 import { config } from '../server/config'
 import { fetch as handle } from '../server/app'
 import { db } from '../server/db'
+import { mirror } from '../server/mirror'
 import { requireBuild } from '../server/static'
 import { closeSessions } from '../server/sync'
 import { tid } from '../shared/tid'
@@ -1049,6 +1050,61 @@ try {
 		`document.querySelector('.channel .replies-only-bar').hidden && !document.querySelector('.channel .composer').hidden`,
 		'bob composer unlocks live when owner disables replies-only',
 	)
+
+	// Inline custom emoji: a click without prior pointerdown (iOS Safari touch fuzzing) and a touch long-press both
+	// open EmojiPreview instead of MessageMenu, while mouse drag selection across the emoji stays silent.
+	const emojiPng = Buffer.from(
+		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+		'base64',
+	)
+	assert.ok(mirror('browser-check').saveEmoji('ranger', emojiPng, 'https://example.com/ranger.png'))
+	await send(alice, 'Compare :ranger: now')
+	await alice.until(`document.querySelector('.timeline .inline-emoji') !== null`, 'inline custom emoji rendered')
+	const fuzzedOpen = await alice.evaluate(`(() => {
+		const el = document.querySelector('.timeline .inline-emoji');
+		const r = el.getBoundingClientRect();
+		el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+		const p = document.querySelector('.EmojiPreview');
+		return { open: p.matches(':popover-open'), code: p.querySelector('.emoji-preview-code')?.textContent };
+	})()`)
+	assert.deepEqual(fuzzedOpen, { open: true, code: ':ranger:' }, 'click without pointerdown opens inline emoji preview')
+	await alice.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+	await alice.until(`!document.querySelector('.EmojiPreview').matches(':popover-open')`, 'preview closes on Escape')
+
+	const longPress = await alice.evaluate(`(async () => {
+		const el = document.querySelector('.timeline .inline-emoji');
+		const img = el.querySelector('img');
+		const r = el.getBoundingClientRect();
+		const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+		img.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: cx, clientY: cy }));
+		await new Promise((res) => setTimeout(res, 470));
+		img.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', clientX: cx, clientY: cy }));
+		el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: cx, clientY: cy }));
+		const p = document.querySelector('.EmojiPreview');
+		return {
+			emojiOpen: p.matches(':popover-open'),
+			code: p.querySelector('.emoji-preview-code')?.textContent,
+			menuOpen: !!document.querySelector('dialog.message-menu[open]'),
+		};
+	})()`)
+	assert.deepEqual(
+		longPress,
+		{ emojiOpen: true, code: ':ranger:', menuOpen: false },
+		'touch long-press on inline emoji opens preview instead of message menu',
+	)
+	await alice.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+
+	const mouseDrag = await alice.evaluate(`(() => {
+		const el = document.querySelector('.timeline .inline-emoji');
+		const r = el.getBoundingClientRect();
+		const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+		el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', button: 0, clientX: cx, clientY: cy }));
+		window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', button: 0, clientX: cx + 20, clientY: cy }));
+		window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse', button: 0, clientX: cx + 20, clientY: cy }));
+		el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: cx + 20, clientY: cy }));
+		return document.querySelector('.EmojiPreview').matches(':popover-open');
+	})()`)
+	assert.equal(mouseDrag, false, 'mouse drag across inline emoji never opens preview')
 
 	assert.deepEqual(errors, [], 'browser errors')
 	console.log('Browser check passed.')
